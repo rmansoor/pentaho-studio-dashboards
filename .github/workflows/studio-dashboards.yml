@@ -1,0 +1,135 @@
+name: studio-dashboards
+
+# Builds the studio-dashboards plugin zip (dist/studio-dashboards.zip) with the repository's own build.sh
+# (CWBA-173). build.sh expects these next to this repository, so the workflow lays them out the same:
+#   pentaho-studio-common   shared jar (installed into the local Maven repo) and @studio/common web source
+#   pentaho-platform        helix-console/packages/ui, linked as @helix/ui
+#   a server's WEB-INF/lib  the Pentaho jars the backend compiles against, taken from the
+#                           pentaho-server-ce zip on rmansoor/pentaho-platform's helix-rebrand-latest release
+#
+# pentaho-studio-common is private, so add a repository secret before the first run:
+#   STUDIO_READ_TOKEN  a fine-grained token with read-only Contents access to rmansoor/pentaho-studio-common
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      common_ref:
+        description: pentaho-studio-common branch
+        default: main
+      platform_ref:
+        description: pentaho-platform branch for @helix/ui
+        default: helix-rebrand
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-dashboards-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: pentaho-studio-dashboards
+    steps:
+      - name: Check that the token is set
+        working-directory: .
+        env:
+          STUDIO_READ_TOKEN: ${{ secrets.STUDIO_READ_TOKEN }}
+        run: |
+          if [ -z "$STUDIO_READ_TOKEN" ]; then
+            echo "::error title=Token missing::Add the repository secret STUDIO_READ_TOKEN: a fine-grained token with read-only Contents access to rmansoor/pentaho-studio-common (private). Pull requests from forks don't get secrets."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+        with:
+          path: pentaho-studio-dashboards
+      - uses: actions/checkout@v5
+        with:
+          repository: rmansoor/pentaho-studio-common
+          ref: ${{ inputs.common_ref || 'main' }}
+          token: ${{ secrets.STUDIO_READ_TOKEN }}
+          path: pentaho-studio-common
+      - uses: actions/checkout@v5
+        with:
+          repository: rmansoor/pentaho-platform
+          ref: ${{ inputs.platform_ref || 'helix-rebrand' }}
+          path: pentaho-platform
+          sparse-checkout: helix-console
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            pentaho-studio-dashboards/backend/pom.xml
+            pentaho-studio-common/java/pom.xml
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26.7.0'
+          cache: npm
+          cache-dependency-path: |
+            pentaho-studio-dashboards/frontend/package-lock.json
+            pentaho-studio-common/web/package-lock.json
+            pentaho-platform/helix-console/package-lock.json
+
+      - name: Server jars from the helix-rebrand-latest Pentaho Server CE zip
+        id: server
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download helix-rebrand-latest --repo rmansoor/pentaho-platform --pattern 'pentaho-server-ce-*.zip' --dir server-zip \
+            || { echo "::error::No helix-rebrand-latest release on rmansoor/pentaho-platform yet. Run its pentaho-server-ce workflow on helix-rebrand first."; exit 1; }
+          unzip -q server-zip/*.zip '*/tomcat/webapps/pentaho/WEB-INF/lib/*' -d server
+          rm -rf server-zip
+          lib=$(dirname "$(ls server/*/tomcat/webapps/pentaho/WEB-INF/lib/pentaho-platform-core-*.jar | head -1)")
+          echo "lib=$GITHUB_WORKSPACE/$lib" >> "$GITHUB_OUTPUT"
+          echo "version=$(ls "$lib" | sed -n 's/^pentaho-platform-core-\(.*\)\.jar$/\1/p' | head -1)" >> "$GITHUB_OUTPUT"
+          echo "jackson=$(ls "$lib" | sed -n 's/^jackson-databind-\(.*\)\.jar$/\1/p' | head -1)" >> "$GITHUB_OUTPUT"
+
+      - name: Install web dependencies (this plugin, @studio/common, @helix/ui)
+        working-directory: .
+        run: |
+          (cd pentaho-platform/helix-console && npm ci --no-audit --no-fund)
+          (cd pentaho-studio-common/web && npm ci --no-audit --no-fund)
+          (cd pentaho-studio-dashboards/frontend && npm ci --no-audit --no-fund)
+
+      - name: Install the studio-common jar
+        working-directory: pentaho-studio-common/java
+        run: >
+          mvn -B -ntp install
+          -Dpentaho.lib="${{ steps.server.outputs.lib }}"
+          -Dpentaho.version="${{ steps.server.outputs.version }}"
+          -Djackson.version="${{ steps.server.outputs.jackson }}"
+
+      # MVN_SETTINGS points at an empty settings file: these builds only need Maven Central.
+      - name: Build with build.sh
+        env:
+          PENTAHO_LIB: ${{ steps.server.outputs.lib }}
+          PENTAHO_VERSION: ${{ steps.server.outputs.version }}
+          JACKSON_VERSION: ${{ steps.server.outputs.jackson }}
+        run: |
+          echo '<settings/>' > "$RUNNER_TEMP/settings.xml"
+          MVN_SETTINGS="$RUNNER_TEMP/settings.xml" ./build.sh
+
+      # The plugins have no frontend tests yet; run them as they are added.
+      - name: Frontend tests
+        working-directory: pentaho-studio-dashboards/frontend
+        run: npx vitest run --passWithNoTests
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-dashboards-${{ github.sha }}
+          path: pentaho-studio-dashboards/dist/studio-dashboards.zip
+          retention-days: 14
+          if-no-files-found: error
