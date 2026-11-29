@@ -1,5 +1,5 @@
-import { uid } from '../lib/history';
-import type { DashboardSpec, DashboardWidget, OlapFilter, ParamValue, ReportFilter, WidgetBinding } from '../lib/types';
+import { uid } from '@studio/common/lib/history';
+import type { DashboardSpec, DashboardWidget, OlapFilter, ParamValue, ReportFilter, WidgetBinding } from '@studio/common/lib/types';
 
 export type ParamState = Record<string, ParamValue[]>;
 

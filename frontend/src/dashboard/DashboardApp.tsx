@@ -21,19 +21,19 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
-import { AppHeader } from '../components/AppHeader';
-import { FileDialog } from '../components/FileDialog';
-import { Button, Divider, Empty, ErrorBox, IconButton, Menu, Spinner, cx, type MenuItem } from '../components/ui';
-import { uid } from '../lib/history';
-import { studioUrl } from '../lib/route';
-import { useFileDocument } from '../lib/useFile';
-import type { DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '../lib/types';
+import { AppHeader } from '@studio/common/components/AppHeader';
+import { FileDialog } from '@studio/common/components/FileDialog';
+import { Button, Divider, Empty, ErrorBox, IconButton, Menu, Spinner, cx, type MenuItem } from '@studio/common/components/ui';
+import { uid } from '@studio/common/lib/history';
+import { studioUrl } from '@studio/common/lib/route';
+import { useFileDocument } from '@studio/common/lib/useFile';
+import type { DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
 import { ensureParam, initialParams, newDashboard, placeWidget, type ParamState } from './params';
 import { WidgetBody } from './widgets';
 import { WidgetSettings } from './WidgetSettings';
-import { safeName } from '../lib/export';
-import { ScheduleDialog } from '../components/ScheduleDialog';
-import type { ParamSource, ScheduleParamDef } from '../lib/schedule';
+import { safeName } from '@studio/common/lib/export';
+import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
+import type { ParamSource, ScheduleParamDef } from '@studio/common/lib/schedule';
 import { dashboardExec } from './exec';
 
 export function DashboardApp({ path, mode }: { path: string | null; mode: 'edit' | 'view' }) {

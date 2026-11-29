@@ -1,9 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { analysisExec, type LevelBinding } from '../analyzer/exec';
-import { olapApi } from '../lib/api';
-import { readJsonFile } from '../lib/repo';
-import type { AnalysisSpec, DashboardSpec, ReportSpec } from '../lib/types';
-import { reportExec, type ColumnBinding } from '../report/reportModel';
+import { analysisExec, type LevelBinding } from '@studio/common/analyzer/exec';
+import { olapApi } from '@studio/common/lib/api';
+import { readJsonFile } from '@studio/common/lib/repo';
+import type { AnalysisSpec, DashboardSpec, ReportSpec } from '@studio/common/lib/types';
+import { reportExec, type ColumnBinding } from '@studio/common/report/reportModel';
 
 /**
  * Snapshots for dashboard widgets that are wired to dashboard parameters, saved in the dashboard's

@@ -1,69 +1,36 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Analytics Studio - modern Analyzer / Interactive Report / Dashboard workspace for Pentaho Server.
-  Classic platform plugin (no OSGi): static web app + JAX-RS resources + content types.
+  Studio Dashboards - grid dashboards of Studio analyses, reports, KPIs, filters and other Pentaho content.
+  Classic platform plugin (no OSGi): static web app + JAX-RS resources + the .xboard content type.
+  Analysis widgets need analytics-studio, report widgets need studio-reporting.
 -->
-<plugin title="Analytics Studio" loader="DEFAULT" name="analytics-studio">
+<plugin title="Studio Dashboards" loader="DEFAULT" name="studio-dashboards">
 
-  <lifecycle-listener class="org.pentaho.studio.StudioLifecycleListener"/>
+  <lifecycle-listener class="org.pentaho.studio.dashboards.DashboardsLifecycleListener"/>
 
   <static-paths>
-    <static-path url="/analytics-studio/resources" localFolder="resources"/>
+    <static-path url="/studio-dashboards/resources" localFolder="resources"/>
   </static-paths>
 
   <!-- File > New and Home "Create New" launchers -->
   <overlays>
-    <overlay id="startup.analyticsStudio" priority="3">
+    <overlay id="startup.studioDashboards" priority="3">
       <menubar id="newmenu">
-        <menuitem id="studio-new-analysis" label="Studio Analysis" type="MENU_ITEM" how="LAST_CHILD"
-                  command="mantleXulHandler.openUrl('Studio Analysis','Studio Analysis','api/repos/analytics-studio/studio.new?type=analysis')"/>
-        <menuitem id="studio-new-report" label="Studio Report" type="MENU_ITEM" how="LAST_CHILD"
-                  command="mantleXulHandler.openUrl('Studio Report','Studio Report','api/repos/analytics-studio/studio.new?type=report')"/>
         <menuitem id="studio-new-dashboard" label="Studio Dashboard" type="MENU_ITEM" how="LAST_CHILD"
-                  command="mantleXulHandler.openUrl('Studio Dashboard','Studio Dashboard','api/repos/analytics-studio/studio.new?type=dashboard')"/>
+                  command="mantleXulHandler.openUrl('Studio Dashboard','Studio Dashboard','api/repos/studio-dashboards/dashboards.new?type=dashboard')"/>
       </menubar>
     </overlay>
     <overlay id="launch" priority="3">
-      <button id="studioAnalysis" label="Studio Analysis"
-              command="Home.openFile('Studio Analysis','Studio Analysis','api/repos/analytics-studio/studio.new?type=analysis');$('#btnCreateNew').popover('hide')"/>
-      <button id="studioReport" label="Studio Report"
-              command="Home.openFile('Studio Report','Studio Report','api/repos/analytics-studio/studio.new?type=report');$('#btnCreateNew').popover('hide')"/>
       <button id="studioDashboard" label="Studio Dashboard"
-              command="Home.openFile('Studio Dashboard','Studio Dashboard','api/repos/analytics-studio/studio.new?type=dashboard');$('#btnCreateNew').popover('hide')"/>
+              command="Home.openFile('Studio Dashboard','Studio Dashboard','api/repos/studio-dashboards/dashboards.new?type=dashboard');$('#btnCreateNew').popover('hide')"/>
     </overlay>
   </overlays>
 
   <content-types>
-    <content-type type="xview" mime-type="application/json">
-      <title>Studio Analysis</title>
-      <description>Analytics Studio OLAP analysis</description>
-      <icon-url>content/analytics-studio/resources/web/icons/analysis.svg</icon-url>
-      <operations>
-        <operation><id>RUN</id><perspective>xview.view</perspective></operation>
-        <operation><id>NEWWINDOW</id><perspective>xview.view</perspective></operation>
-        <operation><id>EDIT</id><perspective>xview.edit</perspective></operation>
-        <operation><id>SCHEDULE_NEW</id><perspective>xview.view</perspective></operation>
-        <operation><id>SCHEDULE_EDIT</id><perspective>xview.view</perspective></operation>
-        <operation><id>BACKGROUND</id></operation>
-      </operations>
-    </content-type>
-    <content-type type="xtable" mime-type="application/json">
-      <title>Studio Report</title>
-      <description>Analytics Studio ad-hoc report</description>
-      <icon-url>content/analytics-studio/resources/web/icons/report.svg</icon-url>
-      <operations>
-        <operation><id>RUN</id><perspective>xtable.view</perspective></operation>
-        <operation><id>NEWWINDOW</id><perspective>xtable.view</perspective></operation>
-        <operation><id>EDIT</id><perspective>xtable.edit</perspective></operation>
-        <operation><id>SCHEDULE_NEW</id><perspective>xtable.view</perspective></operation>
-        <operation><id>SCHEDULE_EDIT</id><perspective>xtable.view</perspective></operation>
-        <operation><id>BACKGROUND</id></operation>
-      </operations>
-    </content-type>
     <content-type type="xboard" mime-type="application/json">
       <title>Studio Dashboard</title>
-      <description>Analytics Studio dashboard</description>
-      <icon-url>content/analytics-studio/resources/web/icons/dashboard.svg</icon-url>
+      <description>Studio dashboard</description>
+      <icon-url>content/studio-dashboards/resources/web/icons/dashboard.svg</icon-url>
       <operations>
         <operation><id>RUN</id><perspective>xboard.view</perspective></operation>
         <operation><id>NEWWINDOW</id><perspective>xboard.view</perspective></operation>

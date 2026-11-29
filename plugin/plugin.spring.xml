@@ -13,74 +13,34 @@
   <!-- Register this plugin's published beans (ContentInfo) with PentahoSystem -->
   <bean class="org.pentaho.platform.engine.core.system.objfac.spring.ApplicationContextPentahoSystemRegisterer" scope="singleton"/>
 
-  <!-- Content generators: every perspective serves the same single-page app;
-       the SPA reads the file path / mode from the URL. -->
-  <bean id="studio.new" class="org.pentaho.platform.plugin.services.webservices.content.PluginFileContentGenerator" scope="prototype">
+  <!-- New dashboard: {ctx}/api/repos/studio-dashboards/dashboards.new?type=report -->
+  <bean id="dashboards.new" class="org.pentaho.platform.plugin.services.webservices.content.PluginFileContentGenerator" scope="prototype">
     <property name="mimeType" value="text/html"/>
     <property name="relativeFilePath" value="resources/web/index.html"/>
-    <property name="pluginId" value="analytics-studio"/>
+    <property name="pluginId" value="studio-dashboards"/>
   </bean>
-  <!-- Per-type perspectives. The bean id prefix must equal the file extension: that is how the
-       platform maps .xview/.xtable/.xboard to this plugin (getPluginIdForType). -->
-  <bean id="xview.view" class="org.pentaho.platform.plugin.services.webservices.content.PluginFileContentGenerator" scope="prototype">
-    <property name="mimeType" value="text/html"/>
-    <property name="relativeFilePath" value="resources/web/index.html"/>
-    <property name="pluginId" value="analytics-studio"/>
-  </bean>
-  <bean id="xview.edit" class="org.pentaho.platform.plugin.services.webservices.content.PluginFileContentGenerator" scope="prototype">
-    <property name="mimeType" value="text/html"/>
-    <property name="relativeFilePath" value="resources/web/index.html"/>
-    <property name="pluginId" value="analytics-studio"/>
-  </bean>
-  <bean id="xtable.view" class="org.pentaho.platform.plugin.services.webservices.content.PluginFileContentGenerator" scope="prototype">
-    <property name="mimeType" value="text/html"/>
-    <property name="relativeFilePath" value="resources/web/index.html"/>
-    <property name="pluginId" value="analytics-studio"/>
-  </bean>
-  <bean id="xtable.edit" class="org.pentaho.platform.plugin.services.webservices.content.PluginFileContentGenerator" scope="prototype">
-    <property name="mimeType" value="text/html"/>
-    <property name="relativeFilePath" value="resources/web/index.html"/>
-    <property name="pluginId" value="analytics-studio"/>
-  </bean>
+  <!-- Perspectives. The bean id prefix must equal the file extension: that is how the platform maps
+       .xboard to this plugin (getPluginIdForType). -->
   <bean id="xboard.view" class="org.pentaho.platform.plugin.services.webservices.content.PluginFileContentGenerator" scope="prototype">
     <property name="mimeType" value="text/html"/>
     <property name="relativeFilePath" value="resources/web/index.html"/>
-    <property name="pluginId" value="analytics-studio"/>
+    <property name="pluginId" value="studio-dashboards"/>
   </bean>
   <bean id="xboard.edit" class="org.pentaho.platform.plugin.services.webservices.content.PluginFileContentGenerator" scope="prototype">
     <property name="mimeType" value="text/html"/>
     <property name="relativeFilePath" value="resources/web/index.html"/>
-    <property name="pluginId" value="analytics-studio"/>
+    <property name="pluginId" value="studio-dashboards"/>
   </bean>
 
-  <!-- REST API: /pentaho/plugin/analytics-studio/api/* -->
+  <!-- REST API: /pentaho/plugin/studio-dashboards/api/* -->
   <bean id="api" class="org.pentaho.platform.web.servlet.JAXRSPluginServlet"/>
-  <bean class="org.pentaho.studio.olap.OlapResource"/>
-  <bean class="org.pentaho.studio.meta.MetadataResource"/>
-  <bean class="org.pentaho.studio.SystemResource"/>
-  <bean class="org.pentaho.studio.ExportResource"/>
-  <bean class="org.pentaho.studio.prd.PrdResource"/>
+  <bean class="org.pentaho.studio.dashboards.SystemResource"/>
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
-  <bean id="xview.backgroundExecution" class="org.pentaho.studio.StudioBackgroundAction" scope="prototype"/>
-  <bean id="xtable.backgroundExecution" class="org.pentaho.studio.StudioBackgroundAction" scope="prototype"/>
-  <bean id="xboard.backgroundExecution" class="org.pentaho.studio.StudioBackgroundAction" scope="prototype"/>
+  <bean id="xboard.backgroundExecution" class="org.pentaho.studio.dashboards.DashboardBackgroundAction" scope="prototype"/>
 
-  <!-- Make the file types importable / exportable through the repository -->
-  <bean class="org.pentaho.platform.engine.core.solution.ContentInfo">
-    <property name="mimeType" value="application/json"/>
-    <property name="extension" value=".xview"/>
-    <property name="canImport" value="true"/>
-    <property name="canExport" value="true"/>
-    <pen:publish as-type="INTERFACES"/>
-  </bean>
-  <bean class="org.pentaho.platform.engine.core.solution.ContentInfo">
-    <property name="mimeType" value="application/json"/>
-    <property name="extension" value=".xtable"/>
-    <property name="canImport" value="true"/>
-    <property name="canExport" value="true"/>
-    <pen:publish as-type="INTERFACES"/>
-  </bean>
+
+  <!-- Make .xboard importable / exportable through the repository -->
   <bean class="org.pentaho.platform.engine.core.solution.ContentInfo">
     <property name="mimeType" value="application/json"/>
     <property name="extension" value=".xboard"/>

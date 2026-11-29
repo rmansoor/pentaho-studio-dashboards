@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { AnalysisView } from '../analyzer/AnalysisView';
-import { useAnalysisResult, useCubeMeta } from '../analyzer/useAnalysis';
-import { ErrorBox, Menu, Spinner, cx, inputCls } from '../components/ui';
-import { metaApi, olapApi } from '../lib/api';
-import { readJsonFile, viewerUrl } from '../lib/repo';
-import type { AnalysisSpec, DashboardWidget, ParamValue, ReportSpec } from '../lib/types';
-import { ReportTable, useReportResult } from '../report/ReportView';
+import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
+import { useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
+import { ErrorBox, Menu, Spinner, cx, inputCls } from '@studio/common/components/ui';
+import { metaApi, olapApi } from '@studio/common/lib/api';
+import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
+import type { AnalysisSpec, DashboardWidget, ParamValue, ReportSpec } from '@studio/common/lib/types';
+import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
 
 export function useSpecFile<T>(path?: string) {

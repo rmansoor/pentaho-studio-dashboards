@@ -1,0 +1,69 @@
+package org.pentaho.studio.dashboards;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.pentaho.platform.api.action.IStreamProcessingAction;
+import org.pentaho.platform.api.action.IStreamingAction;
+import org.pentaho.platform.api.action.IVarArgsAction;
+import org.pentaho.studio.render.StudioParams;
+import org.pentaho.studio.util.Json;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Scheduler / "Run in background" action for .xboard (bean {@code xboard.backgroundExecution}): renders the
+ * dashboard to PDF with {@link DashboardRenderer}. Job parameter {@code studioParams} carries the schedule's
+ * dashboard parameter values (see {@link StudioParams}).
+ */
+public class DashboardBackgroundAction implements IStreamingAction, IStreamProcessingAction, IVarArgsAction {
+  private static final Log LOG = LogFactory.getLog( DashboardBackgroundAction.class );
+  private InputStream in;
+  private OutputStream out;
+  private Map<String, Object> varArgs = new HashMap<>();
+  private boolean ok;
+
+  @Override
+  public void setInputStream( InputStream inputStream ) {
+    this.in = inputStream;
+  }
+
+  @Override
+  public void setOutputStream( OutputStream outputStream ) {
+    this.out = outputStream;
+  }
+
+  @Override
+  public void setVarArgs( Map<String, Object> args ) {
+    this.varArgs = args == null ? new HashMap<>() : args;
+  }
+
+  @Override
+  public String getMimeType( String streamProperty ) {
+    return "application/pdf";
+  }
+
+  @Override
+  public void execute() throws Exception {
+    if ( in == null ) {
+      throw new IllegalStateException( "No input file was provided to the Studio Dashboards action" );
+    }
+    if ( out == null ) {
+      throw new IllegalStateException( "No output stream was provided to the Studio Dashboards action" );
+    }
+    JsonNode f = Json.parse( new String( in.readAllBytes(), StandardCharsets.UTF_8 ) );
+    new DashboardRenderer().pdf( f, StudioParams.parse( varArgs.get( StudioParams.JOB_PARAM ) ), out );
+    out.flush();
+    ok = true;
+    LOG.info( "Studio Dashboards: rendered dashboard '" + Json.text( f, "title", "dashboard" ) + "' as pdf" );
+  }
+
+  @Override
+  public boolean isExecutionSuccessful() {
+    return ok;
+  }
+}
