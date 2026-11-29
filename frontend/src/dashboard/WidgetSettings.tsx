@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useCubeMeta } from '../analyzer/useAnalysis';
-import { FileDialog } from '../components/FileDialog';
-import { Button, Field, Modal, Select, Toggle, cx, inputCls } from '../components/ui';
-import { metaApi, olapApi } from '../lib/api';
-import { CHART_TYPES } from '../lib/chart';
-import type { AnalysisSpec, BindingTarget, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '../lib/types';
+import { useCubeMeta } from '@studio/common/analyzer/useAnalysis';
+import { FileDialog } from '@studio/common/components/FileDialog';
+import { Button, Field, Modal, Select, Toggle, cx, inputCls } from '@studio/common/components/ui';
+import { metaApi, olapApi } from '@studio/common/lib/api';
+import { CHART_TYPES } from '@studio/common/lib/chart';
+import type { AnalysisSpec, BindingTarget, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
 import { useSpecFile } from './widgets';
 
 /** All levels of a cube or all columns of a model, as binding targets. */

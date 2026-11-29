@@ -1,7 +1,10 @@
-package org.pentaho.studio.render;
+package org.pentaho.studio.dashboards;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
+import org.pentaho.studio.render.ChartImages;
+import org.pentaho.studio.render.StudioParams;
+import org.pentaho.studio.render.TableData;
 import org.pentaho.studio.util.Json;
 
 import java.io.ByteArrayOutputStream;
@@ -34,14 +37,11 @@ class DashboardRendererTest {
   @Test
   void rendersAllWidgetKindsAndSurvivesBrokenOnes() throws Exception {
     List<String> seen = new ArrayList<>();
-    StudioExecutor stub = new StudioExecutor() {
-      @Override
-      public TableData toTable( JsonNode file, StudioParams params ) {
-        seen.add( file.path( "exec" ).path( "mdx" ).asText() + "|" + params.get( "Territory" ).get( 0 ).c );
-        TableData t = AlertRuleTest.table( true );
-        t.view = "column";
-        return t;
-      }
+    DashboardRenderer.TableSource stub = ( file, params ) -> {
+      seen.add( file.path( "exec" ).path( "mdx" ).asText() + "|" + params.get( "Territory" ).get( 0 ).c );
+      TableData t = table();
+      t.view = "column";
+      return t;
     };
     DashboardRenderer r = new DashboardRenderer( stub, path -> {
       if ( path.equals( "/gone.xtable" ) ) {
@@ -70,12 +70,27 @@ class DashboardRendererTest {
 
   @Test
   void chartImages() throws Exception {
-    TableData t = AlertRuleTest.table( true );
+    TableData t = table();
     for ( String v : List.of( "column", "bar", "stackedColumn", "line", "area", "pie", "donut" ) ) {
       t.view = v;
       assertNotNull( ChartImages.png( t, 400, 240 ), v );
     }
     t.view = "treemap";
     assertNull( ChartImages.png( t, 400, 240 ) );
+  }
+
+  static TableData table() {
+    TableData t = new TableData();
+    t.labelColumns = 1;
+    t.headers.addAll( List.of( "Territory", "Sales" ) );
+    t.numeric.addAll( List.of( false, true ) );
+    t.keys.addAll( new ArrayList<>( java.util.Arrays.asList( null, "[Measures].[Sales]" ) ) );
+    for ( Object[] r : new Object[][] { { "EMEA", 4000d }, { "APAC", 12000d } } ) {
+      t.addRow( TableData.RowKind.DATA, new ArrayList<>( List.of( (String) r[ 0 ], String.valueOf( r[ 1 ] ) ) ),
+        new ArrayList<>( java.util.Arrays.asList( r[ 0 ], r[ 1 ] ) ) );
+    }
+    t.addRow( TableData.RowKind.TOTAL, new ArrayList<>( List.of( "Grand total", "16000.0" ) ),
+      new ArrayList<>( java.util.Arrays.asList( "Grand total", 16000d ) ) );
+    return t;
   }
 }

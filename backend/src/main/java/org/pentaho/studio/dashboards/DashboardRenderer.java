@@ -1,4 +1,4 @@
-package org.pentaho.studio.render;
+package org.pentaho.studio.dashboards;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -20,6 +20,12 @@ import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
+import org.pentaho.studio.common.PluginTables;
+import org.pentaho.studio.render.AlertRule;
+import org.pentaho.studio.render.ChartImages;
+import org.pentaho.studio.render.StudioParams;
+import org.pentaho.studio.render.TableData;
+import org.pentaho.studio.render.TableRenderer;
 import org.pentaho.studio.util.Json;
 
 import java.awt.Color;
@@ -57,16 +63,36 @@ public class DashboardRenderer {
     JsonNode read( String path ) throws Exception;
   }
 
-  private final StudioExecutor executor;
+  /**
+   * Runs a widget's document (analysis or report) as a table. In the server this is the plugin that owns
+   * the document's file type, reached through the cross-plugin bean {@code <ext>.tableData}
+   * ({@link PluginTables}); replaceable in tests.
+   */
+  public interface TableSource {
+    TableData run( JsonNode file, StudioParams params ) throws Exception;
+  }
+
+  /** Document kind to the file extension whose plugin runs it. */
+  static final Map<String, String> EXTENSION = Map.of( "analysis", "xview", "report", "xtable" );
+
+  private final TableSource tables;
   private final FileReader files;
 
   public DashboardRenderer() {
-    this( new StudioExecutor(), DashboardRenderer::readRepositoryJson );
+    this( DashboardRenderer::runInOwningPlugin, DashboardRenderer::readRepositoryJson );
   }
 
-  public DashboardRenderer( StudioExecutor executor, FileReader files ) {
-    this.executor = executor;
+  public DashboardRenderer( TableSource tables, FileReader files ) {
+    this.tables = tables;
     this.files = files;
+  }
+
+  static TableData runInOwningPlugin( JsonNode file, StudioParams params ) throws Exception {
+    String ext = EXTENSION.get( Json.text( file, "kind", "" ) );
+    if ( ext == null ) {
+      throw new Json.BadRequest( "Widgets can show analyses and reports only (got '" + Json.text( file, "kind", "" ) + "')" );
+    }
+    return PluginTables.run( ext, file.toString(), params );
   }
 
   /** Dashboard parameter values: each parameter's defaults, overridden by the schedule's values. */
@@ -184,7 +210,7 @@ public class DashboardRenderer {
             copy.set( "exec", snap );
             file = copy;
           }
-          TableData t = executor.toTable( file, params );
+          TableData t = tables.run( file, params );
           String override = Json.text( w, "viewOverride", null );
           if ( override != null ) {
             t.view = override;
