@@ -1,13 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { ErrorBox, Menu, Spinner, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
-import type { AnalysisSpec, DashboardWidget, ParamValue, ReportSpec } from '@studio/common/lib/types';
+import type { AnalysisSpec, DashboardSpec, DashboardWidget, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
+import { narrowedMembersMdx, narrowedValuesQuery, narrowingFor, pruneSelection } from './cascade';
 import { embedDecision, useEmbedHosts } from './embed';
 import { useRefetchOn } from './refresh';
 
@@ -21,6 +22,8 @@ interface WidgetProps {
   setParam: (name: string, v: ParamValue[]) => void;
   /** Changes when this widget should re-query (its own timer, the dashboard timer, or a manual refresh). */
   refreshKey: number;
+  /** Parameters and widgets of the dashboard, for filters that depend on other filters. */
+  spec?: Pick<DashboardSpec, 'parameters' | 'widgets'>;
 }
 
 const Centered = ({ children }: { children: React.ReactNode }) => <div className="flex h-full items-center justify-center p-3 text-sm text-ink-soft">{children}</div>;
@@ -117,21 +120,41 @@ export function EmbedWidget({ widget, refreshKey }: WidgetProps) {
   );
 }
 
-export function PromptWidget({ widget, params, setParam, refreshKey }: WidgetProps) {
+export function PromptWidget({ widget, params, setParam, refreshKey, spec }: WidgetProps) {
   const p = widget.prompt;
   const src = p?.source;
+  const narrowing = useMemo(() => (p && src && spec ? narrowingFor(spec, p.parameter, src, params) : { kind: 'none' as const, ignored: [] }), [p, src, spec, params]);
   const values = useQuery({
-    queryKey: ['prompt-values', src],
-    queryFn: async (): Promise<ParamValue[]> => {
+    queryKey: ['prompt-values', src, narrowing.kind === 'none' ? null : narrowing],
+    queryFn: async ({ signal }): Promise<ParamValue[]> => {
       if (!src) return [];
       if (src.type === 'static') return src.values.map((v) => ({ u: v, c: v }));
-      if (src.type === 'olap') return (await olapApi.members(src.catalog, src.cube, src.level, undefined, 1000)).members.map((m) => ({ u: m.u, c: m.c }));
+      if (src.type === 'olap') {
+        if (narrowing.kind === 'olap')
+          return (await olapApi.query(src.catalog, narrowedMembersMdx(src.cube, src.level, src.hierarchy, narrowing.parents, 1000), signal)).rows.map((r) => ({ u: r[0].u, c: r[0].c }));
+        return (await olapApi.members(src.catalog, src.cube, src.level, undefined, 1000)).members.map((m) => ({ u: m.u, c: m.c }));
+      }
+      if (narrowing.kind === 'meta')
+        return (await metaApi.query(narrowedValuesQuery(src.domain, src.model, src.column, narrowing.filters), signal)).rows
+          .filter((r) => r[0] !== null && r[0] !== undefined)
+          .map((r) => ({ u: String(r[0]), c: String(r[0]) }));
       return (await metaApi.values(src.domain, src.model, src.column, undefined, 1000)).values.map((v) => ({ u: String(v), c: String(v) }));
     },
     enabled: !!src,
     staleTime: 10 * 60_000,
+    placeholderData: keepPreviousData,
   });
   useRefetchOn(refreshKey, values.refetch);
+  // A narrowed list drops choices the parents no longer allow (e.g. a country outside the chosen territory).
+  const narrowed = narrowing.kind !== 'none';
+  const offered = values.data;
+  const fresh = !values.isPlaceholderData;
+  useEffect(() => {
+    if (!p || !narrowed || !offered || !fresh) return;
+    const cur = params[p.parameter] ?? [];
+    const next = pruneSelection(cur, offered);
+    if (next !== cur) setParam(p.parameter, next);
+  }, [p, narrowed, offered, fresh, params, setParam]);
   const [text, setText] = useState('');
   if (!p) return <Centered>Configure this filter in its settings.</Centered>;
   const cur = params[p.parameter] ?? [];

@@ -7,6 +7,7 @@ import { Button, Field, Modal, Select, Toggle, cx, inputCls } from '@studio/comm
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { CHART_TYPES } from '@studio/common/lib/chart';
 import type { AnalysisSpec, BindingTarget, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
+import { narrowingProblem, paramSources, wouldCycle } from './cascade';
 import { embedDecision, useEmbedHosts } from './embed';
 import { REFRESH_CHOICES, refreshLabel } from './refresh';
 import { useSpecFile } from './widgets';
@@ -38,18 +39,24 @@ export function WidgetSettings({
   onClose: () => void;
   widget: DashboardWidget | null;
   dashboard: DashboardSpec;
-  onSave: (w: DashboardWidget) => void;
+  onSave: (w: DashboardWidget, dependsOn?: string[]) => void;
 }) {
   const [w, setW] = useState<DashboardWidget | null>(widget);
   const [pick, setPick] = useState(false);
-  useEffect(() => { if (open) setW(widget); }, [open, widget]);
+  const [deps, setDeps] = useState<string[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    setW(widget);
+    setDeps(dashboard.parameters.find((p) => p.name === widget?.prompt?.parameter)?.dependsOn ?? []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, widget]);
   if (!w) return null;
   const patch = (p: Partial<DashboardWidget>) => setW({ ...w, ...p });
   const exts = w.type === 'analysis' || w.type === 'kpi' ? ['xview'] : w.type === 'report' ? ['xtable'] : [];
   const paramNames = [...new Set([...dashboard.parameters.map((p) => p.name), ...(w.bindings ?? []).map((b) => b.parameter), w.linkParameter ?? '', w.prompt?.parameter ?? ''].filter(Boolean))];
 
   return (
-    <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Widget settings" width={620} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { onSave(w); onClose(); }}>Apply</Button></>}>
+    <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Widget settings" width={620} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { onSave(w, w.type === 'prompt' ? deps : undefined); onClose(); }}>Apply</Button></>}>
       <div className="grid grid-cols-[1fr_auto] items-end gap-3">
         <Field label="Title"><input className={inputCls} value={w.title} onChange={(e) => patch({ title: e.target.value })} /></Field>
         <div className="pb-3"><Toggle checked={w.showTitle} onChange={(showTitle) => patch({ showTitle })} label="Show title" /></div>
@@ -72,6 +79,7 @@ export function WidgetSettings({
       )}
       {w.type === 'text' && <Field label="Text" hint="Supports # headings, **bold**, *italic*, - lists, and {parameter} values."><textarea className={cx(inputCls, 'h-40 py-2')} value={w.text ?? ''} onChange={(e) => patch({ text: e.target.value })} /></Field>}
       {w.type === 'prompt' && <PromptSettings w={w} patch={patch} paramNames={paramNames} />}
+      {w.type === 'prompt' && w.prompt && <NarrowedBy w={w} dashboard={dashboard} deps={deps} setDeps={setDeps} />}
       {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') && w.path && <BindingSettings w={w} patch={patch} paramNames={paramNames} />}
       {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report' || w.type === 'embed') && (
         <Field label="Auto refresh" hint="Re-runs only this widget. The whole-dashboard interval is in the toolbar.">
@@ -169,6 +177,37 @@ function EmbedUrlField({ url, onChange }: { url: string; onChange: (url: string)
   return (
     <Field label="…or web address" hint={hint}>
       <input className={cx(inputCls, d?.kind === 'blocked' && 'border-danger')} value={url} onChange={(e) => onChange(e.target.value)} placeholder="https://" aria-invalid={d?.kind === 'blocked' || undefined} />
+    </Field>
+  );
+}
+
+/** Cascading: which other filters narrow this filter's values. */
+function NarrowedBy({ w, dashboard, deps, setDeps }: { w: DashboardWidget; dashboard: DashboardSpec; deps: string[]; setDeps: (d: string[]) => void }) {
+  const p = w.prompt!;
+  // this widget's unsaved source counts, so the check follows edits made in the dialog
+  const sources = { ...paramSources(dashboard), [p.parameter]: p.source };
+  const others = [...new Set([...dashboard.parameters.map((x) => x.name), ...Object.keys(sources)])].filter((n) => n !== p.parameter && sources[n]);
+  if (p.source.type === 'static') return null;
+  const label = (n: string) => dashboard.parameters.find((x) => x.name === n)?.label || n;
+  return (
+    <Field label="Narrowed by" hint="Show only values that go with what is chosen in these filters. Choices that no longer fit are cleared.">
+      {others.length ? (
+        <div className="flex flex-col gap-1">
+          {others.map((n) => {
+            const problem = narrowingProblem(p.source, sources[n]) ?? (wouldCycle(dashboard, p.parameter, n) ? `It already depends on ${label(p.parameter)}.` : null);
+            const on = deps.includes(n);
+            return (
+              <label key={n} className={cx('flex items-center gap-2 text-sm', problem && !on && 'text-ink-faint')}>
+                <input type="checkbox" checked={on} disabled={!!problem && !on} onChange={() => setDeps(on ? deps.filter((d) => d !== n) : [...deps, n])} />
+                <span>{label(n)}</span>
+                {problem && <span className={cx('text-xs', on ? 'text-danger' : 'text-ink-faint')}>{problem}</span>}
+              </label>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-sm text-ink-faint">Add another filter to this dashboard first.</p>
+      )}
     </Field>
   );
 }

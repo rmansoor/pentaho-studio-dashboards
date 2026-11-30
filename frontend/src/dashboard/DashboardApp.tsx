@@ -20,7 +20,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
 import { AppHeader } from '@studio/common/components/AppHeader';
 import { FileDialog } from '@studio/common/components/FileDialog';
@@ -29,7 +29,7 @@ import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
 import { ensureParam, initialParams, type ParamState } from './params';
-import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setLayout, withDashboardRefresh } from './spec';
+import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
 import { REFRESH_CHOICES, refreshLabel, useDashboardRefresh } from './refresh';
 import { WidgetBody } from './widgets';
 import { WidgetSettings } from './WidgetSettings';
@@ -94,7 +94,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     [spec.parameters, spec.widgets],
   );
 
-  const setParam = (name: string, v: ParamValue[]) => setParams((p) => ({ ...p, [name]: v }));
+  const setParam = useCallback((name: string, v: ParamValue[]) => setParams((p) => ({ ...p, [name]: v })), []);
   const { keyFor, refreshAll, refreshWidget } = useDashboardRefresh(spec);
 
   // One page for now; page tabs arrive with CWBA-150.
@@ -109,10 +109,11 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     set(() => next);
     if (type !== 'text') setSettings(widget);
   };
-  const saveWidget = (w: DashboardWidget) =>
+  const saveWidget = (w: DashboardWidget, dependsOn?: string[]) =>
     set((s) => {
       let next = { ...s, widgets: s.widgets.map((x) => (x.id === w.id ? w : x)) };
       for (const n of [...(w.bindings ?? []).map((b) => b.parameter), w.linkParameter ?? '', w.prompt?.parameter ?? '']) next = ensureParam(next, n);
+      if (w.prompt && dependsOn) next = setDependsOn(next, w.prompt.parameter, dependsOn);
       return next;
     });
   const widgetMenu = (w: DashboardWidget): MenuItem[] => [
@@ -191,7 +192,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                     </div>
                   )}
                   <div className="min-h-0 flex-1 p-1.5">
-                    <WidgetBody widget={w} params={params} setParam={setParam} refreshKey={keyFor(w.id)} />
+                    <WidgetBody widget={w} params={params} setParam={setParam} refreshKey={keyFor(w.id)} spec={spec} />
                   </div>
                 </div>
               ))}
