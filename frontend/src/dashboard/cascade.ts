@@ -53,7 +53,7 @@ export function narrowingFor(spec: Pick<DashboardSpec, 'widgets' | 'parameters'>
     const vals: ParamValue[] = params[name] ?? [];
     if (!vals.length) continue; // "All": no narrowing from this parent
     if (parent!.type === 'olap') {
-      const members = vals.map((v) => v.u).filter((u) => u.startsWith('['));
+      const members = vals.map((v) => v.u).filter(isMemberName);
       if (members.length) olap.push({ hierarchy: parent!.hierarchy, members });
     } else if (parent!.type === 'meta') {
       filters.push({ column: parent!.column, op: 'IN', values: vals.map((v) => v.c) });
@@ -94,14 +94,38 @@ export function narrowedMembersMdx(
     else slicer.push(set);
   }
   if (search) rows = `Filter(${rows}, InStr(LCase(${search.hierarchy}.CurrentMember.Caption), ${mdxString(search.search.toLowerCase())}) > 0)`;
-  if (limit) rows = `Head(${rows}, ${Math.max(1, Math.floor(limit))})`;
+  // NonEmpty before Head, so the limit counts members that have data (the slicer applies inside NonEmpty)
+  if (limit) rows = `Head(NonEmpty(${rows}, {[Measures].DefaultMember}), ${Math.max(1, Math.floor(limit))})`;
   const where = slicer.length ? ` WHERE ${slicer.reduce((a, b) => `CrossJoin(${a}, ${b})`)}` : '';
   return `SELECT {[Measures].DefaultMember} ON COLUMNS, NON EMPTY ${rows} ON ROWS FROM ${bracket(cube)}${where}`;
 }
 
-/** The current selection minus values the narrowed list no longer offers; the same array when nothing changes. */
+/** A well-formed member unique name: bracketed segments joined by dots, `]]` escaping a bracket. */
+const MEMBER_NAME = /^\[(?:[^\]]|\]\])*\](?:\.\[(?:[^\]]|\]\])*\])*$/;
+export const isMemberName = (u: string) => MEMBER_NAME.test(u);
+
+/**
+ * The current selection minus values the narrowed list no longer offers; the same array when nothing changes.
+ * A cube member is matched by unique name only (another state's "Springfield" is not this one); a plain value
+ * (a report value, or one clicked in a report) by caption.
+ */
 export function pruneSelection(current: ParamValue[], offered: ParamValue[]): ParamValue[] {
   if (!current.length) return current;
-  const keep = current.filter((v) => offered.some((o) => o.u === v.u || o.c === v.c));
+  const keep = current.filter((v) => offered.some((o) => (isMemberName(v.u) ? o.u === v.u : o.c === v.c)));
   return keep.length === current.length ? current : keep;
+}
+
+/** Whether `param` narrowed by `candidate` would close a loop (candidate already depends on param, directly or not). */
+export function wouldCycle(spec: Pick<DashboardSpec, 'parameters'>, param: string, candidate: string): boolean {
+  const deps = (n: string) => spec.parameters.find((p) => p.name === n)?.dependsOn ?? [];
+  const seen = new Set<string>();
+  const stack = [candidate];
+  while (stack.length) {
+    const n = stack.pop()!;
+    if (n === param) return true;
+    if (seen.has(n)) continue;
+    seen.add(n);
+    stack.push(...deps(n));
+  }
+  return false;
 }

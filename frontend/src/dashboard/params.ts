@@ -1,5 +1,6 @@
 import type { DashboardParamType, DashboardSpec, DashboardWidget, OlapFilter, ParamValue, ReportFilter, WidgetBinding } from '@studio/common/lib/types';
 
+import { isMemberName } from './cascade';
 import { olapDateFilter, rangeFilter, resolveValues } from './dates';
 
 export type ParamState = Record<string, ParamValue[]>;
@@ -32,7 +33,9 @@ export function olapFiltersFor(w: DashboardWidget, params: ParamState, timeLevel
       if (f) out.push(f);
       continue;
     }
-    const same = vals.every((v) => v.u && v.u.startsWith(target.hierarchy.replace(/\]$/, '')));
+    // member names go into MDX as written, so only well-formed names of this hierarchy are used as members;
+    // anything else is matched by caption (an escaped MDX string)
+    const same = vals.every((v) => isMemberName(v.u) && v.u.startsWith(target.hierarchy.replace(/\]$/, '')));
     out.push(
       same
         ? { id: `p-${b.parameter}`, kind: 'members', mode: 'include', level: target.level, hierarchy: target.hierarchy, caption: target.caption, members: vals }
@@ -77,7 +80,11 @@ export function interpolate(text: string, params: ParamState): string {
 /** How a parameter's value reads in text and chips: a range as "from – to", members joined by commas. */
 export function valueText(vals: ParamValue[]): string {
   const r = resolveValues(vals);
-  if (r && !(r.kind === 'dates' && r.relative) && vals.length === 2) return `${vals[0].c} – ${vals[1].c}`;
+  if (r && !(r.kind === 'dates' && r.relative) && vals.length === 2) {
+    if (r.from === null) return `until ${vals[1].c}`;
+    if (r.to === null) return `from ${vals[0].c}`;
+    return `${vals[0].c} – ${vals[1].c}`;
+  }
   return vals.map((v) => v.c).join(', ');
 }
 

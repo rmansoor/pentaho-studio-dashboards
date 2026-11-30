@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dateValue, numberValue, relativeValue } from './dates';
+import { OPEN_DATE, dateValue, numberValue, relativeValue } from './dates';
+import { olapFiltersFor } from './params';
 import { readUrlParams, writeUrlParams } from './urlState';
 
 const known = ['territory', 'country', 'when', 'qty', 'period', 'line'];
@@ -46,5 +47,23 @@ describe('readUrlParams', () => {
   it('reads member names with escaped brackets and hand-typed links', () => {
     expect(readUrlParams('#f.country=[Markets].[EMEA].[Fr]]ance]', known).country).toEqual([{ u: '[Markets].[EMEA].[Fr]]ance]', c: 'Fr]ance' }]);
     expect(readUrlParams('#f.line=Classic+Cars&f.line=Ships', known).line).toEqual([{ u: 'Classic Cars', c: 'Classic Cars' }, { u: 'Ships', c: 'Ships' }]);
+  });
+});
+
+describe('untrusted links', () => {
+  it('drops malformed member names that would inject MDX, keeps plain values', () => {
+    const hash = '#f.territory=[Markets].[Japan]}, {[Product].[Ships]&f.territory=[Markets].[EMEA]&f.country=[Markets].[Japan]) ON 0 FROM [X]--&f.line=Ships}';
+    expect(readUrlParams(hash, known)).toEqual({ territory: [{ u: '[Markets].[EMEA]', c: 'EMEA' }], country: [], line: [{ u: 'Ships}', c: 'Ships}' }] });
+  });
+
+  it('never writes a malformed member name into an analysis filter (matched by caption instead)', () => {
+    const w = { id: 'w', type: 'analysis' as const, title: 'w', showTitle: true, bindings: [{ parameter: 'territory', target: { kind: 'olapLevel' as const, level: '[Markets].[Territory]', hierarchy: '[Markets]', caption: 'Territory' } }] };
+    const [f] = olapFiltersFor(w, { territory: [{ u: '[Markets].[Japan]}, {[X]', c: 'Japan' }] });
+    expect(f.kind).toBe('captions');
+  });
+
+  it('round-trips open-ended date ranges', () => {
+    const params = { when: [dateValue('2004-03-01'), OPEN_DATE] };
+    expect(readUrlParams(writeUrlParams('', params, {}), known)).toEqual(params);
   });
 });
