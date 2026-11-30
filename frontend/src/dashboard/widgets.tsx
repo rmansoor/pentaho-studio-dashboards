@@ -8,6 +8,7 @@ import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardWidget, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
+import { useRefetchOn } from './refresh';
 
 export function useSpecFile<T>(path?: string) {
   return useQuery({ queryKey: ['file', path], queryFn: () => readJsonFile<T>(path!), enabled: !!path, staleTime: 5 * 60_000 });
@@ -17,6 +18,7 @@ interface WidgetProps {
   widget: DashboardWidget;
   params: ParamState;
   setParam: (name: string, v: ParamValue[]) => void;
+  /** Changes when this widget should re-query (its own timer, the dashboard timer, or a manual refresh). */
   refreshKey: number;
 }
 
@@ -28,11 +30,12 @@ function linkToggle(w: DashboardWidget, params: ParamState, setParam: WidgetProp
   setParam(w.linkParameter, cur.length === 1 && cur[0].c === v.c ? [] : [v]);
 }
 
-export function AnalysisWidget({ widget, params, setParam, kpi }: WidgetProps & { kpi?: boolean }) {
+export function AnalysisWidget({ widget, params, setParam, refreshKey, kpi }: WidgetProps & { kpi?: boolean }) {
   const file = useSpecFile<AnalysisSpec>(widget.path);
   const meta = useCubeMeta(file.data?.catalog, file.data?.cube);
   const extra = useMemo(() => olapFiltersFor(widget, params), [widget, params]);
   const res = useAnalysisResult(file.data, meta.data, extra);
+  useRefetchOn(refreshKey, res.refetch);
   if (!widget.path) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
   if (res.buildError || res.queryError) return <ErrorBox error={res.buildError ?? res.queryError} />;
@@ -54,10 +57,11 @@ export function AnalysisWidget({ widget, params, setParam, kpi }: WidgetProps & 
   );
 }
 
-export function ReportWidget({ widget, params, setParam }: WidgetProps) {
+export function ReportWidget({ widget, params, setParam, refreshKey }: WidgetProps) {
   const file = useSpecFile<ReportSpec>(widget.path);
   const extra = useMemo(() => reportFiltersFor(widget, params), [widget, params]);
   const res = useReportResult(file.data, undefined, extra);
+  useRefetchOn(refreshKey, res.refetch);
   if (!widget.path) return <Centered>Choose a saved report in this widget’s settings.</Centered>;
   if (file.error || res.error) return <ErrorBox error={file.error ?? res.error} />;
   if (!file.data || !res.data) return <Centered><Spinner label="Loading…" /></Centered>;
@@ -100,7 +104,7 @@ export function EmbedWidget({ widget, refreshKey }: WidgetProps) {
   return <iframe key={refreshKey} title={widget.title} src={src} className="h-full w-full border-0" />;
 }
 
-export function PromptWidget({ widget, params, setParam }: WidgetProps) {
+export function PromptWidget({ widget, params, setParam, refreshKey }: WidgetProps) {
   const p = widget.prompt;
   const src = p?.source;
   const values = useQuery({
@@ -114,6 +118,7 @@ export function PromptWidget({ widget, params, setParam }: WidgetProps) {
     enabled: !!src,
     staleTime: 10 * 60_000,
   });
+  useRefetchOn(refreshKey, values.refetch);
   const [text, setText] = useState('');
   if (!p) return <Centered>Configure this filter in its settings.</Centered>;
   const cur = params[p.parameter] ?? [];

@@ -189,3 +189,11 @@ export function setLayout(spec: DashboardSpec, pageId: string, bp: DashboardBrea
   const clean = items.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }));
   return { ...spec, pages: spec.pages.map((p) => (p.id === pageId ? { ...p, layouts: { ...p.layouts, [bp]: clean } } : p)) };
 }
+
+/** Sets (or clears, with 0) the whole-dashboard refresh interval, keeping any event trigger. */
+export function withDashboardRefresh(spec: DashboardSpec, seconds: number): DashboardSpec {
+  const { seconds: _old, ...rest } = spec.refresh ?? {};
+  const refresh = seconds > 0 ? { ...rest, seconds } : rest;
+  const { refresh: _r, ...base } = spec;
+  return Object.keys(refresh).length ? { ...base, refresh } : base;
+}
