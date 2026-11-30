@@ -13,6 +13,7 @@ import {
   Plus,
   Redo2,
   RefreshCw,
+  TimerReset,
   Settings2,
   SquareArrowOutUpRight,
   Type,
@@ -28,7 +29,8 @@ import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
 import { ensureParam, initialParams, type ParamState } from './params';
-import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setLayout } from './spec';
+import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setLayout, withDashboardRefresh } from './spec';
+import { REFRESH_CHOICES, refreshLabel, useDashboardRefresh } from './refresh';
 import { WidgetBody } from './widgets';
 import { WidgetSettings } from './WidgetSettings';
 import { safeName } from '@studio/common/lib/export';
@@ -66,7 +68,6 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const [params, setParams] = useState<ParamState>(() => initialParams(spec));
   const [settings, setSettings] = useState<DashboardWidget | null>(null);
   const [openDlg, setOpenDlg] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
   const qc = useQueryClient();
   const { width, containerRef, mounted } = useContainerWidth();
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -94,19 +95,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   );
 
   const setParam = (name: string, v: ParamValue[]) => setParams((p) => ({ ...p, [name]: v }));
-  const refreshAll = () => {
-    qc.invalidateQueries({ queryKey: ['mdx'] });
-    qc.invalidateQueries({ queryKey: ['meta-query'] });
-    setRefreshKey((k) => k + 1);
-  };
-  // per-widget auto refresh: the shortest interval drives a dashboard-wide refresh of query widgets
-  const interval = Math.min(...spec.widgets.map((w) => w.refreshSeconds ?? Infinity));
-  useEffect(() => {
-    if (!Number.isFinite(interval)) return;
-    const t = window.setInterval(refreshAll, interval * 1000);
-    return () => window.clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [interval]);
+  const { keyFor, refreshAll, refreshWidget } = useDashboardRefresh(spec);
 
   // One page for now; page tabs arrive with CWBA-150.
   const pageId = spec.pages[0].id;
@@ -129,7 +118,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const widgetMenu = (w: DashboardWidget): MenuItem[] => [
     ...(edit ? [{ label: 'Settings…', icon: <Settings2 size={14} />, onSelect: () => setSettings(w) }] : []),
     ...(w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') ? [{ label: 'Open in editor', icon: <ExternalLink size={14} />, onSelect: () => window.open(studioUrl(null, w.path, 'edit'), '_blank') }] : []),
-    { label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: refreshAll },
+    { label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: () => refreshWidget(w.id) },
     ...(edit
       ? [
           { label: 'Duplicate', icon: <Copy size={14} />, onSelect: () => set((s) => duplicateWidget(s, w.id)) },
@@ -152,6 +141,13 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             <IconButton label="Redo" disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
             <Menu items={ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
+            <Menu
+              items={[
+                { label: 'Auto refresh whole dashboard', disabled: true },
+                ...REFRESH_CHOICES.map((n) => ({ label: refreshLabel(n), checked: (spec.refresh?.seconds ?? 0) === n, onSelect: () => set((s) => withDashboardRefresh(s, n)) })),
+              ]}
+              trigger={<IconButton label="Auto refresh"><TimerReset size={17} /></IconButton>}
+            />
             <Menu items={(['light', 'dark', 'slate', 'ocean'] as const).map((t) => ({ label: t[0].toUpperCase() + t.slice(1), checked: spec.theme === t, onSelect: () => set((s) => ({ ...s, theme: t })) }))} trigger={<IconButton label="Theme"><Palette size={17} /></IconButton>} />
           </>
         )}
@@ -195,7 +191,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                     </div>
                   )}
                   <div className="min-h-0 flex-1 p-1.5">
-                    <WidgetBody widget={w} params={params} setParam={setParam} refreshKey={refreshKey} />
+                    <WidgetBody widget={w} params={params} setParam={setParam} refreshKey={keyFor(w.id)} />
                   </div>
                 </div>
               ))}

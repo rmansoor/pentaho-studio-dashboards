@@ -7,6 +7,7 @@ import { Button, Field, Modal, Select, Toggle, cx, inputCls } from '@studio/comm
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { CHART_TYPES } from '@studio/common/lib/chart';
 import type { AnalysisSpec, BindingTarget, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
+import { REFRESH_CHOICES, refreshLabel } from './refresh';
 import { useSpecFile } from './widgets';
 
 /** All levels of a cube or all columns of a model, as binding targets. */
@@ -71,9 +72,13 @@ export function WidgetSettings({
       {w.type === 'text' && <Field label="Text" hint="Supports # headings, **bold**, *italic*, - lists, and {parameter} values."><textarea className={cx(inputCls, 'h-40 py-2')} value={w.text ?? ''} onChange={(e) => patch({ text: e.target.value })} /></Field>}
       {w.type === 'prompt' && <PromptSettings w={w} patch={patch} paramNames={paramNames} />}
       {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') && w.path && <BindingSettings w={w} patch={patch} paramNames={paramNames} />}
-      {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') && (
-        <Field label="Auto refresh">
-          <Select value={String(w.refreshSeconds ?? 0)} onChange={(v) => patch({ refreshSeconds: Number(v) || undefined })} options={[0, 30, 60, 300, 900].map((n) => ({ value: String(n), label: n ? `Every ${n >= 60 ? `${n / 60} min` : `${n} s`}` : 'Off' }))} />
+      {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report' || w.type === 'embed') && (
+        <Field label="Auto refresh" hint="Re-runs only this widget. The whole-dashboard interval is in the toolbar.">
+          <Select
+            value={String(w.refreshSeconds ?? 0)}
+            onChange={(v) => patch({ refreshSeconds: Number(v) || undefined })}
+            options={[...new Set([...REFRESH_CHOICES, w.refreshSeconds ?? 0])].sort((x, y) => x - y).map((n) => ({ value: String(n), label: refreshLabel(n) }))}
+          />
         </Field>
       )}
       <FileDialog open={pick} onOpenChange={setPick} mode="open" extensions={exts} title="Choose file" onChoose={(p) => { setPick(false); patch({ path: p, title: w.title.startsWith('New ') ? p.split('/').pop()!.replace(/\.[^.]+$/, '') : w.title }); }} />
