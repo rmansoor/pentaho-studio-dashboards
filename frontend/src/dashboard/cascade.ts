@@ -1,3 +1,4 @@
+import { mdxString } from '@studio/common/lib/mdx';
 import type { DashboardSpec, ParamValue, PromptSource } from '@studio/common/lib/types';
 import type { ParamState } from './params';
 
@@ -8,7 +9,7 @@ import type { ParamState } from './params';
  *   members (in the slicer for another hierarchy; through Exists for the child's own hierarchy, which Mondrian
  *   won't put on an axis and the slicer at once);
  * - both columns of the same report model: the parent's values become an IN filter on the parent column of a
- *   distinct query of the child column.
+ *   values query of the child column (meta/values with `where`).
  * Any other pairing can't be expressed, so that parent is reported as `ignored` (settings shows why).
  */
 export type Narrowing =
@@ -70,7 +71,16 @@ const bracket = (name: string) => `[${name.replace(/]/g, ']]')}]`;
  * combined with Exists (members related to both); the child's own hierarchy goes through Exists on the rows,
  * every other hierarchy into the slicer.
  */
-export function narrowedMembersMdx(cube: string, level: string, hierarchy: string, parents: { hierarchy: string; members: string[] }[]): string {
+export function narrowedMembersMdx(
+  cube: string,
+  level: string,
+  hierarchy: string,
+  parents: { hierarchy: string; members: string[] }[],
+  /** Keep members whose caption contains this text, ignoring case. */
+  search?: { search: string; hierarchy: string },
+  /** At most this many members (Head); omit for all. */
+  limit?: number,
+): string {
   const byHierarchy = new Map<string, string>();
   for (const p of parents) {
     const set = `{${p.members.join(', ')}}`;
@@ -83,21 +93,10 @@ export function narrowedMembersMdx(cube: string, level: string, hierarchy: strin
     if (h === hierarchy) rows = `Exists(${rows}, ${set})`;
     else slicer.push(set);
   }
+  if (search) rows = `Filter(${rows}, InStr(LCase(${search.hierarchy}.CurrentMember.Caption), ${mdxString(search.search.toLowerCase())}) > 0)`;
+  if (limit) rows = `Head(${rows}, ${Math.max(1, Math.floor(limit))})`;
   const where = slicer.length ? ` WHERE ${slicer.reduce((a, b) => `CrossJoin(${a}, ${b})`)}` : '';
   return `SELECT {[Measures].DefaultMember} ON COLUMNS, NON EMPTY ${rows} ON ROWS FROM ${bracket(cube)}${where}`;
-}
-
-/** Distinct values of `column`, filtered by the parents. */
-export function narrowedValuesQuery(domain: string, model: string, column: string, filters: { column: string; op: 'IN'; values: string[] }[], limit = 1000) {
-  return {
-    domain,
-    model,
-    distinct: true,
-    limit,
-    columns: [{ column, aggregation: 'NONE' }],
-    filters: filters.map((f) => ({ ...f, combine: 'AND' })),
-    sorts: [{ column, aggregation: 'NONE', dir: 'ASC' }],
-  };
 }
 
 /** The current selection minus values the narrowed list no longer offers; the same array when nothing changes. */

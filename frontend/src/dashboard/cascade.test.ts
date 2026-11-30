@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardParameter, DashboardWidget, PromptSource } from '@studio/common/lib/types';
-import { narrowedMembersMdx, narrowedValuesQuery, narrowingFor, narrowingProblem, pruneSelection } from './cascade';
+import { narrowedMembersMdx, narrowingFor, narrowingProblem, pruneSelection } from './cascade';
 import { newDashboard, setDependsOn } from './spec';
 
 const olap = (level: string, hierarchy: string, cube = 'SteelWheelsSales'): PromptSource => ({ type: 'olap', catalog: 'SteelWheels', cube, level, hierarchy });
@@ -79,14 +79,11 @@ describe('narrowedMembersMdx', () => {
   });
 });
 
-describe('narrowedValuesQuery and pruneSelection', () => {
-  it('asks for distinct sorted values of the child column', () => {
-    expect(narrowedValuesQuery('d', 'm', 'CITY', [{ column: 'COUNTRY', op: 'IN', values: ['France'] }])).toEqual({
-      domain: 'd', model: 'm', distinct: true, limit: 1000,
-      columns: [{ column: 'CITY', aggregation: 'NONE' }],
-      filters: [{ column: 'COUNTRY', op: 'IN', values: ['France'], combine: 'AND' }],
-      sorts: [{ column: 'CITY', aggregation: 'NONE', dir: 'ASC' }],
-    });
+describe('search and pruneSelection', () => {
+  it('adds a case-insensitive caption search and a Head limit', () => {
+    expect(narrowedMembersMdx('SteelWheelsSales', '[Markets].[Country]', '[Markets]', [{ hierarchy: '[Product]', members: ['[Product].[Trains]'] }], { search: 'Fr"a', hierarchy: '[Markets]' }, 51)).toBe(
+      'SELECT {[Measures].DefaultMember} ON COLUMNS, NON EMPTY Head(Filter({[Markets].[Country].Members}, InStr(LCase([Markets].CurrentMember.Caption), "fr""a") > 0), 51) ON ROWS FROM [SteelWheelsSales] WHERE {[Product].[Trains]}',
+    );
   });
 
   it('drops choices the narrowed list no longer offers, and keeps the same array otherwise', () => {
