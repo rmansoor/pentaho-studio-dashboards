@@ -7,6 +7,7 @@ import { Button, Field, Modal, Select, Toggle, cx, inputCls } from '@studio/comm
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { CHART_TYPES } from '@studio/common/lib/chart';
 import type { AnalysisSpec, BindingTarget, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
+import { embedDecision, useEmbedHosts } from './embed';
 import { REFRESH_CHOICES, refreshLabel } from './refresh';
 import { useSpecFile } from './widgets';
 
@@ -63,7 +64,7 @@ export function WidgetSettings({
           </div>
         </Field>
       )}
-      {w.type === 'embed' && !w.path && <Field label="…or web address" hint="Must allow being shown in a frame."><input className={inputCls} value={w.url ?? ''} onChange={(e) => patch({ url: e.target.value })} placeholder="https://" /></Field>}
+      {w.type === 'embed' && !w.path && <EmbedUrlField url={w.url ?? ''} onChange={(url) => patch({ url })} />}
       {w.type === 'analysis' && (
         <Field label="Show as">
           <Select value={w.viewOverride ?? ''} onChange={(v) => patch({ viewOverride: (v || null) as ChartType | null })} options={[{ value: '', label: 'As saved' }, ...CHART_TYPES.map((c) => ({ value: c.id, label: c.label }))]} />
@@ -155,5 +156,19 @@ function PromptSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (
         </div>
       )}
     </div>
+  );
+}
+
+function EmbedUrlField({ url, onChange }: { url: string; onChange: (url: string) => void }) {
+  const hosts = useEmbedHosts();
+  const d = url.trim() && hosts ? embedDecision(url, hosts, window.location.origin) : null;
+  const hint =
+    d?.kind === 'blocked' ? d.reason
+      : d?.kind === 'sandboxed' ? 'Shown in a sandbox: it can run scripts but can’t reach this dashboard or your session. The site must allow being framed.'
+        : 'Must allow being shown in a frame.';
+  return (
+    <Field label="…or web address" hint={hint}>
+      <input className={cx(inputCls, d?.kind === 'blocked' && 'border-danger')} value={url} onChange={(e) => onChange(e.target.value)} placeholder="https://" aria-invalid={d?.kind === 'blocked' || undefined} />
+    </Field>
   );
 }

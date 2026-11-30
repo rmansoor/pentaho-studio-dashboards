@@ -10,12 +10,16 @@ import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.common.PluginTables;
 import org.pentaho.studio.util.Json;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * GET /pentaho/plugin/studio-dashboards/api/system/status - health, (re)registers the .xboard extension,
- * and reports which widget document types the installed plugins can run (analytics-studio, studio-reporting).
+ * reports which widget document types the installed plugins can run (analytics-studio, studio-reporting), and the
+ * web sites embed widgets may show (settings.xml <code>embed-allowed-hosts</code>).
  */
 @Path( "/studio-dashboards/api/system" )
 public class SystemResource {
@@ -35,6 +39,22 @@ public class SystemResource {
       widgets.put( e, pm != null && pm.isBeanRegistered( e + PluginTables.BEAN_SUFFIX ) );
     }
     m.put( "widgetSources", widgets );
+    m.put( "embedAllowedHosts", embedAllowedHosts( PentahoSystem.getSystemSetting( SETTINGS, "embed-allowed-hosts", "" ) ) );
     return Json.ok( m );
+  }
+
+  static final String SETTINGS = "studio-dashboards/settings.xml";
+
+  /** Splits the settings value on commas and whitespace, dropping blanks. */
+  static List<String> embedAllowedHosts( String value ) {
+    List<String> hosts = new ArrayList<>();
+    if ( value != null ) {
+      for ( String h : value.split( "[,\\s]+" ) ) {
+        if ( !h.isBlank() ) {
+          hosts.add( h.trim().toLowerCase( Locale.ROOT ) );
+        }
+      }
+    }
+    return hosts;
   }
 }

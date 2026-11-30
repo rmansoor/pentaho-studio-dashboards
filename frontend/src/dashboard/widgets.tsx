@@ -8,6 +8,7 @@ import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardWidget, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
+import { embedDecision, useEmbedHosts } from './embed';
 import { useRefetchOn } from './refresh';
 
 export function useSpecFile<T>(path?: string) {
@@ -99,9 +100,21 @@ export function TextWidget({ widget, params }: WidgetProps) {
 }
 
 export function EmbedWidget({ widget, refreshKey }: WidgetProps) {
-  const src = widget.path ? viewerUrl(widget.path) : widget.url && /^https?:\/\//.test(widget.url) ? widget.url : null;
-  if (!src) return <Centered>Choose repository content or a web address in this widget’s settings.</Centered>;
-  return <iframe key={refreshKey} title={widget.title} src={src} className="h-full w-full border-0" />;
+  const hosts = useEmbedHosts();
+  if (widget.path) return <iframe key={refreshKey} title={widget.title} src={viewerUrl(widget.path)} className="h-full w-full border-0" />;
+  if (!widget.url?.trim()) return <Centered>Choose repository content or a web address in this widget’s settings.</Centered>;
+  if (!hosts) return <Centered><Spinner /></Centered>;
+  const d = embedDecision(widget.url, hosts, window.location.origin);
+  if (d.kind === 'blocked') return <Centered><span className="max-w-sm text-center">{d.reason}</span></Centered>;
+  return (
+    <iframe
+      key={refreshKey}
+      title={widget.title}
+      src={d.src}
+      className="h-full w-full border-0"
+      {...(d.kind === 'sandboxed' ? { sandbox: d.sandbox, referrerPolicy: 'no-referrer' as const, allow: '' } : {})}
+    />
+  );
 }
 
 export function PromptWidget({ widget, params, setParam, refreshKey }: WidgetProps) {
