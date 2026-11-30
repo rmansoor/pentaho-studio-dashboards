@@ -102,8 +102,11 @@ export function narrowedValuesQuery(domain: string, model: string, column: strin
   };
 }
 
-/** A well-formed member unique name: bracketed segments joined by dots, `]]` escaping a bracket. */
-const MEMBER_NAME = /^\[(?:[^\]]|\]\])*\](?:\.\[(?:[^\]]|\]\])*\])*$/;
+/**
+ * A well-formed member unique name: bracketed segments joined by dots, `]]` escaping a bracket. A segment after the
+ * first may start with `&` (a key-based name, e.g. `[Time].&[2004]`); `&` is allowed nowhere else outside brackets.
+ */
+const MEMBER_NAME = /^\[(?:[^\]]|\]\])*\](?:\.&?\[(?:[^\]]|\]\])*\])*$/;
 export const isMemberName = (u: string) => MEMBER_NAME.test(u);
 
 /**
