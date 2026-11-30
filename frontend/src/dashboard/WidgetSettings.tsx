@@ -7,7 +7,7 @@ import { Button, Field, Modal, Select, Toggle, cx, inputCls } from '@studio/comm
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { CHART_TYPES } from '@studio/common/lib/chart';
 import type { AnalysisSpec, BindingTarget, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
-import { narrowingProblem, paramSources } from './cascade';
+import { narrowingProblem, paramSources, wouldCycle } from './cascade';
 import { isValueControl } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { REFRESH_CHOICES, refreshLabel } from './refresh';
@@ -213,7 +213,7 @@ function NarrowedBy({ w, dashboard, deps, setDeps }: { w: DashboardWidget; dashb
       {others.length ? (
         <div className="flex flex-col gap-1">
           {others.map((n) => {
-            const problem = narrowingProblem(p.source, sources[n]);
+            const problem = narrowingProblem(p.source, sources[n]) ?? (wouldCycle(dashboard, p.parameter, n) ? `It already depends on ${label(p.parameter)}.` : null);
             const on = deps.includes(n);
             return (
               <label key={n} className={cx('flex items-center gap-2 text-sm', problem && !on && 'text-ink-faint')}>

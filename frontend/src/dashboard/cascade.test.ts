@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardParameter, DashboardWidget, PromptSource } from '@studio/common/lib/types';
-import { narrowedMembersMdx, narrowedValuesQuery, narrowingFor, narrowingProblem, pruneSelection } from './cascade';
+import { isMemberName, narrowedMembersMdx, narrowedValuesQuery, narrowingFor, narrowingProblem, pruneSelection, wouldCycle } from './cascade';
 import { newDashboard, setDependsOn } from './spec';
 
 const olap = (level: string, hierarchy: string, cube = 'SteelWheelsSales'): PromptSource => ({ type: 'olap', catalog: 'SteelWheels', cube, level, hierarchy });
@@ -105,5 +105,33 @@ describe('setDependsOn', () => {
     expect(s.parameters[1].dependsOn).toEqual(['territory']);
     expect(setDependsOn(s, 'country', ['territory'])).toBe(s);
     expect(setDependsOn(s, 'country', []).parameters[1]).not.toHaveProperty('dependsOn');
+  });
+});
+
+describe('review fixes', () => {
+  it('matches cube members by unique name only, plain values by caption', () => {
+    const springfieldY = { u: '[Markets].[NA].[USA].[Y].[Springfield]', c: 'Springfield' };
+    const springfieldX = { u: '[Markets].[NA].[USA].[X].[Springfield]', c: 'Springfield' };
+    expect(pruneSelection([springfieldY], [springfieldX])).toEqual([]);
+    expect(pruneSelection([{ u: 'Springfield', c: 'Springfield' }], [springfieldX])).toEqual([{ u: 'Springfield', c: 'Springfield' }]);
+  });
+
+  it('puts the 1,000 limit in the MDX', () => {
+    expect(narrowedMembersMdx('C', '[Markets].[Country]', '[Markets]', [{ hierarchy: '[Product]', members: ['[Product].[Trains]'] }], 1000)).toContain('NON EMPTY Head(NonEmpty({[Markets].[Country].Members}, {[Measures].DefaultMember}), 1000) ON ROWS');
+  });
+
+  it('spots cycles, direct and indirect', () => {
+    const spec = { parameters: [param('a', ['b']), param('b', ['c']), param('c'), param('d')] };
+    expect(wouldCycle(spec, 'c', 'a')).toBe(true); // a -> b -> c
+    expect(wouldCycle(spec, 'b', 'a')).toBe(true);
+    expect(wouldCycle(spec, 'd', 'a')).toBe(false);
+    expect(wouldCycle(spec, 'a', 'c')).toBe(false);
+  });
+
+  it('accepts only well-formed member names', () => {
+    expect(isMemberName('[Markets].[EMEA].[Fr]]ance]')).toBe(true);
+    expect(isMemberName('[Markets].[Japan]}, {[Product].[Ships]')).toBe(false);
+    expect(isMemberName('[Markets].[Japan]) ON 0 FROM [X]')).toBe(false);
+    expect(isMemberName('APAC')).toBe(false);
   });
 });
