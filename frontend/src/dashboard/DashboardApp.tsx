@@ -24,11 +24,11 @@ import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layo
 import { AppHeader } from '@studio/common/components/AppHeader';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Divider, Empty, ErrorBox, IconButton, Menu, Spinner, cx, type MenuItem } from '@studio/common/components/ui';
-import { uid } from '@studio/common/lib/history';
 import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
-import { ensureParam, initialParams, newDashboard, placeWidget, type ParamState } from './params';
+import { ensureParam, initialParams, type ParamState } from './params';
+import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setLayout } from './spec';
 import { WidgetBody } from './widgets';
 import { WidgetSettings } from './WidgetSettings';
 import { safeName } from '@studio/common/lib/export';
@@ -37,7 +37,7 @@ import type { ParamSource, ScheduleParamDef } from '@studio/common/lib/schedule'
 import { dashboardExec } from './exec';
 
 export function DashboardApp({ path, mode }: { path: string | null; mode: 'edit' | 'view' }) {
-  const file = useFileDocument<DashboardSpec>('dashboard', path);
+  const file = useFileDocument<DashboardSpec>('dashboard', path, migrateDashboard);
   useEffect(() => {
     if (!path && !file.doc.value) file.doc.replace(newDashboard());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -108,16 +108,17 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interval]);
 
-  const layout: Layout = useMemo(() => spec.widgets.map((w) => ({ i: w.id, x: w.x, y: w.y, w: w.w, h: w.h, minW: 2, minH: 2 })), [spec.widgets]);
-  const onLayoutChange = (l: Layout) => {
-    const changed = l.some((it) => { const w = spec.widgets.find((x) => x.id === it.i); return w && (w.x !== it.x || w.y !== it.y || w.w !== it.w || w.h !== it.h); });
-    if (changed) set((s) => ({ ...s, widgets: s.widgets.map((w) => { const it = l.find((x) => x.i === w.id); return it ? { ...w, x: it.x, y: it.y, w: it.w, h: it.h } : w; }) }));
-  };
+  // One page for now; page tabs arrive with CWBA-150.
+  const pageId = spec.pages[0].id;
+  const placed = useMemo(() => placedWidgets(spec, pageId), [spec, pageId]);
+  const layout: Layout = useMemo(() => placed.map(({ item }) => ({ ...item, minW: 2, minH: 2 })), [placed]);
+  const onLayoutChange = (l: Layout) => set((s) => setLayout(s, pageId, 'lg', l.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }))));
   const addWidget = (type: WidgetType) => {
     const def = ADD.find((a) => a.type === type)!;
-    const w = placeWidget(spec, { type, title: `New ${def.label.split(' (')[0].toLowerCase()}`, showTitle: type !== 'text', w: def.w, h: def.h, text: type === 'text' ? '## Heading\n\nWrite a note. Use {parameter} to show a filter value.' : undefined });
-    set((s) => ({ ...s, widgets: [...s.widgets, w] }));
-    if (type !== 'text') setSettings(w);
+    const partial = { type, title: `New ${def.label.split(' (')[0].toLowerCase()}`, showTitle: type !== 'text', text: type === 'text' ? '## Heading\n\nWrite a note. Use {parameter} to show a filter value.' : undefined };
+    const { spec: next, widget } = addToSpec(spec, partial, { w: def.w, h: def.h }, pageId);
+    set(() => next);
+    if (type !== 'text') setSettings(widget);
   };
   const saveWidget = (w: DashboardWidget) =>
     set((s) => {
@@ -131,9 +132,9 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     { label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: refreshAll },
     ...(edit
       ? [
-          { label: 'Duplicate', icon: <Copy size={14} />, onSelect: () => set((s) => ({ ...s, widgets: [...s.widgets, { ...w, id: uid('w'), y: w.y + w.h }] })) },
+          { label: 'Duplicate', icon: <Copy size={14} />, onSelect: () => set((s) => duplicateWidget(s, w.id)) },
           { separator: true },
-          { label: 'Remove', danger: true, onSelect: () => set((s) => ({ ...s, widgets: s.widgets.filter((x) => x.id !== w.id) })) },
+          { label: 'Remove', danger: true, onSelect: () => set((s) => removeWidget(s, w.id)) },
         ]
       : []),
   ];
@@ -170,7 +171,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       )}
 
       <div ref={containerRef} className="min-h-0 flex-1 overflow-auto p-2">
-        {!spec.widgets.length ? (
+        {!placed.length ? (
           <Empty icon={<LayoutDashboard size={40} />} title="An empty dashboard">
             {edit ? <>Use <b>Add widget</b> to place saved analyses, reports, KPI tiles, filter controls, text or other Pentaho content. Drag a widget by its title bar and resize it from the corner.</> : 'Nothing to show yet.'}
           </Empty>
@@ -184,7 +185,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
               resizeConfig={{ enabled: edit }}
               onLayoutChange={onLayoutChange}
             >
-              {spec.widgets.map((w) => (
+              {placed.map(({ widget: w }) => (
                 <div key={w.id} className="flex flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-sm">
                   {(w.showTitle || edit) && (
                     <div className={cx('flex h-9 shrink-0 items-center gap-1 px-2', w.showTitle && 'border-b border-line')}>

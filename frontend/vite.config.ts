@@ -21,8 +21,16 @@ export default defineConfig({
   },
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 2000 },
   server: {
-    // `npm run dev` proxies the Pentaho APIs; log in at http://localhost:5173/pentaho/Login first.
-    proxy: { '/pentaho': { target, changeOrigin: true } },
+    // `npm run dev` proxies the Pentaho APIs. Run it with STUDIO_BASE=/ (the proxy owns every /pentaho path) and
+    // log in on the server itself first (its session cookie is shared across localhost ports). The server's CORS
+    // gate rejects writes from another origin, so the proxy presents the server's own origin.
+    proxy: {
+      '/pentaho': {
+        target,
+        changeOrigin: true,
+        configure: (proxy) => proxy.on('proxyReq', (req) => req.getHeader('origin') && req.setHeader('origin', new URL(target).origin)),
+      },
+    },
   },
   test: { environment: 'jsdom' },
 });

@@ -107,6 +107,8 @@ public class DashboardRenderer {
   }
 
   public void pdf( JsonNode dash, StudioParams schedule, OutputStream out ) throws Exception {
+    // Read the layout first: a file from a newer build fails here, before any PDF bytes are written
+    List<DashboardLayout.Page> pages = DashboardLayout.pages( dash );
     StudioParams params = effectiveParams( dash, schedule );
     Document doc = new Document( PageSize.A4.rotate(), 28, 28, 28, 28 );
     PdfWriter.getInstance( doc, out );
@@ -132,20 +134,45 @@ public class DashboardRenderer {
     doc.add( new Paragraph( " ", sub ) );
 
     float contentWidth = doc.getPageSize().getWidth() - 56;
+    boolean titledPages = pages.size() > 1;
+    Font pageFont = FontFactory.getFont( FontFactory.HELVETICA_BOLD, 12, Font.NORMAL, TableRenderer.INK );
+    boolean any = false;
+    for ( int pi = 0; pi < pages.size(); pi++ ) {
+      DashboardLayout.Page page = pages.get( pi );
+      List<DashboardLayout.Placed> widgets = new ArrayList<>();
+      for ( DashboardLayout.Placed p : page.widgets ) {
+        if ( !"prompt".equals( Json.text( p.widget, "type", "" ) ) ) {
+          widgets.add( p );
+        }
+      }
+      if ( widgets.isEmpty() ) {
+        continue;
+      }
+      if ( any ) {
+        doc.newPage();
+      }
+      any = true;
+      if ( titledPages ) {
+        Paragraph heading = new Paragraph( page.title.isBlank() ? "Page " + ( pi + 1 ) : page.title, pageFont );
+        heading.setSpacingAfter( 6 );
+        doc.add( heading );
+      }
+      doc.add( grid( widgets, dash, params, contentWidth ) );
+    }
+    if ( !any ) {
+      doc.add( new Paragraph( "This dashboard has no widgets.", sub ) );
+    }
+    doc.close();
+  }
+
+  /** One page's widgets on a 12-column table, in reading order, wrapping to a new row when a widget does not fit. */
+  private PdfPTable grid( List<DashboardLayout.Placed> widgets, JsonNode dash, StudioParams params, float contentWidth ) {
     PdfPTable grid = new PdfPTable( COLS );
     grid.setWidthPercentage( 100 );
     grid.setSplitLate( false );
-    List<JsonNode> widgets = new ArrayList<>();
-    dash.path( "widgets" ).forEach( w -> {
-      if ( !"prompt".equals( Json.text( w, "type", "" ) ) ) {
-        widgets.add( w );
-      }
-    } );
-    widgets.sort( ( a, b ) -> a.path( "y" ).asInt() != b.path( "y" ).asInt() ? Integer.compare( a.path( "y" ).asInt(), b.path( "y" ).asInt() )
-      : Integer.compare( a.path( "x" ).asInt(), b.path( "x" ).asInt() ) );
     int used = 0;
-    for ( JsonNode w : widgets ) {
-      int span = Math.max( 1, Math.min( COLS, w.path( "w" ).asInt( 6 ) ) );
+    for ( DashboardLayout.Placed p : widgets ) {
+      int span = Math.max( 1, Math.min( COLS, p.w ) );
       if ( used + span > COLS ) {
         fill( grid, COLS - used );
         used = 0;
@@ -155,8 +182,8 @@ public class DashboardRenderer {
       cell.setBorder( Rectangle.NO_BORDER );
       cell.setPadding( 6 );
       float width = contentWidth * span / COLS - 12;
-      float height = Math.max( 90, Math.min( 360, w.path( "h" ).asInt( 6 ) * dash.path( "rowHeight" ).asInt( 40 ) * 0.72f ) );
-      widget( cell, w, dash, params, width, height );
+      float height = Math.max( 90, Math.min( 360, p.h * dash.path( "rowHeight" ).asInt( 40 ) * 0.72f ) );
+      widget( cell, p.widget, dash, params, width, height );
       grid.addCell( cell );
       used += span;
       if ( used == COLS ) {
@@ -166,12 +193,7 @@ public class DashboardRenderer {
     if ( used > 0 ) {
       fill( grid, COLS - used );
     }
-    if ( widgets.isEmpty() ) {
-      doc.add( new Paragraph( "This dashboard has no widgets.", sub ) );
-    } else {
-      doc.add( grid );
-    }
-    doc.close();
+    return grid;
   }
 
   private static void fill( PdfPTable grid, int span ) {
