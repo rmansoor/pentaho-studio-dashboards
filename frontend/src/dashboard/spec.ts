@@ -197,3 +197,17 @@ export function withDashboardRefresh(spec: DashboardSpec, seconds: number): Dash
   const { refresh: _r, ...base } = spec;
   return Object.keys(refresh).length ? { ...base, refresh } : base;
 }
+
+/** Sets which parameters narrow a parameter's value list (cascading filters); an empty list clears it. */
+export function setDependsOn(spec: DashboardSpec, param: string, dependsOn: string[]): DashboardSpec {
+  const clean = [...new Set(dependsOn.filter((d) => d && d !== param))];
+  let changed = false;
+  const parameters = spec.parameters.map((p) => {
+    if (p.name !== param) return p;
+    const { dependsOn: old, ...rest } = p;
+    if ((old ?? []).join('\u0000') === clean.join('\u0000')) return p;
+    changed = true;
+    return clean.length ? { ...rest, dependsOn: clean } : rest;
+  });
+  return changed ? { ...spec, parameters } : spec;
+}
