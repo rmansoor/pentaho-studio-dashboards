@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings>
+  <!--
+    Web sites that dashboard "web page" widgets may embed, comma-separated.
+      example.com      that host only
+      *.example.com    its subdomains (not example.com itself)
+    Empty: any https site may be embedded. External sites are always shown in a sandboxed frame,
+    and plain http sites are only allowed when listed here. Pages on this Pentaho server are not affected.
+  -->
+  <embed-allowed-hosts></embed-allowed-hosts>
+</settings>
