@@ -7,8 +7,8 @@ import { Button, Field, Modal, Select, Toggle, cx, inputCls } from '@studio/comm
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { CHART_TYPES } from '@studio/common/lib/chart';
 import type { AnalysisSpec, BindingTarget, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
-import { narrowingProblem, paramSources } from './cascade';
-import { isValueControl } from './dates';
+import { narrowingProblem, paramSources, wouldCycle } from './cascade';
+import { isValueControl, normalizeRange, rangeProblem } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { REFRESH_CHOICES, refreshLabel } from './refresh';
 import { useSpecFile } from './widgets';
@@ -159,9 +159,11 @@ function PromptSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (
         <div className="grid grid-cols-3 gap-2">
           {(['min', 'max', 'step'] as const).map((k) => (
             <Field key={k} label={k === 'min' ? 'Lowest' : k === 'max' ? 'Highest' : 'Step'}>
-              <input type="number" className={inputCls} value={p.range?.[k] ?? (k === 'max' ? 100 : k === 'step' ? 1 : 0)} onChange={(e) => set({ range: { min: 0, max: 100, step: 1, ...p.range, [k]: Number(e.target.value) } })} />
+              <input type="number" className={cx(inputCls, rangeProblem(p.range) && 'border-danger')} value={p.range?.[k] ?? ''} placeholder={k === 'max' ? '100' : k === 'step' ? '1' : '0'}
+                onChange={(e) => set({ range: { min: 0, max: 100, step: 1, ...p.range, [k]: e.target.value === '' || !Number.isFinite(Number(e.target.value)) ? undefined : Number(e.target.value) } })} />
             </Field>
           ))}
+          {rangeProblem(p.range) && <p className="col-span-3 -mt-2 text-xs text-danger">{rangeProblem(p.range)} Until then the slider uses {(() => { const n = normalizeRange(p.range); return `${n.min} to ${n.max}, step ${n.step}`; })()}.</p>}
         </div>
       )}
       {!isValueControl(p.control) && (<>
@@ -213,7 +215,7 @@ function NarrowedBy({ w, dashboard, deps, setDeps }: { w: DashboardWidget; dashb
       {others.length ? (
         <div className="flex flex-col gap-1">
           {others.map((n) => {
-            const problem = narrowingProblem(p.source, sources[n]);
+            const problem = narrowingProblem(p.source, sources[n]) ?? (wouldCycle(dashboard, p.parameter, n) ? `It already depends on ${label(p.parameter)}.` : null);
             const on = deps.includes(n);
             return (
               <label key={n} className={cx('flex items-center gap-2 text-sm', problem && !on && 'text-ink-faint')}>

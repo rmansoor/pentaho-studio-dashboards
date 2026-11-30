@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardWidget } from '@studio/common/lib/types';
-import { dateValue, levelUnit, numberValue, olapDateFilter, paramTypeFor, periodsBetween, rangeFilter, relativeRange, relativeValue, resolveValues } from './dates';
+import { OPEN_DATE, dateValue, levelUnit, normalizeRange, rangeProblem, numberValue, olapDateFilter, paramTypeFor, periodsBetween, rangeFilter, relativeRange, relativeValue, resolveValues } from './dates';
 import { olapFiltersFor, reportFiltersFor, valueText } from './params';
 
 // Monday 30 Nov 2026, midday
@@ -113,5 +113,30 @@ describe('widget filters from date and number parameters', () => {
 
   it('maps controls to parameter types', () => {
     expect(['date', 'dateRange', 'relative', 'number', 'dropdown', 'text'].map((c) => paramTypeFor(c as never))).toEqual(['date', 'dateRange', 'dateRange', 'number', 'members', 'text']);
+  });
+});
+
+describe('review fixes', () => {
+  it('treats a half-filled date range as open-ended, not one day', () => {
+    expect(rangeFilter(resolveValues([dateValue('2004-03-01'), OPEN_DATE])!)).toEqual({ op: 'GTE', values: ['2004-03-01'] });
+    expect(rangeFilter(resolveValues([OPEN_DATE, dateValue('2004-03-31')])!)).toEqual({ op: 'LTE', values: ['2004-03-31'] });
+    expect(valueText([dateValue('2004-03-01'), OPEN_DATE])).toBe(`from ${dateValue('2004-03-01').c}`);
+    expect(valueText([OPEN_DATE, dateValue('2004-03-31')])).toBe(`until ${dateValue('2004-03-31').c}`);
+  });
+
+  it('runs an open-ended range on a time level to today', () => {
+    const t = { level: '[Time].[Years]', hierarchy: '[Time]', caption: 'Years' };
+    const f = olapDateFilter(t, 'p', [dateValue('2024-06-01'), OPEN_DATE], '[yyyy]', NOW);
+    expect(f?.kind === 'members' && f.members.map((m) => m.u)).toEqual(['[Time].[2024]', '[Time].[2025]', '[Time].[2026]']);
+  });
+
+  it('makes number-range settings safe and says what is wrong', () => {
+    expect(normalizeRange({ min: 50, max: 10, step: 0 })).toEqual({ min: 10, max: 50, step: 1 });
+    expect(normalizeRange({ min: 5, max: 5 })).toEqual({ min: 5, max: 6, step: 1 });
+    expect(normalizeRange(undefined)).toEqual({ min: 0, max: 100, step: 1 });
+    expect(rangeProblem({ min: 50, max: 10 })).toMatch(/below the highest/);
+    expect(rangeProblem({ min: 0, max: 10, step: 0 })).toMatch(/above zero/);
+    expect(rangeProblem({ max: 10 })).toMatch(/both/);
+    expect(rangeProblem({ min: 0, max: 10, step: 2 })).toBeNull();
   });
 });

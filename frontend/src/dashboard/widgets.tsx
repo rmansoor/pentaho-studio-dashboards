@@ -155,7 +155,7 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
       if (src.type === 'static') return src.values.map((v) => ({ u: v, c: v }));
       if (src.type === 'olap') {
         if (narrowing.kind === 'olap')
-          return (await olapApi.query(src.catalog, narrowedMembersMdx(src.cube, src.level, src.hierarchy, narrowing.parents), signal)).rows.slice(0, 1000).map((r) => ({ u: r[0].u, c: r[0].c }));
+          return (await olapApi.query(src.catalog, narrowedMembersMdx(src.cube, src.level, src.hierarchy, narrowing.parents, 1000), signal)).rows.map((r) => ({ u: r[0].u, c: r[0].c }));
         return (await olapApi.members(src.catalog, src.cube, src.level, undefined, 1000)).members.map((m) => ({ u: m.u, c: m.c }));
       }
       if (narrowing.kind === 'meta')
