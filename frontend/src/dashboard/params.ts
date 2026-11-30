@@ -77,7 +77,11 @@ export function interpolate(text: string, params: ParamState): string {
 /** How a parameter's value reads in text and chips: a range as "from – to", members joined by commas. */
 export function valueText(vals: ParamValue[]): string {
   const r = resolveValues(vals);
-  if (r && !(r.kind === 'dates' && r.relative) && vals.length === 2) return `${vals[0].c} – ${vals[1].c}`;
+  if (r && !(r.kind === 'dates' && r.relative) && vals.length === 2) {
+    if (r.from === null) return `until ${vals[1].c}`;
+    if (r.to === null) return `from ${vals[0].c}`;
+    return `${vals[0].c} – ${vals[1].c}`;
+  }
   return vals.map((v) => v.c).join(', ');
 }
 

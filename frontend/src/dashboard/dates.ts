@@ -4,7 +4,7 @@ import type { DashboardParamType, OlapFilter, ParamValue, PromptControl } from '
 /**
  * Date, period and number filter values. A parameter keeps ParamValue[] like every other filter, with
  * self-describing unique names so any widget can read them without knowing which control set them:
- *   d:2026-03-31            one date (a date range is two of these: from, to)
+ *   d:2026-03-31            one date (a date range is two of these: from, to; `d:` is an open end)
  *   rel:3:month:1           the last 3 months, counting the current one (…:0 = the 3 before it)
  *   n:250                   one number (a number range is two of these: from, to)
  * Member unique names start with "[", so they never collide.
@@ -20,6 +20,8 @@ const parseIso = (s: string) => {
 const fmt = (s: string) => parseIso(s)?.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) ?? s;
 
 export const dateValue = (isoDate: string): ParamValue => ({ u: `d:${isoDate}`, c: fmt(isoDate) });
+/** The open end of a date range ("from X on" / "until Y"). */
+export const OPEN_DATE: ParamValue = { u: 'd:', c: '' };
 export const numberValue = (n: number): ParamValue => ({ u: `n:${n}`, c: n.toLocaleString() });
 export function relativeValue(count: number, unit: PeriodUnit, includeCurrent: boolean): ParamValue {
   const n = Math.max(1, Math.floor(count));
@@ -32,7 +34,7 @@ export function parseRelative(v: ParamValue | undefined): Relative | null {
   const m = v && /^rel:(\d+):(day|week|month|quarter|year):([01])$/.exec(v.u);
   return m ? { count: Number(m[1]), unit: m[2] as PeriodUnit, includeCurrent: m[3] === '1' } : null;
 }
-const parseDate = (v: ParamValue | undefined) => (v && v.u.startsWith('d:') ? v.u.slice(2) : null);
+const parseDate = (v: ParamValue | undefined) => (v && v.u.startsWith('d:') ? v.u.slice(2) || null : null);
 const parseNumber = (v: ParamValue | undefined) => {
   if (!v || !v.u.startsWith('n:')) return null;
   const n = Number(v.u.slice(2));
@@ -139,8 +141,10 @@ export function olapDateFilter(
   if (!r || r.kind !== 'dates' || !dateFormat) return null;
   const unit = levelUnit(dateFormat);
   if (!unit || unit === 'week') return null;
-  const from = r.from ?? r.to;
-  const to = r.to ?? r.from;
+  // an open end runs to today, or back to the earliest periods (the long run then uses the anchored fallback)
+  const open = vals.length === 2 && !r.relative;
+  const from = r.from ?? (open && r.to ? '1900-01-01' : r.to);
+  const to = r.to ?? (open && r.from ? iso(now) : r.from);
   if (!from || !to) return null;
   const [a, b] = from <= to ? [from, to] : [to, from];
   const count = Math.max(1, periodsBetween(a, b, unit));
@@ -165,3 +169,22 @@ export function paramTypeFor(control: PromptControl): DashboardParamType {
   return 'members';
 }
 export const isValueControl = (c: PromptControl) => c === 'date' || c === 'dateRange' || c === 'relative' || c === 'number';
+
+/** Number-range settings made safe: finite bounds, min below max, a positive step. */
+export function normalizeRange(r?: { min?: number; max?: number; step?: number }): { min: number; max: number; step: number } {
+  let min = Number.isFinite(r?.min) ? (r!.min as number) : 0;
+  let max = Number.isFinite(r?.max) ? (r!.max as number) : 100;
+  if (min > max) [min, max] = [max, min];
+  if (min === max) max = min + 1;
+  const step = Number.isFinite(r?.step) && (r!.step as number) > 0 ? (r!.step as number) : 1;
+  return { min, max, step };
+}
+
+/** Why number-range settings will be adjusted, or null when they're fine. */
+export function rangeProblem(r?: { min?: number; max?: number; step?: number }): string | null {
+  if (!r) return null;
+  if (r.min === undefined || r.max === undefined) return 'Enter both the lowest and highest value.';
+  if (r.min >= r.max) return 'The lowest value must be below the highest.';
+  if (r.step !== undefined && !(r.step > 0)) return 'The step must be above zero.';
+  return null;
+}

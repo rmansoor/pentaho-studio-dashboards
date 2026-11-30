@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { cx, inputCls } from '@studio/common/components/ui';
 import type { DashboardWidget, ParamValue } from '@studio/common/lib/types';
-import { PERIOD_UNITS, dateValue, numberValue, parseRelative, relativeRange, relativeValue, resolveValues, type PeriodUnit } from './dates';
+import { OPEN_DATE, PERIOD_UNITS, dateValue, normalizeRange, numberValue, parseRelative, relativeRange, relativeValue, resolveValues, type PeriodUnit } from './dates';
 
 type Prompt = NonNullable<DashboardWidget['prompt']>;
 
@@ -34,7 +34,8 @@ function DateInputs({ value, onChange, label, range }: { value: ParamValue[]; on
   const r = resolveValues(value);
   const from = r?.kind === 'dates' && !r.relative ? r.from ?? '' : '';
   const to = r?.kind === 'dates' && !r.relative ? (range ? r.to ?? '' : '') : '';
-  const set = (f: string, t: string) => onChange(range ? (f || t ? [dateValue(f || t), dateValue(t || f)] : []) : f ? [dateValue(f)] : []);
+  // a range with one end filled is open at the other ("from X on" / "until Y"), not a single day
+  const set = (f: string, t: string) => onChange(range ? (f || t ? [f ? dateValue(f) : OPEN_DATE, t ? dateValue(t) : OPEN_DATE] : []) : f ? [dateValue(f)] : []);
   return (
     <div className="flex h-full flex-wrap content-start items-center gap-2 p-2">
       <input type="date" className={cx(inputCls, 'w-auto')} value={from} aria-label={range ? `${label} from` : label} onChange={(e) => set(e.target.value, to)} />
@@ -88,7 +89,7 @@ function RelativeControl({ value, onChange, label }: { value: ParamValue[]; onCh
 }
 
 function NumberRange({ prompt, value, onChange, label }: { prompt: Prompt; value: ParamValue[]; onChange: (v: ParamValue[]) => void; label: string }) {
-  const { min = 0, max = 100, step = 1 } = prompt.range ?? {};
+  const { min, max, step } = normalizeRange(prompt.range);
   const r = resolveValues(value);
   const lo = r?.kind === 'numbers' && r.from !== null ? r.from : min;
   const hi = r?.kind === 'numbers' && r.to !== null ? r.to : max;
