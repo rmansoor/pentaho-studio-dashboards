@@ -16,8 +16,8 @@ on:
   workflow_dispatch:
     inputs:
       common_ref:
-        description: pentaho-studio-common branch
-        default: main
+        description: pentaho-studio-common branch (empty = same name as this branch if it exists, else main)
+        default: ''
       platform_ref:
         description: pentaho-platform branch for @helix/ui
         default: helix-rebrand
@@ -40,10 +40,25 @@ jobs:
       - uses: actions/checkout@v5
         with:
           path: pentaho-studio-dashboards
+      # A change that spans repositories uses the same branch name in both (e.g. CWBA-136-...):
+      # build against studio-common's branch of that name when it exists, otherwise main.
+      - name: Choose the pentaho-studio-common branch
+        id: common
+        working-directory: .
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          REQUESTED: ${{ inputs.common_ref }}
+        run: |
+          ref="$REQUESTED"
+          if [ -z "$ref" ]; then
+            if git ls-remote --exit-code --heads https://github.com/rmansoor/pentaho-studio-common.git "$BRANCH" >/dev/null 2>&1; then ref="$BRANCH"; else ref=main; fi
+          fi
+          echo "Using pentaho-studio-common@$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
           repository: rmansoor/pentaho-studio-common
-          ref: ${{ inputs.common_ref || 'main' }}
+          ref: ${{ steps.common.outputs.ref }}
           path: pentaho-studio-common
       - uses: actions/checkout@v5
         with:
