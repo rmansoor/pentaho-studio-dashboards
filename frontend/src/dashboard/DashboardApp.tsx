@@ -13,6 +13,8 @@ import {
   Plus,
   Redo2,
   RefreshCw,
+  Check,
+  Link2,
   TimerReset,
   Settings2,
   SquareArrowOutUpRight,
@@ -29,6 +31,7 @@ import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
 import { paramTypeFor } from './dates';
+import { readUrlParams, writeUrlParams } from './urlState';
 import { ensureParam, initialParams, setParamType, valueText, type ParamState } from './params';
 import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
 import { REFRESH_CHOICES, refreshLabel, useDashboardRefresh } from './refresh';
@@ -66,7 +69,25 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const set = file.doc.set;
   const [mode, setMode] = useState(initialMode);
   const edit = mode === 'edit';
-  const [params, setParams] = useState<ParamState>(() => initialParams(spec));
+  const [params, setParams] = useState<ParamState>(() => ({ ...initialParams(spec), ...readUrlParams(window.location.hash, spec.parameters.map((p) => p.name)) }));
+  // keep the address bar in step with the filters, so the view can be bookmarked or shared (no history entries)
+  useEffect(() => {
+    const hash = writeUrlParams(window.location.hash, params, initialParams(spec));
+    if (hash !== window.location.hash && !(hash === '' && window.location.hash === '#')) {
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${hash}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+  const [copied, setCopied] = useState(false);
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('Copy this link', window.location.href);
+    }
+  };
   const [settings, setSettings] = useState<DashboardWidget | null>(null);
   const [openDlg, setOpenDlg] = useState(false);
   const qc = useQueryClient();
@@ -139,7 +160,12 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     <div className={cx('flex h-full flex-col', spec.theme !== 'light' && `theme-${spec.theme}`)} style={{ background: 'var(--color-canvas)' }}>
       <AppHeader kind="dashboard" title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
         onSchedule={() => setScheduleOpen(true)}
-        right={<IconButton label="Refresh all" onClick={refreshAll}><RefreshCw size={16} /></IconButton>}
+        right={
+          <>
+            <IconButton label={copied ? 'Link copied' : 'Copy link to this view (with filters)'} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
+            <IconButton label="Refresh all" onClick={refreshAll}><RefreshCw size={16} /></IconButton>
+          </>
+        }
       >
         {edit && (
           <>
