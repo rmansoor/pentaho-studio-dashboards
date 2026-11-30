@@ -1,0 +1,191 @@
+import { uid } from '@studio/common/lib/history';
+import type {
+  DashboardBreakpoint,
+  DashboardLayoutItem,
+  DashboardPage,
+  DashboardParameter,
+  DashboardSpec,
+  DashboardSpecV1,
+  DashboardWidget,
+} from '@studio/common/lib/types';
+
+/** The .xboard format this build writes. Older files are upgraded by migrateDashboard as they are opened. */
+export const DASHBOARD_VERSION = 2;
+
+const BREAKPOINTS: DashboardBreakpoint[] = ['lg', 'md', 'sm'];
+
+export function newDashboard(): DashboardSpec {
+  return {
+    version: 2,
+    kind: 'dashboard',
+    title: 'Untitled dashboard',
+    theme: 'light',
+    rowHeight: 40,
+    pages: [newPage(1)],
+    widgets: [],
+    parameters: [],
+  };
+}
+
+function newPage(n: number): DashboardPage {
+  return { id: n === 1 ? 'p1' : uid('p'), title: `Page ${n}`, layouts: { lg: [] } };
+}
+
+/**
+ * Reads any .xboard document and returns it in the current format.
+ * Version 1 (widgets carry x/y/w/h) becomes one page whose `lg` layout is the old grid, with every parameter
+ * typed `members`. Version 2 documents are repaired where a hand edit or an older build left them inconsistent.
+ * Throws for documents that are not dashboards or were written by a newer build.
+ */
+export function migrateDashboard(raw: unknown): DashboardSpec {
+  if (!raw || typeof raw !== 'object' || (raw as { kind?: unknown }).kind !== 'dashboard') {
+    throw new Error('This file is not a Studio dashboard.');
+  }
+  const version = (raw as { version?: unknown }).version ?? 1;
+  if (version === 1) return fromV1(raw as DashboardSpecV1);
+  if (version === 2) return repair(raw as DashboardSpec);
+  if (typeof version === 'number' && version > DASHBOARD_VERSION) {
+    throw new Error(`This dashboard was saved by a newer version of Studio Dashboards (format ${version}). Update the plugin to open it.`);
+  }
+  throw new Error(`Unknown dashboard format: ${String(version)}.`);
+}
+
+function fromV1(s: DashboardSpecV1): DashboardSpec {
+  const oldWidgets = Array.isArray(s.widgets) ? s.widgets : [];
+  const lg: DashboardLayoutItem[] = oldWidgets.map((wd) => ({
+    i: wd.id,
+    x: num(wd.x, 0),
+    y: num(wd.y, 0),
+    w: num(wd.w, 6),
+    h: num(wd.h, 6),
+  }));
+  const widgets: DashboardWidget[] = oldWidgets.map((wd) => {
+    const { x: _x, y: _y, w: _w, h: _h, ...rest } = wd;
+    return rest;
+  });
+  const { widgets: _old, parameters, version: _v, ...rest } = s;
+  return repair({
+    ...rest,
+    version: 2,
+    pages: [{ id: 'p1', title: 'Page 1', layouts: { lg } }],
+    widgets,
+    parameters: (parameters ?? []).map((p) => ({ ...p, type: 'members' as const })),
+  });
+}
+
+/**
+ * Makes a version 2 document consistent: at least one page; layout items only for widgets that exist, each widget
+ * placed once per breakpoint and on one page only (the first that holds it); unplaced widgets added at the bottom of
+ * the first page; parameters typed.
+ */
+function repair(s: DashboardSpec): DashboardSpec {
+  const widgets = Array.isArray(s.widgets) ? s.widgets : [];
+  const ids = new Set(widgets.map((w) => w.id));
+  const pages: DashboardPage[] = (Array.isArray(s.pages) && s.pages.length ? s.pages : [newPage(1)]).map((p, n) => ({
+    ...p,
+    id: p.id || `p${n + 1}`,
+    title: p.title ?? `Page ${n + 1}`,
+    layouts: { ...p.layouts, lg: Array.isArray(p.layouts?.lg) ? p.layouts.lg : [] },
+  }));
+
+  const owner = new Map<string, string>(); // widget id -> page id, from the lg layouts
+  for (const p of pages) {
+    p.layouts.lg = p.layouts.lg.filter((it) => {
+      if (!ids.has(it.i) || owner.has(it.i)) return false;
+      owner.set(it.i, p.id);
+      return true;
+    });
+  }
+  for (const p of pages) {
+    for (const bp of ['md', 'sm'] as const) {
+      const items = p.layouts[bp];
+      if (!items) continue;
+      const seen = new Set<string>();
+      p.layouts[bp] = items.filter((it) => owner.get(it.i) === p.id && !seen.has(it.i) && !!seen.add(it.i));
+    }
+  }
+  const first = pages[0];
+  for (const w of widgets) {
+    if (!owner.has(w.id)) first.layouts.lg.push({ i: w.id, x: 0, y: bottom(first.layouts.lg), w: 6, h: 6 });
+  }
+  const parameters: DashboardParameter[] = (s.parameters ?? []).map((p) => ({ ...p, type: p.type ?? 'members', defaults: p.defaults ?? [] }));
+  return { ...s, version: 2, pages, widgets, parameters };
+}
+
+const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const bottom = (items: DashboardLayoutItem[]) => items.reduce((m, it) => Math.max(m, it.y + it.h), 0);
+
+/** The page a widget is placed on (by its lg layout), or undefined. */
+export function pageOf(spec: DashboardSpec, widgetId: string): DashboardPage | undefined {
+  return spec.pages.find((p) => p.layouts.lg.some((it) => it.i === widgetId));
+}
+
+/** The widgets on a page, each with its place in the given layout (falling back to lg). */
+export function placedWidgets(spec: DashboardSpec, pageId: string, bp: DashboardBreakpoint = 'lg') {
+  const page = spec.pages.find((p) => p.id === pageId) ?? spec.pages[0];
+  const items = page.layouts[bp] ?? page.layouts.lg;
+  const byId = new Map(spec.widgets.map((w) => [w.id, w]));
+  return items.flatMap((it) => {
+    const widget = byId.get(it.i);
+    return widget ? [{ widget, item: it }] : [];
+  });
+}
+
+/** Adds a widget at the bottom of a page (the first page by default). */
+export function addWidget(
+  spec: DashboardSpec,
+  partial: Omit<DashboardWidget, 'id'>,
+  size: { w: number; h: number },
+  pageId = spec.pages[0].id,
+): { spec: DashboardSpec; widget: DashboardWidget } {
+  const widget: DashboardWidget = { id: uid('w'), ...partial };
+  const pages = spec.pages.map((p) =>
+    p.id === pageId ? { ...p, layouts: { ...p.layouts, lg: [...p.layouts.lg, { i: widget.id, x: 0, y: bottom(p.layouts.lg), ...size }] } } : p,
+  );
+  return { spec: { ...spec, widgets: [...spec.widgets, widget], pages }, widget };
+}
+
+/** Copies a widget onto the same page, just below the original. */
+export function duplicateWidget(spec: DashboardSpec, widgetId: string): DashboardSpec {
+  const src = spec.widgets.find((w) => w.id === widgetId);
+  const page = pageOf(spec, widgetId);
+  const at = page?.layouts.lg.find((it) => it.i === widgetId);
+  if (!src || !page || !at) return spec;
+  const copy: DashboardWidget = { ...src, id: uid('w') };
+  const pages = spec.pages.map((p) =>
+    p.id === page.id ? { ...p, layouts: { ...p.layouts, lg: [...p.layouts.lg, { ...at, i: copy.id, y: at.y + at.h }] } } : p,
+  );
+  return { ...spec, widgets: [...spec.widgets, copy], pages };
+}
+
+/** Removes a widget and its place in every layout. */
+export function removeWidget(spec: DashboardSpec, widgetId: string): DashboardSpec {
+  const pages = spec.pages.map((p) => {
+    const layouts = { ...p.layouts };
+    for (const bp of BREAKPOINTS) {
+      const items = layouts[bp];
+      if (items) layouts[bp] = items.filter((it) => it.i !== widgetId);
+    }
+    return { ...p, layouts: layouts as DashboardPage['layouts'] };
+  });
+  return { ...spec, widgets: spec.widgets.filter((w) => w.id !== widgetId), pages };
+}
+
+/**
+ * Stores a page's arrangement for one breakpoint. Returns the same object when nothing moved,
+ * so a layout callback that fires on every render does not add undo steps.
+ */
+export function setLayout(spec: DashboardSpec, pageId: string, bp: DashboardBreakpoint, items: DashboardLayoutItem[]): DashboardSpec {
+  const page = spec.pages.find((p) => p.id === pageId);
+  if (!page) return spec;
+  const cur = page.layouts[bp] ?? [];
+  const same =
+    cur.length === items.length &&
+    items.every((it) => {
+      const c = cur.find((x) => x.i === it.i);
+      return c && c.x === it.x && c.y === it.y && c.w === it.w && c.h === it.h;
+    });
+  if (same) return spec;
+  const clean = items.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }));
+  return { ...spec, pages: spec.pages.map((p) => (p.id === pageId ? { ...p, layouts: { ...p.layouts, [bp]: clean } } : p)) };
+}

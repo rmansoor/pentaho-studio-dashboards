@@ -1,11 +1,6 @@
-import { uid } from '@studio/common/lib/history';
 import type { DashboardSpec, DashboardWidget, OlapFilter, ParamValue, ReportFilter, WidgetBinding } from '@studio/common/lib/types';
 
 export type ParamState = Record<string, ParamValue[]>;
-
-export function newDashboard(): DashboardSpec {
-  return { version: 1, kind: 'dashboard', title: 'Untitled dashboard', theme: 'light', rowHeight: 40, widgets: [], parameters: [] };
-}
 
 export function initialParams(spec: DashboardSpec): ParamState {
   return Object.fromEntries(spec.parameters.map((p) => [p.name, p.defaults ?? []]));
@@ -48,15 +43,9 @@ export function boundParams(w: DashboardWidget): string[] {
   return (w.bindings ?? []).map((b: WidgetBinding) => b.parameter);
 }
 
-/** Puts a new widget below everything else. */
-export function placeWidget(spec: DashboardSpec, partial: Omit<DashboardWidget, 'id' | 'x' | 'y'> & Partial<Pick<DashboardWidget, 'x' | 'y'>>): DashboardWidget {
-  const bottom = spec.widgets.reduce((m, w) => Math.max(m, w.y + w.h), 0);
-  return { id: uid('w'), x: 0, y: bottom, ...partial };
-}
-
 export function ensureParam(spec: DashboardSpec, name: string): DashboardSpec {
   if (!name || spec.parameters.some((p) => p.name === name)) return spec;
-  return { ...spec, parameters: [...spec.parameters, { name, label: name, defaults: [] }] };
+  return { ...spec, parameters: [...spec.parameters, { name, label: name, type: 'members', defaults: [] }] };
 }
 
 /** Text widgets may show parameter values with {name}. */
