@@ -1,12 +1,13 @@
 import type { ParamValue } from '@studio/common/lib/types';
-import { dateValue, numberValue, parseRelative, relativeValue } from './dates';
+import { isMemberName } from './cascade';
+import { OPEN_DATE, dateValue, numberValue, parseRelative, relativeValue } from './dates';
 import type { ParamState } from './params';
 
 /**
  * Filter selections in the address bar, so a filtered view can be bookmarked, shared, or opened from an email.
  * They live in the hash as `f.<parameter>=<value>` (repeated for several values) beside any other hash keys:
  *   …/xboard.view#f.territory=[Markets].[EMEA]&f.when=d:2004-01-01&f.when=d:2004-12-31
- * A value is its unique name. The caption follows after "||" only when it can't be worked out from the unique
+ * A value is its unique name; member names that aren't well formed are dropped when read (they would reach MDX). The caption follows after "||" only when it can't be worked out from the unique
  * name (member names use their last [segment]; dates, periods and numbers rebuild their own text).
  * "f.<parameter>=" with no value means "All" (overrides a non-empty default).
  */
@@ -24,12 +25,16 @@ function decodeValue(s: string): ParamValue | null {
   const i = s.lastIndexOf('||');
   const u = i >= 0 ? s.slice(0, i) : s;
   const c = i >= 0 ? s.slice(i + 2) : null;
+  if (u === 'd:') return OPEN_DATE;
   if (u.startsWith('d:')) return /^d:\d{4}-\d{2}-\d{2}$/.test(u) ? dateValue(u.slice(2)) : null;
   if (u.startsWith('n:')) return Number.isFinite(Number(u.slice(2))) && u.length > 2 ? numberValue(Number(u.slice(2))) : null;
   if (u.startsWith('rel:')) {
     const r = parseRelative({ u, c: '' });
     return r ? relativeValue(r.count, r.unit, r.includeCurrent) : null;
   }
+  // A shared link is untrusted: a bracketed value must be a well-formed member name, since member names are
+  // written into MDX. Plain values (report values) only ever reach queries as escaped strings.
+  if (u.startsWith('[') && !isMemberName(u)) return null;
   return { u, c: c ?? lastSegment(u) ?? u };
 }
 
