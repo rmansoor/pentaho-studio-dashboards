@@ -1,4 +1,6 @@
-import type { DashboardSpec, DashboardWidget, OlapFilter, ParamValue, ReportFilter, WidgetBinding } from '@studio/common/lib/types';
+import type { DashboardParamType, DashboardSpec, DashboardWidget, OlapFilter, ParamValue, ReportFilter, WidgetBinding } from '@studio/common/lib/types';
+
+import { olapDateFilter, rangeFilter, resolveValues } from './dates';
 
 export type ParamState = Record<string, ParamValue[]>;
 
@@ -11,13 +13,25 @@ export function initialParams(spec: DashboardSpec): ParamState {
  * A value whose unique name belongs to the bound hierarchy is matched by unique name;
  * anything else (a value picked from a report column, a static list) is matched by caption.
  */
-export function olapFiltersFor(w: DashboardWidget, params: ParamState): OlapFilter[] {
+export interface TimeLevel {
+  dateFormat?: string;
+  exists?: (uniqueName: string) => boolean;
+}
+
+export function olapFiltersFor(w: DashboardWidget, params: ParamState, timeLevel: (level: string) => TimeLevel = () => ({})): OlapFilter[] {
   const out: OlapFilter[] = [];
   for (const b of w.bindings ?? []) {
     if (b.target.kind !== 'olapLevel') continue;
     const vals = params[b.parameter] ?? [];
     if (!vals.length) continue;
     const target = b.target;
+    // dates and periods filter time levels; numbers (and dates on a level without a date format) can't filter members
+    if (resolveValues(vals)) {
+      const t = timeLevel(target.level);
+      const f = olapDateFilter(target, b.parameter, vals, t.dateFormat, undefined, t.exists);
+      if (f) out.push(f);
+      continue;
+    }
     const same = vals.every((v) => v.u && v.u.startsWith(target.hierarchy.replace(/\]$/, '')));
     out.push(
       same
@@ -34,7 +48,14 @@ export function reportFiltersFor(w: DashboardWidget, params: ParamState): Report
     if (b.target.kind !== 'metaColumn') continue;
     const vals = params[b.parameter] ?? [];
     if (!vals.length) continue;
-    out.push({ id: `p-${b.parameter}`, column: b.target.column, category: b.target.category, caption: b.target.caption, dataType: b.target.dataType, op: 'IN', values: vals.map((v) => v.c) });
+    const base = { id: `p-${b.parameter}`, column: b.target.column, category: b.target.category, caption: b.target.caption, dataType: b.target.dataType };
+    const r = resolveValues(vals);
+    if (r) {
+      const f = rangeFilter(r);
+      if (f) out.push({ ...base, ...f });
+      continue;
+    }
+    out.push({ ...base, op: 'IN', values: vals.map((v) => v.c) });
   }
   return out;
 }
@@ -50,5 +71,24 @@ export function ensureParam(spec: DashboardSpec, name: string): DashboardSpec {
 
 /** Text widgets may show parameter values with {name}. */
 export function interpolate(text: string, params: ParamState): string {
-  return text.replace(/\{([\w-]+)\}/g, (_, n: string) => (params[n]?.length ? params[n].map((v) => v.c).join(', ') : 'All'));
+  return text.replace(/\{([\w-]+)\}/g, (_, n: string) => (params[n]?.length ? valueText(params[n]) : 'All'));
+}
+
+/** How a parameter's value reads in text and chips: a range as "from – to", members joined by commas. */
+export function valueText(vals: ParamValue[]): string {
+  const r = resolveValues(vals);
+  if (r && !(r.kind === 'dates' && r.relative) && vals.length === 2) return `${vals[0].c} – ${vals[1].c}`;
+  return vals.map((v) => v.c).join(', ');
+}
+
+/** Sets a parameter's type (from the control of the filter that sets it), resetting defaults that no longer fit. */
+export function setParamType(spec: DashboardSpec, name: string, type: DashboardParamType): DashboardSpec {
+  const p = spec.parameters.find((x) => x.name === name);
+  if (!p || p.type === type) return spec;
+  return { ...spec, parameters: spec.parameters.map((x) => (x.name === name ? { ...x, type, defaults: [] } : x)) };
+}
+
+/** Time levels a widget filters with date or period parameters (their members are needed to build the filter). */
+export function dateBoundLevels(w: DashboardWidget, params: ParamState): string[] {
+  return [...new Set((w.bindings ?? []).filter((b) => b.target.kind === 'olapLevel' && resolveValues(params[b.parameter] ?? [])?.kind === 'dates').map((b) => (b.target as { level: string }).level))];
 }

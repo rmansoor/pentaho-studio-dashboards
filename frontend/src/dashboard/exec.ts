@@ -14,20 +14,25 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
   const widgets: Record<string, unknown> = {};
   const label = (name: string) => spec.parameters.find((p) => p.name === name)?.label || name;
   const defaults = (name: string) => spec.parameters.find((p) => p.name === name)?.defaults ?? [];
+  // Date, period and number parameters aren't member lists; the server-side snapshot can't substitute them yet,
+  // so those widgets run with their own saved filters on the server.
+  const memberParam = (name: string) => (spec.parameters.find((p) => p.name === name)?.type ?? 'members') === 'members';
   for (const w of spec.widgets) {
     if (!w.path || !w.bindings?.length || !['analysis', 'kpi', 'report'].includes(w.type)) continue;
+    const bound = w.bindings.filter((b) => memberParam(b.parameter));
+    if (!bound.length) continue;
     try {
       const file = await qc.fetchQuery({ queryKey: ['file', w.path], queryFn: () => readJsonFile<AnalysisSpec | ReportSpec>(w.path!), staleTime: 60_000 });
       if (file.kind === 'analysis') {
         const meta = await qc.fetchQuery({ queryKey: ['cube', file.catalog, file.cube], queryFn: () => olapApi.cube(file.catalog, file.cube), staleTime: 10 * 60_000 });
-        const bindings: LevelBinding[] = w.bindings.flatMap((b) =>
+        const bindings: LevelBinding[] = bound.flatMap((b) =>
           b.target.kind === 'olapLevel'
             ? [{ param: b.parameter, label: label(b.parameter), level: b.target.level, hierarchy: b.target.hierarchy, caption: b.target.caption, values: defaults(b.parameter) }]
             : [],
         );
         if (bindings.length && file.measures.length) widgets[w.id] = analysisExec(file, meta, bindings);
       } else if (file.kind === 'report') {
-        const bindings: ColumnBinding[] = w.bindings.flatMap((b) =>
+        const bindings: ColumnBinding[] = bound.flatMap((b) =>
           b.target.kind === 'metaColumn'
             ? [{ param: b.parameter, label: label(b.parameter), column: b.target.column, category: b.target.category, caption: b.target.caption, dataType: b.target.dataType, values: defaults(b.parameter) }]
             : [],

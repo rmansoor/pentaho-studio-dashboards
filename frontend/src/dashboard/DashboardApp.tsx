@@ -28,7 +28,8 @@ import { Button, Divider, Empty, ErrorBox, IconButton, Menu, Spinner, cx, type M
 import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
-import { ensureParam, initialParams, type ParamState } from './params';
+import { paramTypeFor } from './dates';
+import { ensureParam, initialParams, setParamType, valueText, type ParamState } from './params';
 import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
 import { REFRESH_CHOICES, refreshLabel, useDashboardRefresh } from './refresh';
 import { WidgetBody } from './widgets';
@@ -109,13 +110,17 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     set(() => next);
     if (type !== 'text') setSettings(widget);
   };
-  const saveWidget = (w: DashboardWidget, dependsOn?: string[]) =>
+  const saveWidget = (w: DashboardWidget, dependsOn?: string[]) => {
+    // a filter switched between member lists, dates and numbers starts empty
+    if (w.prompt && (spec.parameters.find((p) => p.name === w.prompt!.parameter)?.type ?? 'members') !== paramTypeFor(w.prompt.control)) setParam(w.prompt.parameter, []);
     set((s) => {
       let next = { ...s, widgets: s.widgets.map((x) => (x.id === w.id ? w : x)) };
       for (const n of [...(w.bindings ?? []).map((b) => b.parameter), w.linkParameter ?? '', w.prompt?.parameter ?? '']) next = ensureParam(next, n);
       if (w.prompt && dependsOn) next = setDependsOn(next, w.prompt.parameter, dependsOn);
+      if (w.prompt) next = setParamType(next, w.prompt.parameter, paramTypeFor(w.prompt.control));
       return next;
     });
+  };
   const widgetMenu = (w: DashboardWidget): MenuItem[] => [
     ...(edit ? [{ label: 'Settings…', icon: <Settings2 size={14} />, onSelect: () => setSettings(w) }] : []),
     ...(w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') ? [{ label: 'Open in editor', icon: <ExternalLink size={14} />, onSelect: () => window.open(studioUrl(null, w.path, 'edit'), '_blank') }] : []),
@@ -159,7 +164,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           <span className="text-ink-soft">Filtered by</span>
           {active.map(([k, v]) => (
             <span key={k} className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-accent-strong">
-              {spec.parameters.find((p) => p.name === k)?.label ?? k}: {v.map((x) => x.c).join(', ')}
+              {spec.parameters.find((p) => p.name === k)?.label ?? k}: {valueText(v)}
               <button aria-label={`Clear ${k}`} onClick={() => setParam(k, [])}><X size={12} /></button>
             </span>
           ))}

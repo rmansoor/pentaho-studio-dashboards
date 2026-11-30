@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
@@ -7,8 +7,10 @@ import { metaApi, olapApi } from '@studio/common/lib/api';
 import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
-import { interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
+import { dateBoundLevels, interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
 import { narrowedMembersMdx, narrowedValuesQuery, narrowingFor, pruneSelection } from './cascade';
+import { ValueControl } from './ValueControl';
+import { isValueControl } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { useRefetchOn } from './refresh';
 
@@ -37,8 +39,30 @@ function linkToggle(w: DashboardWidget, params: ParamState, setParam: WidgetProp
 export function AnalysisWidget({ widget, params, setParam, refreshKey, kpi }: WidgetProps & { kpi?: boolean }) {
   const file = useSpecFile<AnalysisSpec>(widget.path);
   const meta = useCubeMeta(file.data?.catalog, file.data?.cube);
-  const extra = useMemo(() => olapFiltersFor(widget, params), [widget, params]);
-  const res = useAnalysisResult(file.data, meta.data, extra);
+  // date filters on time levels list only periods the cube has, so fetch those levels' members (small, cached)
+  const timeLevels = useMemo(() => dateBoundLevels(widget, params), [widget, params]);
+  const levelMembers = useQueries({
+    queries: timeLevels.map((level) => ({
+      queryKey: ['level-members', file.data?.catalog, file.data?.cube, level],
+      queryFn: () => olapApi.members(file.data!.catalog, file.data!.cube, level, undefined, 20_000),
+      enabled: !!file.data,
+      staleTime: 30 * 60_000,
+    })),
+  });
+  const membersReady = levelMembers.every((q) => q.data);
+  const memberSets = useMemo(
+    () => new Map(timeLevels.map((l, i) => [l, new Set(levelMembers[i]?.data?.members.map((m) => m.u))] as const)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [timeLevels, membersReady],
+  );
+  const extra = useMemo(() => {
+    const formats = new Map(meta.data?.dimensions.flatMap((d) => d.hierarchies.flatMap((h) => h.levels.map((l) => [l.uniqueName, l.dateFormat] as const))) ?? []);
+    return olapFiltersFor(widget, params, (level) => {
+      const known = memberSets.get(level);
+      return { dateFormat: formats.get(level), exists: known && known.size ? (u) => known.has(u) : undefined };
+    });
+  }, [widget, params, meta.data, memberSets]);
+  const res = useAnalysisResult(file.data, meta.data, extra, membersReady);
   useRefetchOn(refreshKey, res.refetch);
   if (!widget.path) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
@@ -140,7 +164,7 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
           .map((r) => ({ u: String(r[0]), c: String(r[0]) }));
       return (await metaApi.values(src.domain, src.model, src.column, undefined, 1000)).values.map((v) => ({ u: String(v), c: String(v) }));
     },
-    enabled: !!src,
+    enabled: !!src && !!p && !isValueControl(p.control),
     staleTime: 10 * 60_000,
     placeholderData: keepPreviousData,
   });
@@ -157,6 +181,7 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
   }, [p, narrowed, offered, fresh, params, setParam]);
   const [text, setText] = useState('');
   if (!p) return <Centered>Configure this filter in its settings.</Centered>;
+  if (isValueControl(p.control)) return <ValueControl prompt={p} value={params[p.parameter] ?? []} onChange={(v) => setParam(p.parameter, v)} label={widget.title} />;
   const cur = params[p.parameter] ?? [];
   const has = (v: ParamValue) => cur.some((c) => c.c === v.c);
   const pick = (v: ParamValue) => setParam(p.parameter, p.multi ? (has(v) ? cur.filter((c) => c.c !== v.c) : [...cur, v]) : has(v) ? [] : [v]);
