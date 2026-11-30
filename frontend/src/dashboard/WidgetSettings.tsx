@@ -8,6 +8,7 @@ import { metaApi, olapApi } from '@studio/common/lib/api';
 import { CHART_TYPES } from '@studio/common/lib/chart';
 import type { AnalysisSpec, BindingTarget, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
 import { narrowingProblem, paramSources, wouldCycle } from './cascade';
+import { isValueControl, normalizeRange, rangeProblem } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { REFRESH_CHOICES, refreshLabel } from './refresh';
 import { useSpecFile } from './widgets';
@@ -144,9 +145,28 @@ function PromptSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (
     <div className="mb-3 rounded-lg border border-line p-3">
       <div className="grid grid-cols-3 gap-2">
         <Field label="Sets parameter"><ParamInput value={p.parameter} onChange={(parameter) => set({ parameter })} names={paramNames} /></Field>
-        <Field label="Control"><Select value={p.control} onChange={(control) => set({ control })} options={[{ value: 'dropdown', label: 'Drop-down' }, { value: 'list', label: 'List' }, { value: 'radio', label: 'Radio buttons' }, { value: 'buttons', label: 'Button bar' }, { value: 'checkbox', label: 'Check boxes' }, { value: 'text', label: 'Text box' }]} /></Field>
-        <div className="pt-5"><Toggle checked={p.multi || p.control === 'checkbox'} onChange={(multi) => set({ multi })} label="Several values" /></div>
+        <Field label="Control"><Select value={p.control} onChange={(control) => set({ control, ...(isValueControl(control) ? { multi: false, source: { type: 'static', values: [] } } : {}) })} options={[{ value: 'dropdown', label: 'Drop-down' }, { value: 'list', label: 'List' }, { value: 'radio', label: 'Radio buttons' }, { value: 'buttons', label: 'Button bar' }, { value: 'checkbox', label: 'Check boxes' }, { value: 'text', label: 'Text box' }, { value: 'date', label: 'Date' }, { value: 'dateRange', label: 'Date range' }, { value: 'relative', label: 'Relative period' }, { value: 'number', label: 'Number range' }]} /></Field>
+        {!isValueControl(p.control) && <div className="pt-5"><Toggle checked={p.multi || p.control === 'checkbox'} onChange={(multi) => set({ multi })} label="Several values" /></div>}
       </div>
+      {isValueControl(p.control) && (
+        <p className="mb-2 text-xs text-ink-soft">
+          {p.control === 'number'
+            ? 'Filters report columns bound to this parameter with a from–to range. On a report that totals the column, the range applies to the totals.'
+            : 'Filters bound report date columns, and analysis time levels that have a date format (year, quarter, month or day).'}
+        </p>
+      )}
+      {p.control === 'number' && (
+        <div className="grid grid-cols-3 gap-2">
+          {(['min', 'max', 'step'] as const).map((k) => (
+            <Field key={k} label={k === 'min' ? 'Lowest' : k === 'max' ? 'Highest' : 'Step'}>
+              <input type="number" className={cx(inputCls, rangeProblem(p.range) && 'border-danger')} value={p.range?.[k] ?? ''} placeholder={k === 'max' ? '100' : k === 'step' ? '1' : '0'}
+                onChange={(e) => set({ range: { min: 0, max: 100, step: 1, ...p.range, [k]: e.target.value === '' || !Number.isFinite(Number(e.target.value)) ? undefined : Number(e.target.value) } })} />
+            </Field>
+          ))}
+          {rangeProblem(p.range) && <p className="col-span-3 -mt-2 text-xs text-danger">{rangeProblem(p.range)} Until then the slider uses {(() => { const n = normalizeRange(p.range); return `${n.min} to ${n.max}, step ${n.step}`; })()}.</p>}
+        </div>
+      )}
+      {!isValueControl(p.control) && (<>
       <Field label="Values come from">
         <Select value={src.type} onChange={(t) => set({ source: t === 'static' ? { type: 'static', values: [] } : t === 'olap' ? { type: 'olap', catalog: '', cube: '', level: '', hierarchy: '' } : { type: 'meta', domain: '', model: '', column: '', category: '' } })} options={[{ value: 'olap', label: 'A cube level' }, { value: 'meta', label: 'A report model column' }, { value: 'static', label: 'A fixed list' }]} />
       </Field>
@@ -163,6 +183,7 @@ function PromptSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (
           <Field label="Column"><select className={inputCls} value={src.column} onChange={(e) => { const cat = model.data?.categories.find((c) => c.columns.some((x) => x.id === e.target.value)); set({ source: { ...src, column: e.target.value, category: cat?.id ?? '' } }); }}><option value="">Choose…</option>{model.data?.categories.flatMap((c) => c.columns.map((col) => <option key={col.id} value={col.id}>{c.name} › {col.name}</option>))}</select></Field>
         </div>
       )}
+      </>)}
     </div>
   );
 }
@@ -187,7 +208,7 @@ function NarrowedBy({ w, dashboard, deps, setDeps }: { w: DashboardWidget; dashb
   // this widget's unsaved source counts, so the check follows edits made in the dialog
   const sources = { ...paramSources(dashboard), [p.parameter]: p.source };
   const others = [...new Set([...dashboard.parameters.map((x) => x.name), ...Object.keys(sources)])].filter((n) => n !== p.parameter && sources[n]);
-  if (p.source.type === 'static') return null;
+  if (p.source.type === 'static' || isValueControl(p.control)) return null;
   const label = (n: string) => dashboard.parameters.find((x) => x.name === n)?.label || n;
   return (
     <Field label="Narrowed by" hint="Show only values that go with what is chosen in these filters. Choices that no longer fit are cleared.">

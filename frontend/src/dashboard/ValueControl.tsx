@@ -1,0 +1,109 @@
+import { useEffect, useState } from 'react';
+import { cx, inputCls } from '@studio/common/components/ui';
+import type { DashboardWidget, ParamValue } from '@studio/common/lib/types';
+import { OPEN_DATE, PERIOD_UNITS, dateValue, normalizeRange, numberValue, parseRelative, relativeRange, relativeValue, resolveValues, type PeriodUnit } from './dates';
+
+type Prompt = NonNullable<DashboardWidget['prompt']>;
+
+const UNIT_LABEL: Record<PeriodUnit, string> = { day: 'days', week: 'weeks', month: 'months', quarter: 'quarters', year: 'years' };
+const PRESETS: { label: string; count: number; unit: PeriodUnit; includeCurrent: boolean }[] = [
+  { label: 'This month', count: 1, unit: 'month', includeCurrent: true },
+  { label: 'Last 3 months', count: 3, unit: 'month', includeCurrent: true },
+  { label: 'This quarter', count: 1, unit: 'quarter', includeCurrent: true },
+  { label: 'This year', count: 1, unit: 'year', includeCurrent: true },
+  { label: 'Last year', count: 1, unit: 'year', includeCurrent: false },
+];
+
+const chip = (on: boolean) => cx('rounded-full border px-3 py-1 text-xs font-medium', on ? 'border-accent bg-accent text-white' : 'border-line hover:bg-sunken');
+
+/** Date, date range, relative period and number range filters. */
+export function ValueControl({ prompt, value, onChange, label }: { prompt: Prompt; value: ParamValue[]; onChange: (v: ParamValue[]) => void; label: string }) {
+  switch (prompt.control) {
+    case 'date':
+      return <DateInputs value={value} onChange={onChange} label={label} range={false} />;
+    case 'dateRange':
+      return <DateInputs value={value} onChange={onChange} label={label} range />;
+    case 'relative':
+      return <RelativeControl value={value} onChange={onChange} label={label} />;
+    default:
+      return <NumberRange prompt={prompt} value={value} onChange={onChange} label={label} />;
+  }
+}
+
+function DateInputs({ value, onChange, label, range }: { value: ParamValue[]; onChange: (v: ParamValue[]) => void; label: string; range: boolean }) {
+  const r = resolveValues(value);
+  const from = r?.kind === 'dates' && !r.relative ? r.from ?? '' : '';
+  const to = r?.kind === 'dates' && !r.relative ? (range ? r.to ?? '' : '') : '';
+  // a range with one end filled is open at the other ("from X on" / "until Y"), not a single day
+  const set = (f: string, t: string) => onChange(range ? (f || t ? [f ? dateValue(f) : OPEN_DATE, t ? dateValue(t) : OPEN_DATE] : []) : f ? [dateValue(f)] : []);
+  return (
+    <div className="flex h-full flex-wrap content-start items-center gap-2 p-2">
+      <input type="date" className={cx(inputCls, 'w-auto')} value={from} aria-label={range ? `${label} from` : label} onChange={(e) => set(e.target.value, to)} />
+      {range && (
+        <>
+          <span className="text-sm text-ink-soft">to</span>
+          <input type="date" className={cx(inputCls, 'w-auto')} value={to} min={from || undefined} aria-label={`${label} to`} onChange={(e) => set(from, e.target.value)} />
+        </>
+      )}
+      {(from || to) && <button className="text-xs text-ink-soft hover:text-accent" onClick={() => onChange([])}>Clear</button>}
+    </div>
+  );
+}
+
+function RelativeControl({ value, onChange, label }: { value: ParamValue[]; onChange: (v: ParamValue[]) => void; label: string }) {
+  const cur = parseRelative(value[0]);
+  const [count, setCount] = useState(cur?.count ?? 3);
+  const [unit, setUnit] = useState<PeriodUnit>(cur?.unit ?? 'month');
+  const [incl, setIncl] = useState(cur?.includeCurrent ?? true);
+  useEffect(() => {
+    if (cur) {
+      setCount(cur.count);
+      setUnit(cur.unit);
+      setIncl(cur.includeCurrent);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value[0]?.u]);
+  const apply = (c: number, u: PeriodUnit, i: boolean) => onChange([relativeValue(c, u, i)]);
+  const span = cur ? relativeRange(cur) : null;
+  return (
+    <div className="flex h-full flex-col gap-2 overflow-auto p-2 text-sm">
+      <div className="flex flex-wrap gap-1.5">
+        <button className={chip(!cur)} onClick={() => onChange([])}>All time</button>
+        {PRESETS.map((p) => (
+          <button key={p.label} className={chip(!!cur && cur.count === p.count && cur.unit === p.unit && cur.includeCurrent === p.includeCurrent)} onClick={() => apply(p.count, p.unit, p.includeCurrent)}>{p.label}</button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <select className={cx(inputCls, 'w-auto')} value={incl ? 'last' : 'prev'} aria-label={`${label}: which periods`} onChange={(e) => { setIncl(e.target.value === 'last'); apply(count, unit, e.target.value === 'last'); }}>
+          <option value="last">Last</option>
+          <option value="prev">Previous</option>
+        </select>
+        <input type="number" min={1} max={999} className={cx(inputCls, 'w-16')} value={count} aria-label={`${label}: how many`} onChange={(e) => { const n = Math.max(1, Number(e.target.value) || 1); setCount(n); apply(n, unit, incl); }} />
+        <select className={cx(inputCls, 'w-auto')} value={unit} aria-label={`${label}: unit`} onChange={(e) => { const u = e.target.value as PeriodUnit; setUnit(u); apply(count, u, incl); }}>
+          {PERIOD_UNITS.map((u) => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
+        </select>
+      </div>
+      {span && <p className="text-xs text-ink-soft">{span.from} to {span.to}{incl ? ', including the current period' : ''}</p>}
+    </div>
+  );
+}
+
+function NumberRange({ prompt, value, onChange, label }: { prompt: Prompt; value: ParamValue[]; onChange: (v: ParamValue[]) => void; label: string }) {
+  const { min, max, step } = normalizeRange(prompt.range);
+  const r = resolveValues(value);
+  const lo = r?.kind === 'numbers' && r.from !== null ? r.from : min;
+  const hi = r?.kind === 'numbers' && r.to !== null ? r.to : max;
+  const set = (a: number, b: number) => onChange(a <= min && b >= max ? [] : [numberValue(Math.min(a, b)), numberValue(Math.max(a, b))]);
+  const fmt = (n: number) => n.toLocaleString();
+  return (
+    <div className="flex h-full flex-col justify-center gap-1 p-2 text-sm">
+      <div className="flex justify-between text-xs text-ink-soft">
+        <span>{fmt(lo)}</span>
+        <span>{lo <= min && hi >= max ? 'All' : ''}</span>
+        <span>{fmt(hi)}</span>
+      </div>
+      <input type="range" min={min} max={max} step={step} value={lo} aria-label={`${label} from`} onChange={(e) => set(Number(e.target.value), hi)} />
+      <input type="range" min={min} max={max} step={step} value={hi} aria-label={`${label} to`} onChange={(e) => set(lo, Number(e.target.value))} />
+    </div>
+  );
+}
