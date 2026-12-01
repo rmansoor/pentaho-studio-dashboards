@@ -237,7 +237,9 @@ public class DashboardRenderer {
           if ( override != null ) {
             t.view = override;
           }
-          if ( "kpi".equals( type ) ) {
+          if ( "kpi".equals( type ) && !w.path( "kpi" ).path( "measure" ).asText( "" ).isEmpty() && snap.isObject() ) {
+            cell.addElement( KpiTile.render( t, w.path( "kpi" ), width ) );
+          } else if ( "kpi".equals( type ) ) {
             cell.addElement( kpiTiles( t ) );
           } else if ( "analysis".equals( type ) && ChartImages.supports( t.view ) ) {
             byte[] png = ChartImages.png( t, Math.round( width ), Math.round( height ) );

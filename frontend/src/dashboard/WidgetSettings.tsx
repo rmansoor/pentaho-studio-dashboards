@@ -6,11 +6,12 @@ import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Field, Modal, Select, Toggle, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { CHART_TYPES } from '@studio/common/lib/chart';
-import type { AnalysisSpec, BindingTarget, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
+import type { AnalysisSpec, BindingTarget, KpiConfig, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
 import { narrowingProblem, paramSources, wouldCycle } from './cascade';
 import { isValueControl, normalizeRange, rangeProblem } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { REFRESH_CHOICES, refreshLabel } from './refresh';
+import { kpiProblem, timeLevels } from './kpi';
 import { useSpecFile } from './widgets';
 
 /** All levels of a cube or all columns of a model, as binding targets. */
@@ -80,6 +81,7 @@ export function WidgetSettings({
       )}
       {w.type === 'text' && <Field label="Text" hint="Supports # headings, **bold**, *italic*, - lists, and {parameter} values."><textarea className={cx(inputCls, 'h-40 py-2')} value={w.text ?? ''} onChange={(e) => patch({ text: e.target.value })} /></Field>}
       {w.type === 'prompt' && <PromptSettings w={w} patch={patch} paramNames={paramNames} />}
+      {w.type === 'kpi' && w.path && <KpiSettings w={w} patch={patch} />}
       {w.type === 'prompt' && w.prompt && <NarrowedBy w={w} dashboard={dashboard} deps={deps} setDeps={setDeps} />}
       {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') && w.path && <BindingSettings w={w} patch={patch} paramNames={paramNames} />}
       {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report' || w.type === 'embed') && (
@@ -230,5 +232,59 @@ function NarrowedBy({ w, dashboard, deps, setDeps }: { w: DashboardWidget; dashb
         <p className="text-sm text-ink-faint">Add another filter to this dashboard first.</p>
       )}
     </Field>
+  );
+}
+
+/** KPI tile: measure, time level, comparison, sparkline and status thresholds (CWBA-139). */
+function KpiSettings({ w, patch }: { w: DashboardWidget; patch: (p: Partial<DashboardWidget>) => void }) {
+  const file = useSpecFile<AnalysisSpec>(w.path);
+  const meta = useCubeMeta(file.data?.catalog, file.data?.cube);
+  const levels = useMemo(() => timeLevels(meta.data), [meta.data]);
+  const k: KpiConfig = w.kpi ?? { measure: '' };
+  const set = (x: Partial<KpiConfig>) => patch({ kpi: { ...k, ...x } });
+  // a new tile starts from the analysis's first measure and its first time level
+  useEffect(() => {
+    if (w.kpi?.measure || !meta.data || !file.data) return;
+    const first = file.data.measures.find((m) => m.kind === 'base' && m.base)?.base ?? meta.data.measures[0]?.uniqueName;
+    const t = levels.find((l) => l.level.dateFormat);
+    if (first) patch({ kpi: { measure: first, compareLevel: t?.level.uniqueName, compare: t ? 'yearAgo' : 'none', sparkline: !!t, thresholds: { good: 0, warn: -5 } } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meta.data, file.data]);
+  const problem = w.kpi?.measure ? kpiProblem(k, meta.data) : null;
+  const num = (v: string) => (v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v));
+  return (
+    <div className="mb-3 rounded-lg border border-line p-3">
+      <div className="mb-1 text-sm font-medium">KPI tile</div>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Measure">
+          <select className={inputCls} value={k.measure} onChange={(e) => set({ measure: e.target.value })}>
+            <option value="">Choose…</option>
+            {meta.data?.measures.map((m) => <option key={m.uniqueName} value={m.uniqueName}>{m.caption}</option>)}
+          </select>
+        </Field>
+        <Field label="Label"><input className={inputCls} value={k.label ?? ''} placeholder="Measure name" onChange={(e) => set({ label: e.target.value || undefined })} /></Field>
+        <Field label="Latest period of" hint="The tile shows the latest period with data. Without a level it shows the total.">
+          <select className={inputCls} value={k.compareLevel ?? ''} onChange={(e) => set({ compareLevel: e.target.value || undefined })}>
+            <option value="">No time level (total)</option>
+            {levels.map((l) => <option key={l.level.uniqueName} value={l.level.uniqueName}>{l.caption}</option>)}
+          </select>
+        </Field>
+        <Field label="Compare with">
+          <Select value={k.compare ?? 'none'} onChange={(compare) => set({ compare })} options={[{ value: 'none', label: 'Nothing' }, { value: 'previous', label: 'Previous period' }, { value: 'yearAgo', label: 'Same period a year earlier' }, { value: 'target', label: 'A target' }]} />
+        </Field>
+        {k.compare === 'target' && <Field label="Target"><input type="number" className={inputCls} value={k.target ?? ''} onChange={(e) => set({ target: num(e.target.value) })} /></Field>}
+      </div>
+      <div className="flex flex-wrap gap-4">
+        <Toggle checked={!!k.sparkline} onChange={(sparkline) => set({ sparkline })} label="Sparkline (last 12 periods)" />
+        <Toggle checked={k.higherIsBetter !== false} onChange={(v) => set({ higherIsBetter: v })} label="Higher is better" />
+      </div>
+      {k.compare && k.compare !== 'none' && (
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Field label="Green at change of at least (%)"><input type="number" className={inputCls} value={k.thresholds?.good ?? ''} onChange={(e) => { const good = num(e.target.value); set({ thresholds: good === undefined ? undefined : { good, warn: Math.min(k.thresholds?.warn ?? good, good) } }); }} /></Field>
+          <Field label="Amber at change of at least (%)" hint="Below that it is red. Leave green empty for no colours."><input type="number" className={inputCls} value={k.thresholds?.warn ?? ''} disabled={!k.thresholds} onChange={(e) => { const warn = num(e.target.value); if (k.thresholds && warn !== undefined) set({ thresholds: { good: k.thresholds.good, warn: Math.min(warn, k.thresholds.good) } }); }} /></Field>
+        </div>
+      )}
+      {problem && <p className="mt-1 text-xs text-danger">{problem}</p>}
+    </div>
   );
 }

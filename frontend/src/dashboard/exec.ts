@@ -4,6 +4,7 @@ import { olapApi } from '@studio/common/lib/api';
 import { readJsonFile } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, ReportSpec } from '@studio/common/lib/types';
 import { reportExec, type ColumnBinding } from '@studio/common/report/reportModel';
+import { kpiProblem, kpiSpec } from './kpi';
 
 /**
  * Snapshots for dashboard widgets that are wired to dashboard parameters, saved in the dashboard's
@@ -18,9 +19,11 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
   // so those widgets run with their own saved filters on the server.
   const memberParam = (name: string) => (spec.parameters.find((p) => p.name === name)?.type ?? 'members') === 'members';
   for (const w of spec.widgets) {
-    if (!w.path || !w.bindings?.length || !['analysis', 'kpi', 'report'].includes(w.type)) continue;
-    const bound = w.bindings.filter((b) => memberParam(b.parameter));
-    if (!bound.length) continue;
+    if (!w.path || !['analysis', 'kpi', 'report'].includes(w.type)) continue;
+    // a configured KPI tile always needs its derived query on the server; other widgets only when bound
+    const kpiTile = w.type === 'kpi' && !!w.kpi?.measure;
+    const bound = (w.bindings ?? []).filter((b) => memberParam(b.parameter));
+    if (!bound.length && !kpiTile) continue;
     try {
       const file = await qc.fetchQuery({ queryKey: ['file', w.path], queryFn: () => readJsonFile<AnalysisSpec | ReportSpec>(w.path!), staleTime: 60_000 });
       if (file.kind === 'analysis') {
@@ -30,7 +33,9 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
             ? [{ param: b.parameter, label: label(b.parameter), level: b.target.level, hierarchy: b.target.hierarchy, caption: b.target.caption, values: defaults(b.parameter) }]
             : [],
         );
-        if (bindings.length && file.measures.length) widgets[w.id] = analysisExec(file, meta, bindings);
+        if (kpiTile) {
+          if (!kpiProblem(w.kpi, meta)) widgets[w.id] = analysisExec(kpiSpec(file, meta, w.kpi!), meta, bindings);
+        } else if (bindings.length && file.measures.length) widgets[w.id] = analysisExec(file, meta, bindings);
       } else if (file.kind === 'report') {
         const bindings: ColumnBinding[] = bound.flatMap((b) =>
           b.target.kind === 'metaColumn'

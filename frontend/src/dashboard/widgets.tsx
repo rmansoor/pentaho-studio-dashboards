@@ -1,15 +1,17 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
-import { useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
+import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
+import { buildMdx } from '@studio/common/lib/mdx';
 import { ErrorBox, Menu, Spinner, cx, inputCls } from '@studio/common/components/ui';
 import { olapApi } from '@studio/common/lib/api';
 import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
-import type { AnalysisSpec, DashboardSpec, DashboardWidget, ParamValue, ReportSpec } from '@studio/common/lib/types';
+import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { dateBoundLevels, interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
 import { narrowingFor, pruneSelection } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
+import { kpiProblem, kpiResult, kpiSpec, rowsFromCellSet, type KpiResult } from './kpi';
 import { ValueControl } from './ValueControl';
 import { isValueControl } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
@@ -37,7 +39,8 @@ function linkToggle(w: DashboardWidget, params: ParamState, setParam: WidgetProp
   setParam(w.linkParameter, cur.length === 1 && cur[0].c === v.c ? [] : [v]);
 }
 
-export function AnalysisWidget({ widget, params, setParam, refreshKey, kpi }: WidgetProps & { kpi?: boolean }) {
+/** The analysis file, its cube, and the dashboard filters that apply to the widget (ready once time-level members are in). */
+function useOlapWidget(widget: DashboardWidget, params: ParamState) {
   const file = useSpecFile<AnalysisSpec>(widget.path);
   const meta = useCubeMeta(file.data?.catalog, file.data?.cube);
   // date filters on time levels list only periods the cube has, so fetch those levels' members (small, cached)
@@ -63,6 +66,11 @@ export function AnalysisWidget({ widget, params, setParam, refreshKey, kpi }: Wi
       return { dateFormat: formats.get(level), exists: known && known.size ? (u) => known.has(u) : undefined };
     });
   }, [widget, params, meta.data, memberSets]);
+  return { file, meta, extra, membersReady };
+}
+
+export function AnalysisWidget({ widget, params, setParam, refreshKey, kpi }: WidgetProps & { kpi?: boolean }) {
+  const { file, meta, extra, membersReady } = useOlapWidget(widget, params);
   const res = useAnalysisResult(file.data, meta.data, extra, membersReady);
   useRefetchOn(refreshKey, res.refetch);
   if (!widget.path) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
@@ -83,6 +91,77 @@ export function AnalysisWidget({ widget, params, setParam, refreshKey, kpi }: Wi
       />
       {selected && <span className="absolute right-1 top-1 rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-white">{selected}</span>}
     </div>
+  );
+}
+
+/** A KPI tile: value, comparison with change and status, sparkline (CWBA-139). */
+export function KpiWidget({ widget, params, refreshKey }: WidgetProps) {
+  const kpi = widget.kpi!;
+  const { file, meta, extra, membersReady } = useOlapWidget(widget, params);
+  const built = useMemo(() => {
+    if (!file.data || !meta.data) return null;
+    const problem = kpiProblem(kpi, meta.data);
+    if (problem) return { problem };
+    // dashboard filters replace the file's own member filters on the same level, as in useAnalysisResult
+    const replaced = new Set(extra.map((f) => f.level));
+    const base = { ...file.data, filters: [...file.data.filters.filter((f) => !(replaced.has(f.level) && (f.kind === 'members' || f.kind === 'captions'))), ...extra] };
+    try {
+      return { mdx: buildMdx(kpiSpec(base, meta.data, kpi), meta.data.cube, depthLookup(meta.data)).mdx };
+    } catch (e) {
+      return { problem: (e as Error).message };
+    }
+  }, [file.data, meta.data, kpi, extra]);
+  const q = useQuery({
+    queryKey: ['mdx', file.data?.catalog, built?.mdx],
+    queryFn: ({ signal }) => olapApi.query(file.data!.catalog, built!.mdx!, signal),
+    enabled: membersReady && !!built?.mdx,
+    staleTime: 60_000,
+    retry: false,
+    placeholderData: keepPreviousData,
+  });
+  useRefetchOn(refreshKey, q.refetch);
+  const result = useMemo(() => (q.data ? kpiResult(rowsFromCellSet(q.data), kpi) : null), [q.data, kpi]);
+  if (!widget.path) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
+  if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
+  if (built && 'problem' in built) return <Centered>{built.problem}</Centered>;
+  if (q.error) return <ErrorBox error={q.error} />;
+  if (!result) return <Centered><Spinner label="Loading…" /></Centered>;
+  return <KpiTile kpi={kpi} result={result} caption={kpi.label || meta.data?.measures.find((m) => m.uniqueName === kpi.measure)?.caption || ''} dim={q.isFetching} />;
+}
+
+const STATUS_CLS = { good: 'text-ok', warn: 'text-[var(--hx-warning-fg,#b45309)]', bad: 'text-danger' } as const;
+const STATUS_BAR = { good: 'bg-ok', warn: 'bg-[var(--hx-warning-fg,#b45309)]', bad: 'bg-danger' } as const;
+
+export function KpiTile({ kpi, result: r, caption, dim }: { kpi: KpiConfig; result: KpiResult; caption: string; dim?: boolean }) {
+  const up = (r.delta ?? 0) > 0;
+  const arrow = r.delta === null || r.delta === 0 ? '■' : up ? '▲' : '▼';
+  const pct = r.deltaPct === null ? '' : `${r.deltaPct > 0 ? '+' : ''}${r.deltaPct.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+  const abs = r.delta === null ? '' : `${r.delta > 0 ? '+' : ''}${r.delta.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const tone = r.status ? STATUS_CLS[r.status] : 'text-ink-soft';
+  return (
+    <div className={cx('relative flex h-full flex-col justify-center gap-1 overflow-hidden px-3 py-2', dim && 'opacity-60')} data-kpi-status={r.status ?? ''}>
+      {r.status && <span className={cx('absolute inset-y-2 left-0 w-1 rounded-r', STATUS_BAR[r.status])} aria-hidden />}
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{caption}{r.period ? <span className="font-normal normal-case"> · {r.period}</span> : null}</div>
+      <div className="text-3xl font-semibold tabular-nums text-ink" data-kpi-value>{r.formatted}</div>
+      {r.compare && (
+        <div className={cx('text-xs tabular-nums', tone)} data-kpi-delta>
+          {arrow} {pct || abs} {pct && abs ? <span className="text-ink-soft">({abs})</span> : null} <span className="text-ink-soft">vs {r.compare.label} ({r.compare.formatted})</span>
+        </div>
+      )}
+      {kpi.sparkline && r.spark.length > 1 && <Sparkline values={r.spark} className={r.status ? tone : 'text-accent'} />}
+    </div>
+  );
+}
+
+function Sparkline({ values, className }: { values: number[]; className?: string }) {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => `${((i / (values.length - 1)) * 100).toFixed(2)},${(28 - ((v - min) / span) * 26).toFixed(2)}`).join(' ');
+  return (
+    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className={cx('h-8 w-full', className)} role="img" aria-label={`Trend over the last ${values.length} periods`}>
+      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    </svg>
   );
 }
 
@@ -242,7 +321,7 @@ export function WidgetBody(props: WidgetProps) {
     case 'analysis':
       return <AnalysisWidget {...props} />;
     case 'kpi':
-      return <AnalysisWidget {...props} kpi />;
+      return props.widget.kpi?.measure ? <KpiWidget {...props} /> : <AnalysisWidget {...props} kpi />;
     case 'report':
       return <ReportWidget {...props} />;
     case 'text':
