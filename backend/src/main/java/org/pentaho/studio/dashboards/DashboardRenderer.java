@@ -1,6 +1,8 @@
 package org.pentaho.studio.dashboards;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lowagie.text.Document;
 import com.lowagie.text.Element;
@@ -227,9 +229,14 @@ public class DashboardRenderer {
           }
           JsonNode file = files.read( path );
           JsonNode snap = dash.path( "exec" ).path( "widgets" ).path( Json.text( w, "id", "" ) );
+          boolean kpiTile = "kpi".equals( type ) && !w.path( "kpi" ).path( "measure" ).asText( "" ).isEmpty() && snap.isObject();
           if ( snap.isObject() ) {
             ObjectNode copy = file.deepCopy();
             copy.set( "exec", snap );
+            if ( kpiTile ) {
+              // the KPI query's rows are its time level (kpiSpec in kpi.ts), not the analysis file's rows
+              copy.set( "rows", kpiRows( w.path( "kpi" ) ) );
+            }
             file = copy;
           }
           TableData t = tables.run( file, params );
@@ -237,7 +244,7 @@ public class DashboardRenderer {
           if ( override != null ) {
             t.view = override;
           }
-          if ( "kpi".equals( type ) && !w.path( "kpi" ).path( "measure" ).asText( "" ).isEmpty() && snap.isObject() ) {
+          if ( kpiTile ) {
             cell.addElement( KpiTile.render( t, w.path( "kpi" ), width ) );
           } else if ( "kpi".equals( type ) ) {
             cell.addElement( kpiTiles( t ) );
@@ -310,6 +317,17 @@ public class DashboardRenderer {
   }
 
   /** One tile per numeric column: the single row's value, else the grand total, else the sum. */
+  /** The row axis of a KPI tile's query: its time level, or none for a total. */
+  static ArrayNode kpiRows( JsonNode kpi ) {
+    ArrayNode rows = JsonNodeFactory.instance.arrayNode();
+    String level = kpi.path( "compareLevel" ).asText( "" );
+    int cut = level.lastIndexOf( "].[" );
+    if ( cut > 0 ) {
+      rows.addObject().put( "level", level ).put( "hierarchy", level.substring( 0, cut + 1 ) ).put( "caption", level.substring( cut + 3, level.length() - 1 ) );
+    }
+    return rows;
+  }
+
   static PdfPTable kpiTiles( TableData t ) {
     List<Integer> cols = new ArrayList<>();
     for ( int i = t.labelColumns; i < t.headers.size(); i++ ) {
