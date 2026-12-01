@@ -1,6 +1,6 @@
-import { getJson, olapApi, pluginApi } from '@studio/common/lib/api';
+import { getJson, metaApi, olapApi, pluginApi } from '@studio/common/lib/api';
 import type { ParamValue, PromptSource } from '@studio/common/lib/types';
-import { narrowedMembersMdx, type Narrowing } from './cascade';
+import { narrowedMembersMdx, sameValue, type Narrowing } from './cascade';
 
 /** Values fetched for a filter at a time; more than this and the list asks the user to search. */
 export const PAGE = 500;
@@ -38,10 +38,28 @@ export async function fetchPromptValues(src: PromptSource, narrowing: Narrowing,
     const r = await olapApi.members(src.catalog, src.cube, src.level, needle || undefined, limit);
     return { values: r.members.map((m) => ({ u: m.u, c: m.c })), truncated: r.truncated };
   }
-  // report model: the values endpoint searches and narrows (where = [{column, values}]) in one query
-  const where = narrowing.kind === 'meta' ? JSON.stringify(narrowing.filters.map((f) => ({ column: f.column, values: f.values }))) : undefined;
+  if (narrowing.kind === 'meta') {
+    // Narrowed: a distinct query with IN filters on the parent columns (meta/query, on Studio Reporting's main), plus
+    // the search as CONTAINS; one extra row tells whether there are more. (meta/values only takes `where` from
+    // Studio Reporting CWBA-103 on, so it isn't relied on.)
+    const body = {
+      domain: src.domain,
+      model: src.model,
+      distinct: true,
+      limit: limit + 1,
+      columns: [{ column: src.column, aggregation: 'NONE' }],
+      filters: [
+        ...narrowing.filters.map((f) => ({ column: f.column, op: 'IN', values: f.values, combine: 'AND' })),
+        ...(needle ? [{ column: src.column, op: 'CONTAINS', values: [needle], combine: 'AND' }] : []),
+      ],
+      sorts: [{ column: src.column, aggregation: 'NONE', dir: 'ASC' }],
+    };
+    const rows = (await metaApi.query(body, signal)).rows.filter((r) => r[0] !== null && r[0] !== undefined);
+    return { values: rows.slice(0, limit).map((r) => ({ u: String(r[0]), c: String(r[0]) })), truncated: rows.length > limit };
+  }
+  // not narrowed: the values endpoint searches on the server (meta/values?search=, on Studio Reporting's main)
   const r = await getJson<{ values: (string | number)[]; truncated: boolean }>(
-    `${pluginApi('report')}/meta/values?${q({ domain: src.domain, model: src.model, column: src.column, search: needle || undefined, limit, where })}`,
+    `${pluginApi('report')}/meta/values?${q({ domain: src.domain, model: src.model, column: src.column, search: needle || undefined, limit })}`,
   );
   return { values: r.values.filter((v) => v !== null && v !== undefined).map((v) => ({ u: String(v), c: String(v) })), truncated: r.truncated };
 }
@@ -51,7 +69,7 @@ export async function fetchPromptValues(src: PromptSource, narrowing: Narrowing,
  * page limit hides them), then the results, at most SHOWN.
  */
 export function visibleChoices(results: ParamValue[], selected: ParamValue[], shown = SHOWN): { items: ParamValue[]; hidden: number } {
-  const picked = selected.filter((s) => !results.some((r) => r.c === s.c));
+  const picked = selected.filter((s) => !results.some((r) => sameValue(r, s)));
   const items = [...picked, ...results];
   return { items: items.slice(0, Math.max(shown, picked.length)), hidden: Math.max(0, items.length - Math.max(shown, picked.length)) };
 }
