@@ -8,7 +8,7 @@ import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { dateBoundLevels, interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
-import { narrowingFor, pruneSelection } from './cascade';
+import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
 import { ValueControl } from './ValueControl';
 import { isValueControl } from './dates';
@@ -34,7 +34,7 @@ const Centered = ({ children }: { children: React.ReactNode }) => <div className
 function linkToggle(w: DashboardWidget, params: ParamState, setParam: WidgetProps['setParam'], v: ParamValue) {
   if (!w.linkParameter) return;
   const cur = params[w.linkParameter] ?? [];
-  setParam(w.linkParameter, cur.length === 1 && cur[0].c === v.c ? [] : [v]);
+  setParam(w.linkParameter, cur.length === 1 && sameValue(cur[0], v) ? [] : [v]);
 }
 
 export function AnalysisWidget({ widget, params, setParam, refreshKey, kpi }: WidgetProps & { kpi?: boolean }) {
@@ -179,8 +179,8 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
   if (!p) return <Centered>Configure this filter in its settings.</Centered>;
   if (isValueControl(p.control)) return <ValueControl prompt={p} value={params[p.parameter] ?? []} onChange={(v) => setParam(p.parameter, v)} label={widget.title} />;
   const cur = params[p.parameter] ?? [];
-  const has = (v: ParamValue) => cur.some((c) => c.c === v.c);
-  const pick = (v: ParamValue) => setParam(p.parameter, p.multi ? (has(v) ? cur.filter((c) => c.c !== v.c) : [...cur, v]) : has(v) ? [] : [v]);
+  const has = (v: ParamValue) => cur.some((c) => sameValue(c, v));
+  const pick = (v: ParamValue) => setParam(p.parameter, p.multi ? (has(v) ? cur.filter((c) => !sameValue(c, v)) : [...cur, v]) : has(v) ? [] : [v]);
   const results = values.data?.values ?? [];
   const { items: list, hidden } = visibleChoices(results, cur);
   if (values.error) return <ErrorBox error={values.error} />;
@@ -206,9 +206,9 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
           {p.multi ? (
             <Menu items={[{ label: 'All', checked: !cur.length, onSelect: () => setParam(p.parameter, []) }, { separator: true }, ...list.map((v) => ({ label: v.c, checked: has(v), onSelect: () => pick(v) }))]} trigger={<button className={cx(inputCls, 'truncate text-left')}>{cur.length ? cur.map((c) => c.c).join(', ') : 'All'}</button>} />
           ) : (
-            <select className={inputCls} value={cur[0]?.c ?? ''} onChange={(e) => { const v = list.find((x) => x.c === e.target.value); setParam(p.parameter, v ? [v] : []); }} aria-label={widget.title}>
+            <select className={inputCls} value={cur[0]?.u ?? ''} onChange={(e) => { const v = list.find((x) => x.u === e.target.value); setParam(p.parameter, v ? [v] : []); }} aria-label={widget.title}>
               <option value="">All</option>
-              {list.map((v) => <option key={v.u} value={v.c}>{v.c}</option>)}
+              {list.map((v) => <option key={v.u} value={v.u}>{v.c}</option>)}
             </select>
           )}
         </div>

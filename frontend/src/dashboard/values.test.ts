@@ -4,10 +4,12 @@ import type { PromptSource } from '@studio/common/lib/types';
 const api = vi.hoisted(() => ({
   members: vi.fn(),
   query: vi.fn(),
+  metaQuery: vi.fn(),
   getJson: vi.fn(),
 }));
 vi.mock('@studio/common/lib/api', () => ({
   olapApi: { members: api.members, query: api.query },
+  metaApi: { query: api.metaQuery },
   getJson: api.getJson,
   pluginApi: () => '/pentaho/plugin/studio-reporting/api',
 }));
@@ -49,14 +51,27 @@ describe('fetchPromptValues', () => {
     expect(page).toEqual({ values: [{ u: 'a', c: 'A' }, { u: 'b', c: 'B' }], truncated: true });
   });
 
-  it('asks the report values endpoint with search and the narrowing as `where`, dropping nulls', async () => {
-    api.getJson.mockResolvedValue({ values: ['Paris', null, 'Nantes'], truncated: false });
-    const narrowing = { kind: 'meta' as const, filters: [{ column: 'COUNTRY', op: 'IN' as const, values: ['France'] }], ignored: [] };
-    const page = await fetchPromptValues(META, narrowing, 'a', 500);
+  it('searches an unnarrowed report column through meta/values, without `where`', async () => {
+    api.getJson.mockResolvedValue({ values: ['Paris', null, 'Nantes'], truncated: true });
+    const page = await fetchPromptValues(META, NONE, 'a', 500);
     const url = new URL(api.getJson.mock.calls[0][0], 'http://x');
     expect(url.pathname).toBe('/pentaho/plugin/studio-reporting/api/meta/values');
-    expect(Object.fromEntries(url.searchParams)).toEqual({ domain: 'steel-wheels/metadata.xmi', model: 'orders', column: 'CITY', search: 'a', limit: '500', where: '[{"column":"COUNTRY","values":["France"]}]' });
-    expect(page.values.map((v) => v.c)).toEqual(['Paris', 'Nantes']);
+    expect(Object.fromEntries(url.searchParams)).toEqual({ domain: 'steel-wheels/metadata.xmi', model: 'orders', column: 'CITY', search: 'a', limit: '500' });
+    expect(page).toEqual({ values: [{ u: 'Paris', c: 'Paris' }, { u: 'Nantes', c: 'Nantes' }], truncated: true });
+  });
+
+  it('narrows a report column with a distinct meta/query (IN on the parents, CONTAINS for the search), not meta/values?where', async () => {
+    api.metaQuery.mockResolvedValue({ columns: ['CITY'], rows: [['Lyon'], ['Nantes'], [null], ['Paris']], truncated: false });
+    const narrowing = { kind: 'meta' as const, filters: [{ column: 'COUNTRY', op: 'IN' as const, values: ['France'] }], ignored: [] };
+    const page = await fetchPromptValues(META, narrowing, 'n', 2);
+    expect(api.getJson).not.toHaveBeenCalled();
+    expect(api.metaQuery.mock.calls[0][0]).toEqual({
+      domain: 'steel-wheels/metadata.xmi', model: 'orders', distinct: true, limit: 3,
+      columns: [{ column: 'CITY', aggregation: 'NONE' }],
+      filters: [{ column: 'COUNTRY', op: 'IN', values: ['France'], combine: 'AND' }, { column: 'CITY', op: 'CONTAINS', values: ['n'], combine: 'AND' }],
+      sorts: [{ column: 'CITY', aggregation: 'NONE', dir: 'ASC' }],
+    });
+    expect(page).toEqual({ values: [{ u: 'Lyon', c: 'Lyon' }, { u: 'Nantes', c: 'Nantes' }], truncated: true });
   });
 });
 
@@ -79,6 +94,12 @@ describe('visibleChoices', () => {
   it('does not repeat a chosen value that is also in the results', () => {
     const { items } = visibleChoices(vals(3), [{ u: 'v1', c: 'v1' }], 10);
     expect(items.map((v) => v.c)).toEqual(['v0', 'v1', 'v2']);
+  });
+
+  it('keeps a chosen cube member visible even when another member with the same caption is in the results', () => {
+    const springfieldY = { u: '[Markets].[NA].[USA].[Y].[Springfield]', c: 'Springfield' };
+    const springfieldX = { u: '[Markets].[NA].[USA].[X].[Springfield]', c: 'Springfield' };
+    expect(visibleChoices([springfieldX], [springfieldY], 10).items).toEqual([springfieldY, springfieldX]);
   });
 
   it('shows every chosen value even when there are more of them than SHOWN', () => {

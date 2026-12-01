@@ -108,13 +108,20 @@ const MEMBER_NAME = /^\[(?:[^\]]|\]\])*\](?:\.&?\[(?:[^\]]|\]\])*\])*$/;
 export const isMemberName = (u: string) => MEMBER_NAME.test(u);
 
 /**
+ * Whether two parameter values are the same choice. Two cube members match by unique name only (members can share a
+ * caption, e.g. a Springfield in two states); otherwise by caption, which is how a plain value (a report value, one
+ * clicked in a report, a fixed list) stands for a member.
+ */
+export const sameValue = (a: ParamValue, b: ParamValue) => (isMemberName(a.u) && isMemberName(b.u) ? a.u === b.u : a.c === b.c);
+
+/**
  * The current selection minus values the narrowed list no longer offers; the same array when nothing changes.
  * A cube member is matched by unique name only (another state's "Springfield" is not this one); a plain value
  * (a report value, or one clicked in a report) by caption.
  */
 export function pruneSelection(current: ParamValue[], offered: ParamValue[]): ParamValue[] {
   if (!current.length) return current;
-  const keep = current.filter((v) => offered.some((o) => (isMemberName(v.u) ? o.u === v.u : o.c === v.c)));
+  const keep = current.filter((v) => offered.some((o) => sameValue(o, v)));
   return keep.length === current.length ? current : keep;
 }
 
