@@ -67,3 +67,18 @@ describe('untrusted links', () => {
     expect(readUrlParams(writeUrlParams('', params, {}), known)).toEqual(params);
   });
 });
+
+describe('key-based member names in links (CWBA-184)', () => {
+  it('round-trip, keeping a caption that differs from the key', () => {
+    const params = { territory: [{ u: '[Markets].&[3]', c: 'EMEA' }], country: [{ u: '[Markets].&[3].&[FR]', c: 'FR' }] };
+    const hash = writeUrlParams('', params, {});
+    // a bare & would end the hash entry, so it stays encoded
+    expect(hash).toBe('#f.territory=[Markets].%26[3]||EMEA&f.country=[Markets].%26[3].%26[FR]');
+    expect(readUrlParams(hash, known)).toEqual(params);
+  });
+
+  it('becomes a member filter on an analysis widget, not a caption filter', () => {
+    const w = { id: 'w', type: 'analysis' as const, title: 'w', showTitle: true, bindings: [{ parameter: 'territory', target: { kind: 'olapLevel' as const, level: '[Markets].[Territory]', hierarchy: '[Markets]', caption: 'Territory' } }] };
+    expect(olapFiltersFor(w, { territory: [{ u: '[Markets].&[3]', c: 'EMEA' }] })[0].kind).toBe('members');
+  });
+});

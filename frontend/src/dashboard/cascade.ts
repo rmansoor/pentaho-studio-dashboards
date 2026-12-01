@@ -100,8 +100,11 @@ export function narrowedMembersMdx(
   return `SELECT {[Measures].DefaultMember} ON COLUMNS, NON EMPTY ${rows} ON ROWS FROM ${bracket(cube)}${where}`;
 }
 
-/** A well-formed member unique name: bracketed segments joined by dots, `]]` escaping a bracket. */
-const MEMBER_NAME = /^\[(?:[^\]]|\]\])*\](?:\.\[(?:[^\]]|\]\])*\])*$/;
+/**
+ * A well-formed member unique name: bracketed segments joined by dots, `]]` escaping a bracket. A segment after the
+ * first may start with `&` (a key-based name, e.g. `[Time].&[2004]`); `&` is allowed nowhere else outside brackets.
+ */
+const MEMBER_NAME = /^\[(?:[^\]]|\]\])*\](?:\.&?\[(?:[^\]]|\]\])*\])*$/;
 export const isMemberName = (u: string) => MEMBER_NAME.test(u);
 
 /**
