@@ -135,3 +135,25 @@ describe('review fixes', () => {
     expect(isMemberName('APAC')).toBe(false);
   });
 });
+
+describe('key-based member names (CWBA-184)', () => {
+  it('accepts & before a segment after the first, and nowhere else', () => {
+    for (const ok of ['[Time].&[2004]', '[Markets].&[1].&[37]', '[Time].[2004].&[QTR1]', '[Customers].&[A]]B]']) expect(isMemberName(ok), ok).toBe(true);
+    for (const bad of ['&[Time].[2004]', '[Time]&.[2004]', '[Time].&&[2004]', '[Time].&[2004]&', '[Time].&', '[Time].& [2004]', '[Time].&[2004]}, {[X]', '[Time].&[2004]) ON 0 FROM [X]--'])
+      expect(isMemberName(bad), bad).toBe(false);
+  });
+
+  it('prunes key-named selections by unique name, not caption', () => {
+    const a = { u: '[Markets].&[US].&[Y].&[Springfield]', c: 'Springfield' };
+    const b = { u: '[Markets].&[US].&[X].&[Springfield]', c: 'Springfield' };
+    expect(pruneSelection([a], [b])).toEqual([]);
+    expect(pruneSelection([a], [a])).toEqual([a]);
+  });
+
+  it('narrows by key-named parents', () => {
+    const spec = { widgets: [prompt('w1', 'year', olap('[Time].[Years]', '[Time]')), prompt('w2', 'month', olap('[Time].[Months]', '[Time]'))], parameters: [param('year'), param('month', ['year'])] };
+    expect(narrowingFor(spec, 'month', olap('[Time].[Months]', '[Time]'), { year: [{ u: '[Time].&[2004]', c: '2004' }] })).toEqual({
+      kind: 'olap', parents: [{ hierarchy: '[Time]', members: ['[Time].&[2004]'] }], ignored: [],
+    });
+  });
+});
