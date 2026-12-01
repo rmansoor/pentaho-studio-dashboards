@@ -11,7 +11,7 @@ import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { dateBoundLevels, interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
 import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
-import { kpiProblem, kpiResult, kpiSpec, rowsFromCellSet, type KpiResult } from './kpi';
+import { fmtNumber, kpiProblem, kpiResult, kpiSpec, rowsFromCellSet, type KpiResult } from './kpi';
 import { ValueControl } from './ValueControl';
 import { isValueControl } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
@@ -136,7 +136,7 @@ export function KpiTile({ kpi, result: r, caption, dim }: { kpi: KpiConfig; resu
   const up = (r.delta ?? 0) > 0;
   const arrow = r.delta === null || r.delta === 0 ? '■' : up ? '▲' : '▼';
   const pct = r.deltaPct === null ? '' : `${r.deltaPct > 0 ? '+' : ''}${r.deltaPct.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
-  const abs = r.delta === null ? '' : `${r.delta > 0 ? '+' : ''}${r.delta.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const abs = r.delta === null ? '' : `${r.delta > 0 ? '+' : ''}${fmtNumber(r.delta)}`;
   const tone = r.status ? STATUS_CLS[r.status] : 'text-ink-soft';
   return (
     <div className={cx('relative flex h-full flex-col justify-center gap-1 overflow-hidden px-3 py-2', dim && 'opacity-60')} data-kpi-status={r.status ?? ''}>

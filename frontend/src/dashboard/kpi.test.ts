@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildMdx } from '@studio/common/lib/mdx';
 import { depthLookup } from '@studio/common/analyzer/useAnalysis';
 import type { AnalysisSpec, CubeMeta, KpiConfig } from '@studio/common/lib/types';
-import { kpiProblem, kpiResult, kpiSpec, kpiStatus, periodsPerYear, rowsFromCellSet, timeLevels, type KpiRow } from './kpi';
+import { SPARK_POINTS, kpiProblem, kpiResult, kpiSpec, kpiStatus, periodsPerYear, rowsFromCellSet, timeLevels, type KpiRow } from './kpi';
 
 const META: CubeMeta = {
   catalog: 'SteelWheels',
@@ -38,15 +38,17 @@ const FILE: AnalysisSpec = {
 const YOY: KpiConfig = { measure: '[Measures].[Sales]', compareLevel: '[Time].[Months]', compare: 'yearAgo', sparkline: true, thresholds: { good: 0, warn: -5 } };
 
 describe('kpiSpec', () => {
-  it('runs the measure over the last 12 months with data, with the same month a year earlier beside it, keeping the file’s filters', () => {
+  it('runs the measure over the months with data, with the same month a year earlier beside it, keeping the file’s filters', () => {
     const s = kpiSpec(FILE, META, YOY);
     expect(s.rows).toEqual([{ level: '[Time].[Months]', hierarchy: '[Time]', caption: 'Time › Months' }]);
     expect(s.measures[1]).toMatchObject({ kind: 'trend', trend: { type: 'prev', level: '[Time].[Months]', hierarchy: '[Time]', periods: 12 } });
-    expect(s.filters.map((f) => f.kind)).toEqual(['members', 'lastN']);
+    expect(s.filters.map((f) => f.kind)).toEqual(['members']);
     const mdx = buildMdx(s, META.cube, depthLookup(META)).mdx;
     expect(mdx).toContain('[Time].CurrentMember.Lag(12)');
-    expect(mdx).toContain('Tail(Filter(');
-    expect(mdx).toContain(', 12)');
+    expect(mdx).toMatch(/NON EMPTY .*\[Time\]\.\[Months\]\.Members/);
+    // no native Filter/Tail for "latest periods with data": that held up SampleData's database on :8090
+    expect(mdx).not.toContain('Filter(');
+    expect(mdx).not.toContain('Tail(');
     expect(mdx).toContain('[Markets].[EMEA]');
   });
 
@@ -56,6 +58,15 @@ describe('kpiSpec', () => {
     expect(total.rows).toEqual([]);
     expect(total.measures).toHaveLength(1);
     expect(total.filters).toHaveLength(1);
+  });
+
+  it('skips a trailing period that only has a year-earlier value, and keeps the last SPARK_POINTS periods', () => {
+    const many: KpiRow[] = Array.from({ length: 20 }, (_, i) => ({ label: `p${i}`, value: i, formatted: String(i), compare: null, compareFormatted: '' }));
+    many.push({ label: 'next', value: null, formatted: '', compare: 7, compareFormatted: '7' });
+    const r = kpiResult(many, YOY);
+    expect(r.period).toBe('p19');
+    expect(r.value).toBe(19);
+    expect(r.spark).toEqual(Array.from({ length: SPARK_POINTS }, (_, i) => 8 + i));
   });
 
   it('knows how many periods make a year, and lists time levels first', () => {

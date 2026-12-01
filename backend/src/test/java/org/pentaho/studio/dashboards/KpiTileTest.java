@@ -56,6 +56,21 @@ class KpiTileTest {
   }
 
   @Test
+  void skipsATrailingPeriodWithoutItsOwnValueAndKeepsTheLastSparkPoints() {
+    // same rows as kpi.test.ts: p0..p19 = 0..19, then a period with only a year-earlier value
+    Object[][] rows = new Object[ 21 ][];
+    for ( int i = 0; i < 20; i++ ) {
+      rows[ i ] = new Object[] { "p" + i, (double) i, null };
+    }
+    rows[ 20 ] = new Object[] { "next", null, 7d };
+    KpiTile.Result r = KpiTile.compute( monthly( rows ), YOY );
+    assertEquals( "p19", r.period );
+    assertEquals( 19d, r.value );
+    assertEquals( KpiTile.SPARK_POINTS, r.spark.size() );
+    assertEquals( 8d, r.spark.get( 0 ) );
+  }
+
+  @Test
   void targetAndLowerIsBetter() {
     JsonNode kpi = Json.parse( "{\"measure\":\"m\",\"compareLevel\":\"[Time].[Months]\",\"compare\":\"target\",\"target\":100,"
       + "\"thresholds\":{\"good\":0,\"warn\":-5},\"higherIsBetter\":false}" );

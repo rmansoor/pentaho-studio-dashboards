@@ -26,7 +26,7 @@ import java.util.List;
 
 /**
  * A KPI tile in the dashboard PDF (CWBA-139), from the query the browser saved in the dashboard's exec snapshot: rows of
- * [period label,] value[, comparison value], oldest first. Mirrors kpiResult in the frontend (kpi.ts), so the tile
+ * [period label,] value[, comparison value], oldest first, for every period with data. Mirrors kpiResult in the frontend (kpi.ts), so the tile
  * reads the same on screen and on paper.
  */
 public final class KpiTile {
@@ -36,6 +36,8 @@ public final class KpiTile {
   static final Color BAD = new Color( 0xc6, 0x28, 0x28 );
   private static final Color TILE_BG = new Color( 0xf7, 0xf8, 0xfb );
   private static final Color SPARK = new Color( 0x2f, 0x6f, 0xde );
+  /** Periods in the sparkline, as SPARK_POINTS in kpi.ts. */
+  static final int SPARK_POINTS = 12;
 
   /** What the tile shows. */
   public static final class Result {
@@ -65,7 +67,16 @@ public final class KpiTile {
       }
     }
     int vc = t.labelColumns;
-    if ( rows.isEmpty() || vc >= t.headers.size() ) {
+    if ( vc >= t.headers.size() ) {
+      return r;
+    }
+    // The query has every period with data; a trailing one with only a year-earlier value isn't the latest period.
+    int end = rows.size();
+    while ( end > 0 && number( rows.get( end - 1 ), vc ) == null ) {
+      end--;
+    }
+    rows = rows.subList( Math.max( 0, end - SPARK_POINTS ), end );
+    if ( rows.isEmpty() ) {
       return r;
     }
     TableData.Row last = rows.get( rows.size() - 1 );
@@ -226,7 +237,8 @@ public final class KpiTile {
     return v instanceof Number && Double.isFinite( ( (Number) v ).doubleValue() ) ? ( (Number) v ).doubleValue() : null;
   }
 
+  /** As fmtNumber in kpi.ts: up to 2 decimals for small numbers, whole numbers from 100 up. */
   private static String fmt( double v ) {
-    return new DecimalFormat( "#,##0.##" ).format( v );
+    return new DecimalFormat( Math.abs( v ) >= 100 ? "#,##0" : "#,##0.##" ).format( v );
   }
 }

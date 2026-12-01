@@ -246,7 +246,8 @@ function KpiSettings({ w, patch }: { w: DashboardWidget; patch: (p: Partial<Dash
   useEffect(() => {
     if (w.kpi?.measure || !meta.data || !file.data) return;
     const first = file.data.measures.find((m) => m.kind === 'base' && m.base)?.base ?? meta.data.measures[0]?.uniqueName;
-    const t = levels.find((l) => l.level.dateFormat);
+    // the finest time level (months over quarters over years) makes the most useful latest-period tile
+    const t = [...levels].filter((l) => l.level.dateFormat).sort((x, y) => y.level.depth - x.level.depth)[0];
     if (first) patch({ kpi: { measure: first, compareLevel: t?.level.uniqueName, compare: t ? 'yearAgo' : 'none', sparkline: !!t, thresholds: { good: 0, warn: -5 } } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meta.data, file.data]);

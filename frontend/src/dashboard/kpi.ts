@@ -1,11 +1,15 @@
-import type { AnalysisSpec, CellSetJson, CubeMeta, KpiConfig, LevelMeta, MeasureField, OlapFilter } from '@studio/common/lib/types';
+import type { AnalysisSpec, CellSetJson, CubeMeta, KpiConfig, LevelMeta, MeasureField } from '@studio/common/lib/types';
 import { levelUnit, type PeriodUnit } from './dates';
 
 /**
- * KPI tiles (CWBA-139). One query serves the browser and the scheduled PDF: the KPI measure over the last periods of a
- * time level that have data (the analysis file's own filters and the dashboard's still apply), with the comparison as
- * a second measure in the same row: the value N periods back (Lag, counted by member, so empty months don't shift it).
- * The latest row is the value; the rows are the sparkline.
+ * KPI tiles (CWBA-139). One query serves the browser and the scheduled PDF: the KPI measure over every period of a
+ * time level that has data (NON EMPTY; the analysis file's own filters and the dashboard's still apply), with the
+ * comparison as a second measure in the same row: the value N periods back (Lag, counted by member, so empty months
+ * don't shift it). The latest row with a value is the value; the last SPARK_POINTS rows are the sparkline.
+ *
+ * The latest periods are picked here, not in MDX: `Tail(Filter(level.Members, NOT IsEmpty(m)), n)` makes Mondrian
+ * push a native SQL filter that once held up SampleData's database for every user on :8090. The plain NON EMPTY
+ * level costs the same as any chart over that level.
  */
 export const SPARK_POINTS = 12;
 const YEAR: Record<PeriodUnit, number> = { day: 365, week: 52, month: 12, quarter: 4, year: 1 };
@@ -51,17 +55,13 @@ export function kpiSpec(file: AnalysisSpec, meta: CubeMeta, kpi: KpiConfig): Ana
   if (t && back) {
     measures.push({ id: 'kpi_cmp', kind: 'trend', base: kpi.measure, caption: 'Compared with', trend: { type: 'prev', level: t.level.uniqueName, hierarchy: t.hierarchy, periods: back } });
   }
-  const filters: OlapFilter[] = [...file.filters];
-  if (t) {
-    filters.push({ id: 'kpi_last', kind: 'lastN', from: 'last', count: kpi.sparkline ? SPARK_POINTS : 1, measure: kpi.measure, level: t.level.uniqueName, hierarchy: t.hierarchy, caption: t.caption });
-  }
   return {
     ...file,
     title: kpi.label || file.title,
     rows: t ? [{ level: t.level.uniqueName, hierarchy: t.hierarchy, caption: t.caption }] : [],
     columns: [],
     measures,
-    filters,
+    filters: [...file.filters],
     view: 'table',
     options: { ...file.options, showEmpty: false, grandTotalRows: false, grandTotalCols: false },
     exec: undefined,
@@ -103,10 +103,15 @@ export function rowsFromCellSet(cs: CellSetJson): KpiRow[] {
   });
 }
 
-const fmtNumber = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+/** Up to 2 decimals for small numbers; whole numbers from 100 up, so a change reads like the value beside it. */
+export const fmtNumber = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: Math.abs(n) >= 100 ? 0 : 2 });
 
 /** Value, comparison, change and status from the query rows. The server computes the same (DashboardRenderer#kpi). */
-export function kpiResult(rows: KpiRow[], kpi: KpiConfig): KpiResult {
+export function kpiResult(all: KpiRow[], kpi: KpiConfig): KpiResult {
+  // A trailing period with only a year-earlier value (no data of its own yet) isn't the latest period.
+  let end = all.length;
+  while (end > 0 && all[end - 1].value === null) end--;
+  const rows = all.slice(Math.max(0, end - SPARK_POINTS), end);
   const last = rows[rows.length - 1];
   const value = last?.value ?? null;
   let compare: KpiResult['compare'] = null;
