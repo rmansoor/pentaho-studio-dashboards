@@ -35,6 +35,16 @@ class DashboardRendererTest {
     + "\"exec\":{\"widgets\":{\"a\":{\"mdx\":\"snap\"}}}}" );
 
   @Test
+  void footerShowsRunTimeDataAsOfAndPage() {
+    java.util.Date run = new java.util.Date( 1796235780000L );
+    java.util.Date asOf = new java.util.Date( 1796235790000L );
+    String f = DashboardRenderer.footerText( run, asOf, 2 );
+    assertTrue( f.matches( "Run \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}  ·  Data as of \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}  ·  Page 2" ), f );
+    // a dashboard with no data widgets has no as-of time
+    assertTrue( DashboardRenderer.footerText( run, null, 1 ).matches( "Run [^·]+  ·  Page 1" ) );
+  }
+
+  @Test
   void kpiTileQueriesRunOverTheirTimeLevelNotTheAnalysisRows() {
     JsonNode rows = DashboardRenderer.kpiRows( Json.parse( "{\"measure\":\"m\",\"compareLevel\":\"[Time].[Months]\"}" ) );
     assertEquals( "[{\"level\":\"[Time].[Months]\",\"hierarchy\":\"[Time]\",\"caption\":\"Months\"}]", rows.toString() );
@@ -64,6 +74,9 @@ class DashboardRendererTest {
     assertTrue( pdf.length > 5000, "expected an embedded chart image, got " + pdf.length + " bytes" );
     // the bound widget used the dashboard snapshot, the KPI widget the live file; both got the schedule's value
     assertEquals( List.of( "snap|NA", "live|NA" ), seen );
+    // CWBA-143: every page ends with the run time, the data's as-of time and the page number
+    String page1 = new com.lowagie.text.pdf.parser.PdfTextExtractor( new com.lowagie.text.pdf.PdfReader( pdf ) ).getTextFromPage( 1 );
+    assertTrue( page1.matches( "(?s).*Run \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}.*Data as of \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}.*Page 1.*" ), page1 );
     Path dir = Path.of( "target" );
     Files.createDirectories( dir );
     Files.write( dir.resolve( "dashboard-test.pdf" ), pdf );

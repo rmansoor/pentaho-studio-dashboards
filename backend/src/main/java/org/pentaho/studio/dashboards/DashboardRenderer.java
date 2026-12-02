@@ -11,9 +11,12 @@ import com.lowagie.text.FontFactory;
 import com.lowagie.text.Image;
 import com.lowagie.text.PageSize;
 import com.lowagie.text.Paragraph;
+import com.lowagie.text.Phrase;
 import com.lowagie.text.Rectangle;
+import com.lowagie.text.pdf.ColumnText;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
+import com.lowagie.text.pdf.PdfPageEventHelper;
 import com.lowagie.text.pdf.PdfWriter;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -79,6 +82,8 @@ public class DashboardRenderer {
 
   private final TableSource tables;
   private final FileReader files;
+  /** When this run's first widget query started: the data's as-of time in the footer (CWBA-143). */
+  private Date dataAsOf;
 
   public DashboardRenderer() {
     this( DashboardRenderer::runInOwningPlugin, DashboardRenderer::readRepositoryJson );
@@ -112,8 +117,10 @@ public class DashboardRenderer {
     // Read the layout first: a file from a newer build fails here, before any PDF bytes are written
     List<DashboardLayout.Page> pages = DashboardLayout.pages( dash );
     StudioParams params = effectiveParams( dash, schedule );
-    Document doc = new Document( PageSize.A4.rotate(), 28, 28, 28, 28 );
-    PdfWriter.getInstance( doc, out );
+    Document doc = new Document( PageSize.A4.rotate(), 28, 28, 28, 36 );
+    PdfWriter writer = PdfWriter.getInstance( doc, out );
+    Date runAt = new Date();
+    writer.setPageEvent( new Footer( runAt ) );
     String title = Json.text( dash, "title", "Dashboard" );
     doc.addTitle( title );
     doc.addCreator( "Pentaho Analytics Studio" );
@@ -131,7 +138,7 @@ public class DashboardRenderer {
       }
       filters.add( Json.text( p, "label", name ) + ": " + ( caps.isEmpty() ? "All" : String.join( ", ", caps ) ) );
     } );
-    String stamp = new SimpleDateFormat( "yyyy-MM-dd HH:mm" ).format( new Date() );
+    String stamp = new SimpleDateFormat( "yyyy-MM-dd HH:mm" ).format( runAt );
     doc.add( new Paragraph( ( filters.isEmpty() ? "" : String.join( "  ·  ", filters ) + "  ·  " ) + "Generated " + stamp, sub ) );
     doc.add( new Paragraph( " ", sub ) );
 
@@ -239,6 +246,9 @@ public class DashboardRenderer {
             }
             file = copy;
           }
+          if ( dataAsOf == null ) {
+            dataAsOf = new Date();
+          }
           TableData t = tables.run( file, params );
           String override = Json.text( w, "viewOverride", null );
           if ( override != null ) {
@@ -317,6 +327,29 @@ public class DashboardRenderer {
   }
 
   /** One tile per numeric column: the single row's value, else the grand total, else the sum. */
+  /** The text at the foot of every page (CWBA-143): when the PDF ran, how current its data is, the page number. */
+  static String footerText( Date runAt, Date dataAsOf, int page ) {
+    SimpleDateFormat f = new SimpleDateFormat( "yyyy-MM-dd HH:mm" );
+    return "Run " + f.format( runAt ) + ( dataAsOf == null ? "" : "  ·  Data as of " + f.format( dataAsOf ) ) + "  ·  Page " + page;
+  }
+
+  /** Writes {@link #footerText} under each page's content. */
+  private final class Footer extends PdfPageEventHelper {
+    private final Date runAt;
+    private final Font font = FontFactory.getFont( FontFactory.HELVETICA, 7, Font.NORMAL, TableRenderer.SOFT );
+
+    Footer( Date runAt ) {
+      this.runAt = runAt;
+    }
+
+    @Override
+    public void onEndPage( PdfWriter writer, Document document ) {
+      Rectangle page = document.getPageSize();
+      ColumnText.showTextAligned( writer.getDirectContent(), Element.ALIGN_RIGHT,
+        new Phrase( footerText( runAt, dataAsOf, writer.getPageNumber() ), font ), page.getRight( 28 ), page.getBottom( 18 ), 0 );
+    }
+  }
+
   /** The row axis of a KPI tile's query: its time level, or none for a total. */
   static ArrayNode kpiRows( JsonNode kpi ) {
     ArrayNode rows = JsonNodeFactory.instance.arrayNode();
