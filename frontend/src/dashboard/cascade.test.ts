@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardParameter, DashboardWidget, PromptSource } from '@studio/common/lib/types';
-import { isMemberName, narrowedMembersMdx, narrowedValuesQuery, narrowingFor, narrowingProblem, pruneSelection, wouldCycle } from './cascade';
+import { isMemberName, narrowedMembersMdx, sameValue, narrowingFor, narrowingProblem, pruneSelection, wouldCycle } from './cascade';
 import { newDashboard, setDependsOn } from './spec';
 
 const olap = (level: string, hierarchy: string, cube = 'SteelWheelsSales'): PromptSource => ({ type: 'olap', catalog: 'SteelWheels', cube, level, hierarchy });
@@ -79,14 +79,11 @@ describe('narrowedMembersMdx', () => {
   });
 });
 
-describe('narrowedValuesQuery and pruneSelection', () => {
-  it('asks for distinct sorted values of the child column', () => {
-    expect(narrowedValuesQuery('d', 'm', 'CITY', [{ column: 'COUNTRY', op: 'IN', values: ['France'] }])).toEqual({
-      domain: 'd', model: 'm', distinct: true, limit: 1000,
-      columns: [{ column: 'CITY', aggregation: 'NONE' }],
-      filters: [{ column: 'COUNTRY', op: 'IN', values: ['France'], combine: 'AND' }],
-      sorts: [{ column: 'CITY', aggregation: 'NONE', dir: 'ASC' }],
-    });
+describe('search and pruneSelection', () => {
+  it('adds a case-insensitive caption search and a Head limit', () => {
+    expect(narrowedMembersMdx('SteelWheelsSales', '[Markets].[Country]', '[Markets]', [{ hierarchy: '[Product]', members: ['[Product].[Trains]'] }], { search: 'Fr"a', hierarchy: '[Markets]' }, 51)).toBe(
+      'SELECT {[Measures].DefaultMember} ON COLUMNS, NON EMPTY Head(NonEmpty(Filter({[Markets].[Country].Members}, InStr(LCase([Markets].CurrentMember.Caption), "fr""a") > 0), {[Measures].DefaultMember}), 51) ON ROWS FROM [SteelWheelsSales] WHERE {[Product].[Trains]}',
+    );
   });
 
   it('drops choices the narrowed list no longer offers, and keeps the same array otherwise', () => {
@@ -117,7 +114,7 @@ describe('review fixes', () => {
   });
 
   it('puts the 1,000 limit in the MDX', () => {
-    expect(narrowedMembersMdx('C', '[Markets].[Country]', '[Markets]', [{ hierarchy: '[Product]', members: ['[Product].[Trains]'] }], 1000)).toContain('NON EMPTY Head(NonEmpty({[Markets].[Country].Members}, {[Measures].DefaultMember}), 1000) ON ROWS');
+    expect(narrowedMembersMdx('C', '[Markets].[Country]', '[Markets]', [{ hierarchy: '[Product]', members: ['[Product].[Trains]'] }], undefined, 1000)).toContain('NON EMPTY Head(NonEmpty({[Markets].[Country].Members}, {[Measures].DefaultMember}), 1000) ON ROWS');
   });
 
   it('spots cycles, direct and indirect', () => {
@@ -155,5 +152,15 @@ describe('key-based member names (CWBA-184)', () => {
     expect(narrowingFor(spec, 'month', olap('[Time].[Months]', '[Time]'), { year: [{ u: '[Time].&[2004]', c: '2004' }] })).toEqual({
       kind: 'olap', parents: [{ hierarchy: '[Time]', members: ['[Time].&[2004]'] }], ignored: [],
     });
+  });
+});
+
+describe('sameValue', () => {
+  it('compares two cube members by unique name, anything else by caption', () => {
+    expect(sameValue({ u: '[M].[Y].[Springfield]', c: 'Springfield' }, { u: '[M].[X].[Springfield]', c: 'Springfield' })).toBe(false);
+    expect(sameValue({ u: '[M].[Y].[Springfield]', c: 'Springfield' }, { u: '[M].[Y].[Springfield]', c: 'Springfield (Y)' })).toBe(true);
+    expect(sameValue({ u: 'Ships', c: 'Ships' }, { u: 'Ships', c: 'Ships' })).toBe(true);
+    // a plain value (e.g. clicked in a report) stands for a member by caption
+    expect(sameValue({ u: 'Springfield', c: 'Springfield' }, { u: '[M].[X].[Springfield]', c: 'Springfield' })).toBe(true);
   });
 });

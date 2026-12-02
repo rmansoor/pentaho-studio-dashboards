@@ -3,12 +3,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { ErrorBox, Menu, Spinner, cx, inputCls } from '@studio/common/components/ui';
-import { metaApi, olapApi } from '@studio/common/lib/api';
+import { olapApi } from '@studio/common/lib/api';
 import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { dateBoundLevels, interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
-import { narrowedMembersMdx, narrowedValuesQuery, narrowingFor, pruneSelection } from './cascade';
+import { narrowingFor, pruneSelection, sameValue } from './cascade';
+import { PAGE, fetchPromptValues, visibleChoices } from './values';
 import { ValueControl } from './ValueControl';
 import { isValueControl } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
@@ -33,7 +34,7 @@ const Centered = ({ children }: { children: React.ReactNode }) => <div className
 function linkToggle(w: DashboardWidget, params: ParamState, setParam: WidgetProps['setParam'], v: ParamValue) {
   if (!w.linkParameter) return;
   const cur = params[w.linkParameter] ?? [];
-  setParam(w.linkParameter, cur.length === 1 && cur[0].c === v.c ? [] : [v]);
+  setParam(w.linkParameter, cur.length === 1 && sameValue(cur[0], v) ? [] : [v]);
 }
 
 export function AnalysisWidget({ widget, params, setParam, refreshKey, kpi }: WidgetProps & { kpi?: boolean }) {
@@ -148,22 +149,16 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
   const p = widget.prompt;
   const src = p?.source;
   const narrowing = useMemo(() => (p && src && spec ? narrowingFor(spec, p.parameter, src, params) : { kind: 'none' as const, ignored: [] }), [p, src, spec, params]);
+  // type-ahead: searched on the server (debounced), so long lists aren't capped at the first page
+  const [search, setSearch] = useState('');
+  const [needle, setNeedle] = useState('');
+  useEffect(() => {
+    const t = window.setTimeout(() => setNeedle(search.trim()), 250);
+    return () => window.clearTimeout(t);
+  }, [search]);
   const values = useQuery({
-    queryKey: ['prompt-values', src, narrowing.kind === 'none' ? null : narrowing],
-    queryFn: async ({ signal }): Promise<ParamValue[]> => {
-      if (!src) return [];
-      if (src.type === 'static') return src.values.map((v) => ({ u: v, c: v }));
-      if (src.type === 'olap') {
-        if (narrowing.kind === 'olap')
-          return (await olapApi.query(src.catalog, narrowedMembersMdx(src.cube, src.level, src.hierarchy, narrowing.parents, 1000), signal)).rows.map((r) => ({ u: r[0].u, c: r[0].c }));
-        return (await olapApi.members(src.catalog, src.cube, src.level, undefined, 1000)).members.map((m) => ({ u: m.u, c: m.c }));
-      }
-      if (narrowing.kind === 'meta')
-        return (await metaApi.query(narrowedValuesQuery(src.domain, src.model, src.column, narrowing.filters), signal)).rows
-          .filter((r) => r[0] !== null && r[0] !== undefined)
-          .map((r) => ({ u: String(r[0]), c: String(r[0]) }));
-      return (await metaApi.values(src.domain, src.model, src.column, undefined, 1000)).values.map((v) => ({ u: String(v), c: String(v) }));
-    },
+    queryKey: ['prompt-values', src, narrowing.kind === 'none' ? null : narrowing, needle],
+    queryFn: ({ signal }) => fetchPromptValues(src!, narrowing, needle, PAGE, signal),
     enabled: !!src && !!p && !isValueControl(p.control),
     staleTime: 10 * 60_000,
     placeholderData: keepPreviousData,
@@ -171,7 +166,8 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
   useRefetchOn(refreshKey, values.refetch);
   // A narrowed list drops choices the parents no longer allow (e.g. a country outside the chosen territory).
   const narrowed = narrowing.kind !== 'none';
-  const offered = values.data;
+  // only a complete, unsearched list says a choice is gone; a search or a truncated page hides values that still exist
+  const offered = values.data && !values.data.truncated && !needle ? values.data.values : undefined;
   const fresh = !values.isPlaceholderData;
   useEffect(() => {
     if (!p || !narrowed || !offered || !fresh) return;
@@ -183,12 +179,21 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
   if (!p) return <Centered>Configure this filter in its settings.</Centered>;
   if (isValueControl(p.control)) return <ValueControl prompt={p} value={params[p.parameter] ?? []} onChange={(v) => setParam(p.parameter, v)} label={widget.title} />;
   const cur = params[p.parameter] ?? [];
-  const has = (v: ParamValue) => cur.some((c) => c.c === v.c);
-  const pick = (v: ParamValue) => setParam(p.parameter, p.multi ? (has(v) ? cur.filter((c) => c.c !== v.c) : [...cur, v]) : has(v) ? [] : [v]);
-  const list = values.data ?? [];
+  const has = (v: ParamValue) => cur.some((c) => sameValue(c, v));
+  const pick = (v: ParamValue) => setParam(p.parameter, p.multi ? (has(v) ? cur.filter((c) => !sameValue(c, v)) : [...cur, v]) : has(v) ? [] : [v]);
+  const results = values.data?.values ?? [];
+  const { items: list, hidden } = visibleChoices(results, cur);
   if (values.error) return <ErrorBox error={values.error} />;
   if (values.isLoading) return <Centered><Spinner /></Centered>;
-  switch (p.control) {
+  const searchable = p.control !== 'text' && (!!values.data?.truncated || results.length > 12 || !!search);
+  const searchBox = searchable && (
+    <div className="px-2 pt-2">
+      <input className={inputCls} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…" aria-label={`Search ${widget.title}`} />
+      {(hidden > 0 || values.data?.truncated) && <p className="mt-1 text-[11px] text-ink-faint">Showing {list.length}{values.data?.truncated ? '+' : ` of ${list.length + hidden}`}. Type to narrow.</p>}
+      {!!needle && !results.length && <p className="mt-1 text-[11px] text-ink-faint">No values contain “{needle}”.</p>}
+    </div>
+  );
+  const body = ((): React.ReactNode => { switch (p.control) {
     case 'text':
       return (
         <form className="flex h-full items-start gap-2 p-2" onSubmit={(e) => { e.preventDefault(); setParam(p.parameter, text ? [{ u: text, c: text }] : []); }}>
@@ -201,9 +206,9 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
           {p.multi ? (
             <Menu items={[{ label: 'All', checked: !cur.length, onSelect: () => setParam(p.parameter, []) }, { separator: true }, ...list.map((v) => ({ label: v.c, checked: has(v), onSelect: () => pick(v) }))]} trigger={<button className={cx(inputCls, 'truncate text-left')}>{cur.length ? cur.map((c) => c.c).join(', ') : 'All'}</button>} />
           ) : (
-            <select className={inputCls} value={cur[0]?.c ?? ''} onChange={(e) => { const v = list.find((x) => x.c === e.target.value); setParam(p.parameter, v ? [v] : []); }} aria-label={widget.title}>
+            <select className={inputCls} value={cur[0]?.u ?? ''} onChange={(e) => { const v = list.find((x) => x.u === e.target.value); setParam(p.parameter, v ? [v] : []); }} aria-label={widget.title}>
               <option value="">All</option>
-              {list.map((v) => <option key={v.u} value={v.c}>{v.c}</option>)}
+              {list.map((v) => <option key={v.u} value={v.u}>{v.c}</option>)}
             </select>
           )}
         </div>
@@ -228,7 +233,8 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
           ))}
         </div>
       );
-  }
+  } })();
+  return <div className="flex h-full flex-col">{searchBox}<div className="min-h-0 flex-1">{body}</div></div>;
 }
 
 export function WidgetBody(props: WidgetProps) {
