@@ -112,7 +112,9 @@ export const isMemberName = (u: string) => MEMBER_NAME.test(u);
  * caption, e.g. a Springfield in two states); otherwise by caption, which is how a plain value (a report value, one
  * clicked in a report, a fixed list) stands for a member.
  */
-export const sameValue = (a: ParamValue, b: ParamValue) => (isMemberName(a.u) && isMemberName(b.u) ? a.u === b.u : a.c === b.c);
+const typed = (u: string) => u.startsWith('d:') || u.startsWith('n:');
+export const sameValue = (a: ParamValue, b: ParamValue) =>
+  (isMemberName(a.u) && isMemberName(b.u)) || (typed(a.u) && typed(b.u)) ? a.u === b.u : a.c === b.c;
 
 /**
  * The current selection minus values the narrowed list no longer offers; the same array when nothing changes.

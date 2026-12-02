@@ -1,7 +1,8 @@
-import type { DashboardParamType, DashboardSpec, DashboardWidget, OlapFilter, ParamValue, ReportFilter, WidgetBinding } from '@studio/common/lib/types';
+import { formatValue } from '@studio/common/lib/format';
+import type { BindingTarget, DashboardParamType, DashboardSpec, DashboardWidget, OlapFilter, OlapMember, ParamValue, ReportColumn, ReportFilter, WidgetBinding } from '@studio/common/lib/types';
 
 import { isMemberName } from './cascade';
-import { olapDateFilter, rangeFilter, resolveValues } from './dates';
+import { dateValue, numberValue, olapDateFilter, rangeFilter, resolveValues } from './dates';
 
 export type ParamState = Record<string, ParamValue[]>;
 
@@ -10,9 +11,41 @@ export function initialParams(spec: DashboardSpec): ParamState {
 }
 
 /**
+ * What a click publishes (CWBA-141). A report cell publishes its typed value: a number as `n:<number>`, a date as
+ * `d:<yyyy-mm-dd>`, text as itself, with the cell's formatted text as the caption. So a clicked number or date
+ * filters other widgets by value, not by how this report happens to format it.
+ */
+export function clickValue(col: Pick<ReportColumn, 'dataType' | 'format'>, v: unknown): ParamValue | null {
+  if (v === null || v === undefined || v === '') return null;
+  const caption = formatValue(v, col.dataType, col.format) || String(v);
+  if (typeof v === 'number' && Number.isFinite(v)) return { ...numberValue(v), c: caption };
+  if (col.dataType === 'DATE' || col.dataType === 'DATETIME' || col.dataType === 'TIMESTAMP') {
+    const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v));
+    if (m) return { ...dateValue(m[1]), c: caption };
+  }
+  return { u: String(v), c: caption };
+}
+
+/** A clicked cube member, with its key when the server sends one. */
+export function memberValue(m: Pick<OlapMember, 'u' | 'c' | 'key'>): ParamValue {
+  return m.key === undefined || m.key === null ? { u: m.u, c: m.c } : { u: m.u, c: m.c, k: m.key };
+}
+
+/** The member of `level` whose key is `key`: Mondrian's key form, e.g. [Time].[Years].&[2004]. */
+export const keyMemberName = (level: string, key: string) => `${level}.&[${key.replace(/\]/g, ']]')}]`;
+
+/** The key written in a key-form member name ([Time].[Years].&[2004] gives 2004), or null. */
+export function keyOf(uniqueName: string): string | null {
+  const m = /\.&\[((?:[^\]]|\]\])*)\]$/.exec(uniqueName);
+  return m ? m[1].replace(/\]\]/g, ']') : null;
+}
+
+/**
  * OLAP filters for one widget from the current parameter values.
- * A value whose unique name belongs to the bound hierarchy is matched by unique name;
- * anything else (a value picked from a report column, a static list) is matched by caption.
+ * A value whose unique name belongs to the bound hierarchy is matched by unique name. A date filters the periods
+ * it falls in; a single number is matched by its plain digits (or as a member key). Anything else (a value from a
+ * report column, a static list, another hierarchy's member) is matched by caption, or by key when the binding says
+ * `match: 'key'` and the values carry one.
  */
 export interface TimeLevel {
   dateFormat?: string;
@@ -26,21 +59,42 @@ export function olapFiltersFor(w: DashboardWidget, params: ParamState, timeLevel
     const vals = params[b.parameter] ?? [];
     if (!vals.length) continue;
     const target = b.target;
-    // dates and periods filter time levels; numbers (and dates on a level without a date format) can't filter members
-    if (resolveValues(vals)) {
+    const base = { id: `p-${b.parameter}`, mode: 'include' as const, level: target.level, hierarchy: target.hierarchy, caption: target.caption };
+    const members = (ms: ParamValue[]): OlapFilter => ({ ...base, kind: 'members', members: ms });
+    const captions = (cs: string[]): OlapFilter => ({ ...base, kind: 'captions', captions: cs });
+    const r = resolveValues(vals);
+    if (r?.kind === 'numbers') {
+      // one number (a clicked cell): the member whose caption is its plain digits, or whose key it is;
+      // a number range can't pick members
+      if (r.from !== null && r.from === r.to && vals.length === 1) {
+        const n = String(r.from);
+        out.push(b.match === 'key' ? members([{ u: keyMemberName(target.level, n), c: n }]) : captions([n]));
+      }
+      continue;
+    }
+    // dates and periods filter time levels (not levels without a date format)
+    if (r) {
       const t = timeLevel(target.level);
       const f = olapDateFilter(target, b.parameter, vals, t.dateFormat, undefined, t.exists);
       if (f) out.push(f);
       continue;
     }
-    // member names go into MDX as written, so only well-formed names of this hierarchy are used as members;
-    // anything else is matched by caption (an escaped MDX string)
+    // member names go into MDX as written, so only well-formed names of this hierarchy are used as members
     const same = vals.every((v) => isMemberName(v.u) && v.u.startsWith(target.hierarchy.replace(/\]$/, '')));
-    out.push(
-      same
-        ? { id: `p-${b.parameter}`, kind: 'members', mode: 'include', level: target.level, hierarchy: target.hierarchy, caption: target.caption, members: vals }
-        : { id: `p-${b.parameter}`, kind: 'captions', mode: 'include', level: target.level, hierarchy: target.hierarchy, caption: target.caption, captions: vals.map((v) => v.c) },
-    );
+    if (same) {
+      out.push(members(vals));
+      continue;
+    }
+    // by key: a member's own key, or a report value taken as the key; a key-form name is built here, so it's safe
+    if (b.match === 'key') {
+      const keys = vals.map((v) => v.k ?? (isMemberName(v.u) ? null : v.u));
+      if (keys.every((k): k is string => k !== null)) {
+        out.push(members(keys.map((k, i) => ({ u: keyMemberName(target.level, k), c: vals[i].c }))));
+        continue;
+      }
+    }
+    // anything else by caption (an escaped MDX string)
+    out.push(captions(vals.map((v) => v.c)));
   }
   return out;
 }
@@ -58,10 +112,44 @@ export function reportFiltersFor(w: DashboardWidget, params: ParamState): Report
       if (f) out.push({ ...base, ...f });
       continue;
     }
-    out.push({ ...base, op: 'IN', values: vals.map((v) => v.c) });
+    // cube members reach a report column by key when the binding says so and every member has one; else by caption
+    const keys = b.match === 'key' ? vals.map((v) => v.k ?? (isMemberName(v.u) ? keyOf(v.u) : v.u)) : null;
+    out.push({ ...base, op: 'IN', values: keys && keys.every((k): k is string => k !== null) ? keys : vals.map((v) => v.c) });
   }
   return out;
 }
+
+/** Where a parameter's values come from: cube members, report values, or a fixed list. */
+type SourceKind = 'olap' | 'meta' | 'static';
+function sourcesOf(spec: DashboardSpec, param: string): { kind: SourceKind; title: string }[] {
+  const out: { kind: SourceKind; title: string }[] = [];
+  for (const w of spec.widgets) {
+    const title = w.title || w.type;
+    if (w.linkParameter === param && (w.type === 'analysis' || w.type === 'kpi')) out.push({ kind: 'olap', title });
+    if (w.linkParameter === param && w.type === 'report') out.push({ kind: 'meta', title });
+    if (w.prompt?.parameter === param && w.prompt.source) out.push({ kind: w.prompt.source.type === 'olap' ? 'olap' : w.prompt.source.type === 'meta' ? 'meta' : 'static', title });
+  }
+  return out;
+}
+
+/**
+ * Warnings for a widget's bindings (CWBA-141): a cube level fed by report values, or a report column fed by cube
+ * members, is matched by caption unless the binding matches by key; say so, so a silent mismatch can be fixed.
+ */
+export function bindingWarnings(spec: DashboardSpec, w: DashboardWidget): { index: number; text: string }[] {
+  const out: { index: number; text: string }[] = [];
+  (w.bindings ?? []).forEach((b, index) => {
+    if (b.match === 'key') return;
+    const mine: SourceKind = b.target.kind === 'olapLevel' ? 'olap' : 'meta';
+    const other = sourcesOf(spec, b.parameter).find((s) => s.kind !== 'static' && s.kind !== mine);
+    if (!other) return;
+    const what = mine === 'olap' ? 'report values' : 'cube members';
+    out.push({ index, text: `"${b.parameter}" also gets ${what} from "${other.title}". They are matched to ${targetName(b.target)} by caption; numbers and dates by value. Match by key if the caption isn't what ${mine === 'olap' ? 'the level' : 'the column'} holds.` });
+  });
+  return out;
+}
+
+const targetName = (t: BindingTarget) => t.caption;
 
 export function boundParams(w: DashboardWidget): string[] {
   return (w.bindings ?? []).map((b: WidgetBinding) => b.parameter);
