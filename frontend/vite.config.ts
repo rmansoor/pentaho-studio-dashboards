@@ -32,5 +32,20 @@ export default defineConfig({
       },
     },
   },
-  test: { environment: 'jsdom' },
+  test: {
+    environment: 'jsdom',
+    // e2e/ holds the Playwright smoke test (npm run test:e2e), which needs a running server
+    exclude: ['e2e/**', 'node_modules/**', 'dist/**'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/dashboard/**/*.{ts,tsx}'],
+      exclude: ['src/dashboard/**/*.test.{ts,tsx}', 'src/dashboard/testFixtures.ts'],
+      reporter: ['text-summary', 'text'],
+      // CWBA-142: the parameter and snapshot logic stays fully tested
+      thresholds: {
+        'src/dashboard/params.ts': { statements: 90, branches: 90, functions: 90, lines: 90 },
+        'src/dashboard/exec.ts': { statements: 90, branches: 90, functions: 90, lines: 90 },
+      },
+    },
+  },
 });

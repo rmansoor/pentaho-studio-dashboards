@@ -4,3 +4,8 @@ backend/target/
 dist/
 .DS_Store
 *.tsbuildinfo
+
+# test output (CWBA-142)
+frontend/test-results/
+frontend/playwright-report/
+frontend/coverage/

@@ -20,7 +20,6 @@ import {
   SquareArrowOutUpRight,
   Type,
   Undo2,
-  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
@@ -32,7 +31,8 @@ import { useFileDocument } from '@studio/common/lib/useFile';
 import type { DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
 import { paramTypeFor } from './dates';
 import { readUrlParams, writeUrlParams } from './urlState';
-import { ensureParam, initialParams, setParamType, valueText, type ParamState } from './params';
+import { FilterBar } from './FilterBar';
+import { ensureParam, initialParams, setParamType, type ParamState } from './params';
 import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
 import { REFRESH_CHOICES, refreshLabel, useDashboardRefresh } from './refresh';
 import { WidgetBody } from './widgets';
@@ -154,7 +154,6 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         ]
       : []),
   ];
-  const active = Object.entries(params).filter(([, v]) => v.length);
 
   return (
     <div className={cx('flex h-full flex-col', spec.theme !== 'light' && `theme-${spec.theme}`)} style={{ background: 'var(--color-canvas)' }}>
@@ -185,18 +184,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         )}
       </AppHeader>
 
-      {active.length > 0 && (
-        <div className="no-print flex flex-wrap items-center gap-1.5 border-b border-line bg-surface px-4 py-1.5 text-xs">
-          <span className="text-ink-soft">Filtered by</span>
-          {active.map(([k, v]) => (
-            <span key={k} className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-accent-strong">
-              {spec.parameters.find((p) => p.name === k)?.label ?? k}: {valueText(v)}
-              <button aria-label={`Clear ${k}`} onClick={() => setParam(k, [])}><X size={12} /></button>
-            </span>
-          ))}
-          <button className="ml-1 text-ink-soft hover:text-accent" onClick={() => setParams(Object.fromEntries(Object.keys(params).map((k) => [k, []])))}>Clear all</button>
-        </div>
-      )}
+      <FilterBar params={params} parameters={spec.parameters} onClear={(k) => setParam(k, [])} onClearAll={() => setParams(Object.fromEntries(Object.keys(params).map((k) => [k, []])))} />
 
       <div ref={containerRef} className="min-h-0 flex-1 overflow-auto p-2">
         {!placed.length ? (

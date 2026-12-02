@@ -17,6 +17,10 @@ if [[ "${SKIP_BACKEND:-0}" != "1" ]]; then
     -Dpentaho.version="$PENTAHO_VERSION" -Djackson.version="$JACKSON_VERSION" package)
 fi
 if [[ "${SKIP_WEB:-0}" != "1" ]]; then
+  # unit and component tests, with the coverage gate on params.ts / exec.ts (vite.config.ts); SKIP_TESTS=1 skips
+  if [[ "${SKIP_TESTS:-0}" != "1" ]]; then
+    (cd "$ROOT/frontend" && npm run -s test:coverage)
+  fi
   (cd "$ROOT/frontend" && npm run -s build)
 fi
 
