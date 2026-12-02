@@ -35,6 +35,14 @@ class DashboardRendererTest {
     + "\"exec\":{\"widgets\":{\"a\":{\"mdx\":\"snap\"}}}}" );
 
   @Test
+  void kpiTileQueriesRunOverTheirTimeLevelNotTheAnalysisRows() {
+    JsonNode rows = DashboardRenderer.kpiRows( Json.parse( "{\"measure\":\"m\",\"compareLevel\":\"[Time].[Months]\"}" ) );
+    assertEquals( "[{\"level\":\"[Time].[Months]\",\"hierarchy\":\"[Time]\",\"caption\":\"Months\"}]", rows.toString() );
+    assertEquals( "[Time.Weekly]", DashboardRenderer.kpiRows( Json.parse( "{\"compareLevel\":\"[Time.Weekly].[Week]\"}" ) ).get( 0 ).path( "hierarchy" ).asText() );
+    assertEquals( 0, DashboardRenderer.kpiRows( Json.parse( "{\"measure\":\"m\"}" ) ).size() );
+  }
+
+  @Test
   void rendersAllWidgetKindsAndSurvivesBrokenOnes() throws Exception {
     List<String> seen = new ArrayList<>();
     DashboardRenderer.TableSource stub = ( file, params ) -> {
