@@ -1,5 +1,5 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { buildMdx } from '@studio/common/lib/mdx';
@@ -7,9 +7,11 @@ import { ErrorBox, Menu, Spinner, cx, inputCls } from '@studio/common/components
 import { olapApi } from '@studio/common/lib/api';
 import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, ParamValue, ReportSpec } from '@studio/common/lib/types';
+import type { PivotHeaderCell } from '@studio/common/lib/pivot';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
-import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
+import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, valueText, type ParamState } from './params';
+import { selectionValue, toggleValue } from './select';
 import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
 import { fmtNumber, kpiProblem, kpiResult, kpiSpec, rowsFromCellSet, type KpiResult } from './kpi';
@@ -25,7 +27,10 @@ export function useSpecFile<T>(path?: string) {
 interface WidgetProps {
   widget: DashboardWidget;
   params: ParamState;
-  setParam: (name: string, v: ParamValue[]) => void;
+  /** Sets a parameter; `from` is the widget whose click or selection set it (shown on the filter chip). */
+  setParam: (name: string, v: ParamValue[], from?: string) => void;
+  /** The widget that set a parameter's current value, if one did. */
+  sourceOf?: (param: string) => string | undefined;
   /** Changes when this widget should re-query (its own timer, the dashboard timer, or a manual refresh). */
   refreshKey: number;
   /** Parameters and widgets of the dashboard, for filters that depend on other filters. */
@@ -37,7 +42,7 @@ const Centered = ({ children }: { children: React.ReactNode }) => <div className
 function linkToggle(w: DashboardWidget, params: ParamState, setParam: WidgetProps['setParam'], v: ParamValue) {
   if (!w.linkParameter) return;
   const cur = params[w.linkParameter] ?? [];
-  setParam(w.linkParameter, cur.length === 1 && sameValue(cur[0], v) ? [] : [v]);
+  setParam(w.linkParameter, cur.length === 1 && sameValue(cur[0], v) ? [] : [v], w.id);
 }
 
 /** The analysis file, its cube, and the dashboard filters that apply to the widget (ready once time-level members are in). */
@@ -67,31 +72,51 @@ function useOlapWidget(widget: DashboardWidget, params: ParamState) {
       return { dateFormat: formats.get(level), exists: known && known.size ? (u) => known.has(u) : undefined };
     });
   }, [widget, params, meta.data, memberSets]);
-  return { file, meta, extra, membersReady };
+  const dateFormatOf = useCallback(
+    (level: string) => meta.data?.dimensions.flatMap((d) => d.hierarchies.flatMap((h) => h.levels)).find((l) => l.uniqueName === level)?.dateFormat,
+    [meta.data],
+  );
+  return { file, meta, extra, membersReady, dateFormatOf };
 }
 
-export function AnalysisWidget({ widget, params, setParam, refreshKey, kpi }: WidgetProps & { kpi?: boolean }) {
-  const { file, meta, extra, membersReady } = useOlapWidget(widget, params);
+export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kpi }: WidgetProps & { kpi?: boolean }) {
+  const { file, meta, extra, membersReady, dateFormatOf } = useOlapWidget(widget, params);
   const res = useAnalysisResult(file.data, meta.data, extra, membersReady);
   useRefetchOn(refreshKey, res.refetch);
   useReportFreshness(widget.id, res.updatedAt);
+  // kept stable, so a re-render doesn't redraw the chart (and drop a brushed area)
+  const fileOptions = file.data?.options;
+  const options = useMemo(() => (fileOptions ? { ...fileOptions, legend: fileOptions.legend === 'right' ? ('bottom' as const) : fileOptions.legend } : undefined), [fileOptions]);
   if (!widget.path) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
   if (res.buildError || res.queryError) return <ErrorBox error={res.buildError ?? res.queryError} />;
   if (!res.model || !file.data) return <Centered><Spinner label="Loading…" /></Centered>;
   const view = kpi ? 'kpi' : widget.viewOverride ?? file.data.view;
-  const selected = widget.linkParameter ? params[widget.linkParameter]?.[0]?.c : undefined;
+  const link = widget.linkParameter;
+  const linked = link ? params[link] ?? [] : [];
+  const selected = linked.length ? valueText(linked) : undefined;
+  // several values (CWBA-145): a brushed range, area or lasso, or shift-clicked points
+  const onSelect = link
+    ? (cells: PivotHeaderCell[], how: 'brush' | 'add') => {
+        if (how === 'add') {
+          const m = cells[0]?.member;
+          if (m) setParam(link, toggleValue(linked, memberValue(m)), widget.id);
+        } else setParam(link, selectionValue(cells.flatMap((c) => (c.member ? [c.member] : [])), dateFormatOf), widget.id);
+      }
+    : undefined;
   return (
     <div className={cx('relative h-full', res.loading && 'opacity-60')}>
       <AnalysisView
         compact
         model={res.model}
         view={view}
-        options={{ ...file.data.options, legend: file.data.options.legend === 'right' ? 'bottom' : file.data.options.legend }}
+        options={options!}
         handlers={{ onMemberClick: (cell) => cell.member && linkToggle(widget, params, setParam, memberValue(cell.member)) }}
         onPoint={(cell) => cell?.member && linkToggle(widget, params, setParam, memberValue(cell.member))}
+        onSelect={onSelect}
+        selecting={!!link && linked.length > 0 && sourceOf?.(link) === widget.id}
       />
-      {selected && <span className="absolute right-1 top-1 rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-white">{selected}</span>}
+      {selected && <span className="absolute left-1 top-1 max-w-[70%] truncate rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-white" title={selected}>{selected}</span>}
     </div>
   );
 }
