@@ -28,7 +28,7 @@ export function clickValue(col: Pick<ReportColumn, 'dataType' | 'format'>, v: un
 
 /** A clicked cube member, with its key when the server sends one. */
 export function memberValue(m: Pick<OlapMember, 'u' | 'c' | 'key'>): ParamValue {
-  return m.key === undefined || m.key === null ? { u: m.u, c: m.c } : { u: m.u, c: m.c, k: m.key };
+  return m.key === undefined || m.key === null ? { u: m.u, c: m.c } : { u: m.u, c: m.c, key: m.key };
 }
 
 /** The member of `level` whose key is `key`: Mondrian's key form, e.g. [Time].[Years].&[2004]. */
@@ -87,7 +87,7 @@ export function olapFiltersFor(w: DashboardWidget, params: ParamState, timeLevel
     }
     // by key: a member's own key, or a report value taken as the key; a key-form name is built here, so it's safe
     if (b.match === 'key') {
-      const keys = vals.map((v) => v.k ?? (isMemberName(v.u) ? null : v.u));
+      const keys = vals.map((v) => v.key ?? (isMemberName(v.u) ? null : v.u));
       if (keys.every((k): k is string => k !== null)) {
         out.push(members(keys.map((k, i) => ({ u: keyMemberName(target.level, k), c: vals[i].c }))));
         continue;
@@ -113,7 +113,7 @@ export function reportFiltersFor(w: DashboardWidget, params: ParamState): Report
       continue;
     }
     // cube members reach a report column by key when the binding says so and every member has one; else by caption
-    const keys = b.match === 'key' ? vals.map((v) => v.k ?? (isMemberName(v.u) ? keyOf(v.u) : v.u)) : null;
+    const keys = b.match === 'key' ? vals.map((v) => v.key ?? (isMemberName(v.u) ? keyOf(v.u) : v.u)) : null;
     out.push({ ...base, op: 'IN', values: keys && keys.every((k): k is string => k !== null) ? keys : vals.map((v) => v.c) });
   }
   return out;

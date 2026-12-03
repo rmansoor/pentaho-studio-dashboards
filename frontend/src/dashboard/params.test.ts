@@ -34,7 +34,7 @@ describe('clickValue (what a report cell publishes)', () => {
 
 describe('member keys', () => {
   it('a clicked member carries its key when the server sends one', () => {
-    expect(memberValue({ u: '[Time].[2004]', c: '2004', key: '2004' })).toEqual({ u: '[Time].[2004]', c: '2004', k: '2004' });
+    expect(memberValue({ u: '[Time].[2004]', c: '2004', key: '2004' })).toEqual({ u: '[Time].[2004]', c: '2004', key: '2004' });
     expect(memberValue({ u: '[Time].[2004]', c: '2004' })).toEqual({ u: '[Time].[2004]', c: '2004' });
   });
 
@@ -73,26 +73,26 @@ describe('olapFiltersFor (report values reaching a cube level)', () => {
   });
 
   it('another hierarchy’s member matches by its key when asked, else by caption', () => {
-    const other = { u: '[Customer2].[Euro+]', c: 'Euro+ Shopping Channel', k: '141' };
+    const other = { u: '[Customer2].[Euro+]', c: 'Euro+ Shopping Channel', key: '141' };
     expect(olapFiltersFor(widget({ parameter: 'c', target: CUSTOMER, match: 'key' }), { c: [other] })[0])
       .toMatchObject({ kind: 'members', members: [{ u: '[Customers].[Customer].&[141]', c: 'Euro+ Shopping Channel' }] });
     expect(olapFiltersFor(widget({ parameter: 'c', target: CUSTOMER }), { c: [other] })[0]).toMatchObject({ kind: 'captions', captions: ['Euro+ Shopping Channel'] });
   });
 
   it('members of the bound hierarchy still match by unique name', () => {
-    const v = { u: '[Time].[2004]', c: '2004', k: '2004' };
+    const v = { u: '[Time].[2004]', c: '2004', key: '2004' };
     expect(olapFiltersFor(widget({ parameter: 'y', target: YEARS, match: 'key' }), { y: [v] })[0]).toMatchObject({ kind: 'members', members: [v] });
   });
 });
 
 describe('reportFiltersFor (cube members reaching a report column)', () => {
   it('matches by caption by default', () => {
-    expect(reportFiltersFor(widget({ parameter: 'c', target: CUSTNAME }), { c: [{ u: '[Customers].[X]', c: 'Euro+ Shopping Channel', k: '141' }] })[0])
+    expect(reportFiltersFor(widget({ parameter: 'c', target: CUSTNAME }), { c: [{ u: '[Customers].[X]', c: 'Euro+ Shopping Channel', key: '141' }] })[0])
       .toMatchObject({ op: 'IN', values: ['Euro+ Shopping Channel'] });
   });
 
   it('matches by member key when the binding says so', () => {
-    expect(reportFiltersFor(widget({ parameter: 'c', target: CUSTNO, match: 'key' }), { c: [{ u: '[Customers].[X]', c: 'Euro+ Shopping Channel', k: '141' }] })[0])
+    expect(reportFiltersFor(widget({ parameter: 'c', target: CUSTNO, match: 'key' }), { c: [{ u: '[Customers].[X]', c: 'Euro+ Shopping Channel', key: '141' }] })[0])
       .toMatchObject({ op: 'IN', values: ['141'] });
     // a key-form name (from a shared link that lost the key) still gives the key
     expect(reportFiltersFor(widget({ parameter: 'y', target: YEAR_ID, match: 'key' }), { y: [{ u: '[Time].[Years].&[2004]', c: '2004' }] })[0])
@@ -134,8 +134,8 @@ describe('typed values and keys elsewhere', () => {
   });
 
   it('a shared link keeps a member’s key, and still reads links without one', () => {
-    const hash = writeUrlParams('', { c: [{ u: '[Customers].[Euro+]', c: 'Euro+ Shopping Channel', k: '141' }] }, { c: [] });
-    expect(readUrlParams(hash, ['c'])).toEqual({ c: [{ u: '[Customers].[Euro+]', c: 'Euro+ Shopping Channel', k: '141' }] });
+    const hash = writeUrlParams('', { c: [{ u: '[Customers].[Euro+]', c: 'Euro+ Shopping Channel', key: '141' }] }, { c: [] });
+    expect(readUrlParams(hash, ['c'])).toEqual({ c: [{ u: '[Customers].[Euro+]', c: 'Euro+ Shopping Channel', key: '141' }] });
     expect(readUrlParams('#f.c=' + encodeURIComponent('[Customers].[Euro+]||Euro+ Shopping Channel'), ['c'])).toEqual({ c: [{ u: '[Customers].[Euro+]', c: 'Euro+ Shopping Channel' }] });
   });
 });
