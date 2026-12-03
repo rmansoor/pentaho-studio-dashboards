@@ -25,6 +25,10 @@ interface Pending {
   /** Sent on its own instead (lone query, kind not batched, no batch endpoint). */
   handedOff?: boolean;
   direct: () => Promise<unknown>;
+  /** Set while the query is in a sent batch: aborts the request once every query in it is cancelled. */
+  onAbort?: () => void;
+  /** Removes the abort listener once the query has settled. */
+  cleanup?: () => void;
 }
 
 export interface BatcherOptions {
@@ -47,6 +51,7 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
   const settle = (p: Pending, ok: boolean, v: unknown) => {
     if (p.settled) return;
     p.settled = true;
+    p.cleanup?.();
     (ok ? p.resolve : p.reject)(v);
   };
   const runDirect = (p: Pending) => {
@@ -66,10 +71,9 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
     const byId = new Map(live.map((p, i) => [`q${i + 1}`, p]));
     // cancel the request only when every query in it has been cancelled
     for (const p of live) {
-      p.signal?.addEventListener('abort', () => {
-        settle(p, false, abortError());
+      p.onAbort = () => {
         if (live.every((x) => x.settled)) ctl.abort();
-      });
+      };
     }
     let res: Response;
     try {
@@ -147,7 +151,17 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
   function enqueue<T>(kind: Kind, request: unknown, direct: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     if (signal?.aborted) return Promise.reject(abortError());
     return new Promise<T>((resolve, reject) => {
-      queue.push({ kind, request, signal, resolve: resolve as (v: unknown) => void, reject, settled: false, direct });
+      const p: Pending = { kind, request, signal, resolve: resolve as (v: unknown) => void, reject, settled: false, direct };
+      if (signal) {
+        // listen from the moment it is queued: a query cancelled while waiting for the batch is never sent
+        const onAbort = () => {
+          settle(p, false, abortError());
+          p.onAbort?.();
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        p.cleanup = () => signal.removeEventListener('abort', onAbort);
+      }
+      queue.push(p);
       if (!timer) timer = setTimeout(flush, wait);
     });
   }

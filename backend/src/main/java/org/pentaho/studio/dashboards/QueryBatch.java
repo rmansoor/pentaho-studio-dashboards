@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /**
  * A dashboard's widget queries answered in one request (CWBA-140). Each query goes to the plugin that owns its kind
@@ -94,38 +96,97 @@ public final class QueryBatch {
   }
 
   /**
-   * Runs every query on {@code pool} through {@code runner} and writes each line to {@code out} as it completes.
-   * {@code wrap} gives each task the caller's context (session, security). Stops and cancels what is left if the
-   * client goes away.
+   * How a batch shares the server (review of #14): at most {@code parallel} of its queries run at once, so one
+   * dashboard can't hold every pool thread, and a query that runs longer than {@code timeoutMs} is answered
+   * {@code 504} (its widget shows an error instead of a spinner) and interrupted.
    */
-  public void run( ExecutorService pool, Runner runner, java.util.function.UnaryOperator<Runnable> wrap, OutputStream out ) throws IOException {
-    CompletionService<String> done = new ExecutorCompletionService<>( pool );
-    List<Future<String>> futures = new ArrayList<>();
-    for ( Item it : items ) {
-      futures.add( done.submit( () -> {
-        String[] line = new String[ 1 ];
-        wrap.apply( () -> line[ 0 ] = answer( it, runner ) ).run();
-        return line[ 0 ];
-      } ) );
+  public static final class Limits {
+    final int parallel;
+    final long timeoutMs;
+
+    public Limits( int parallel, long timeoutMs ) {
+      if ( parallel < 1 || timeoutMs < 1 ) {
+        throw new IllegalArgumentException( "parallel and timeoutMs must be positive" );
+      }
+      this.parallel = parallel;
+      this.timeoutMs = timeoutMs;
     }
+  }
+
+  /** 4 at once, 120 s each. */
+  public static final Limits DEFAULT_LIMITS = new Limits( 4, 120_000 );
+
+  /** {@link #run(ExecutorService, Runner, java.util.function.UnaryOperator, OutputStream, Limits)} with {@link #DEFAULT_LIMITS}. */
+  public void run( ExecutorService pool, Runner runner, java.util.function.UnaryOperator<Runnable> wrap, OutputStream out ) throws IOException {
+    run( pool, runner, wrap, out, DEFAULT_LIMITS );
+  }
+
+  /**
+   * Runs the queries on {@code pool} through {@code runner}, {@code limits.parallel} at a time, and writes each line
+   * to {@code out} as it completes. Every query gets exactly one line. {@code wrap} gives each task the caller's
+   * context (session, security). Stops and cancels what is left if the client goes away.
+   */
+  public void run( ExecutorService pool, Runner runner, java.util.function.UnaryOperator<Runnable> wrap, OutputStream out, Limits limits ) throws IOException {
+    CompletionService<String> done = new ExecutorCompletionService<>( pool );
+    Map<Future<String>, Item> running = new LinkedHashMap<>();
+    Map<Future<String>, Long> deadlines = new HashMap<>();
+    java.util.Iterator<Item> waiting = items.iterator();
+    int answered = 0;
     try {
-      for ( int i = 0; i < items.size(); i++ ) {
+      while ( answered < items.size() ) {
+        while ( running.size() < limits.parallel && waiting.hasNext() ) {
+          Item it = waiting.next();
+          Future<String> f = done.submit( () -> {
+            String[] line = new String[ 1 ];
+            wrap.apply( () -> line[ 0 ] = answer( it, runner ) ).run();
+            return line[ 0 ];
+          } );
+          running.put( f, it );
+          deadlines.put( f, System.currentTimeMillis() + limits.timeoutMs );
+        }
+        long next = deadlines.values().stream().min( Long::compare ).orElseThrow();
+        Future<String> f = done.poll( Math.max( 0, next - System.currentTimeMillis() ), TimeUnit.MILLISECONDS );
+        if ( f == null ) {
+          // the oldest running query is past its deadline: answer 504 for it, interrupt it and free its slot
+          long now = System.currentTimeMillis();
+          for ( java.util.Iterator<Map.Entry<Future<String>, Item>> i = running.entrySet().iterator(); i.hasNext(); ) {
+            Map.Entry<Future<String>, Item> e = i.next();
+            if ( deadlines.get( e.getKey() ) <= now ) {
+              e.getKey().cancel( true );
+              deadlines.remove( e.getKey() );
+              i.remove();
+              write( out, error( e.getValue().id, 504, "The query didn’t finish within " + limits.timeoutMs / 1000 + " s and was stopped" ) );
+              answered++;
+            }
+          }
+          continue;
+        }
+        Item it = running.remove( f );
+        deadlines.remove( f );
+        if ( it == null ) {
+          continue; // a query already answered 504, finishing (or cancelled) late
+        }
         String line;
         try {
-          line = done.take().get();
-        } catch ( ExecutionException e ) {
-          continue; // answer() never throws; a task can only fail here if the pool itself did
+          line = f.get();
+        } catch ( ExecutionException | java.util.concurrent.CancellationException e ) {
+          line = error( it.id, 500, "The query could not be run" );
         }
-        out.write( ( line + "\n" ).getBytes( StandardCharsets.UTF_8 ) );
-        out.flush();
+        write( out, line );
+        answered++;
       }
     } catch ( InterruptedException e ) {
       Thread.currentThread().interrupt();
-      futures.forEach( f -> f.cancel( true ) );
+      running.keySet().forEach( f -> f.cancel( true ) );
     } catch ( IOException e ) {
-      futures.forEach( f -> f.cancel( true ) );
+      running.keySet().forEach( f -> f.cancel( true ) );
       throw e;
     }
+  }
+
+  private static void write( OutputStream out, String line ) throws IOException {
+    out.write( ( line + "\n" ).getBytes( StandardCharsets.UTF_8 ) );
+    out.flush();
   }
 
   /** One NDJSON line for a query: its result, or its error with the status the plugin's endpoint would answer. */

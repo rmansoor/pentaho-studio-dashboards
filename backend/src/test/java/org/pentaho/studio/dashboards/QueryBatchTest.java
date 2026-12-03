@@ -110,6 +110,73 @@ class QueryBatchTest {
     assertEquals( 2, text.split( "\"result\":1\\}", -1 ).length - 1, text );
   }
 
+  private static QueryBatch olapBatch( int n ) {
+    StringBuilder b = new StringBuilder( "{\"queries\":[" );
+    for ( int i = 0; i < n; i++ ) {
+      b.append( i == 0 ? "" : "," ).append( "{\"id\":\"q" ).append( i ).append( "\",\"kind\":\"olap\",\"request\":{}}" );
+    }
+    return batch( b + "]}" );
+  }
+
+  @Test
+  void oneBatchRunsOnlyItsShareOfQueriesAtOnce() throws Exception {
+    ExecutorService big = Executors.newFixedThreadPool( 16 );
+    try {
+      AtomicInteger now = new AtomicInteger();
+      AtomicInteger most = new AtomicInteger();
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      olapBatch( 12 ).run( big, ( ext, req ) -> {
+        most.accumulateAndGet( now.incrementAndGet(), Math::max );
+        try {
+          Thread.sleep( 30 );
+        } catch ( InterruptedException e ) {
+          Thread.currentThread().interrupt();
+        }
+        now.decrementAndGet();
+        return "1";
+      }, t -> t, out, new QueryBatch.Limits( 3, 10_000 ) );
+      assertEquals( 12, out.toString( StandardCharsets.UTF_8 ).split( "\n" ).length );
+      assertEquals( 3, most.get(), "a 16-thread pool, but the batch used only 3 at a time" );
+    } finally {
+      big.shutdownNow();
+    }
+  }
+
+  @Test
+  void aQueryPastTheTimeoutIsAnswered504AndInterruptedWhileTheOthersAnswer() throws Exception {
+    AtomicInteger interrupted = new AtomicInteger();
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    batch( "{\"queries\":[{\"id\":\"stuck\",\"kind\":\"olap\",\"request\":{\"slow\":true}},{\"id\":\"ok\",\"kind\":\"olap\",\"request\":{}}]}" ).run( POOL, ( ext, req ) -> {
+      if ( req.contains( "slow" ) ) {
+        try {
+          Thread.sleep( 10_000 );
+        } catch ( InterruptedException e ) {
+          interrupted.incrementAndGet();
+          Thread.currentThread().interrupt();
+        }
+      }
+      return "1";
+    }, t -> t, out, new QueryBatch.Limits( 4, 200 ) );
+    List<String> ls = List.of( out.toString( StandardCharsets.UTF_8 ).split( "\n" ) );
+    assertEquals( "{\"id\":\"ok\",\"status\":200,\"result\":1}", ls.get( 0 ) );
+    assertTrue( ls.get( 1 ).startsWith( "{\"id\":\"stuck\",\"status\":504," ), ls.get( 1 ) );
+    assertEquals( 2, ls.size() );
+    for ( int i = 0; i < 50 && interrupted.get() == 0; i++ ) {
+      Thread.sleep( 10 );
+    }
+    assertEquals( 1, interrupted.get(), "the stuck query's thread was interrupted" );
+  }
+
+  @Test
+  void aTaskThatFailsOutsideTheQueryStillGetsALineWithItsId() throws Exception {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    olapBatch( 2 ).run( POOL, ( ext, req ) -> "1", task -> () -> {
+      throw new IllegalStateException( "context could not be set" );
+    }, out );
+    String text = out.toString( StandardCharsets.UTF_8 );
+    assertTrue( text.contains( "{\"id\":\"q0\",\"status\":500," ) && text.contains( "{\"id\":\"q1\",\"status\":500," ), text );
+  }
+
   @Test
   void rejectsMalformedBatches() {
     assertTrue( assertThrows( Json.BadRequest.class, () -> batch( "{}" ) ).getMessage().contains( "at least one" ) );

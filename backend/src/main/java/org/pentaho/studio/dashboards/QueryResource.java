@@ -26,8 +26,23 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 @Path( "/studio-dashboards/api/query" )
 public class QueryResource {
-  /** Queries running at once across all users; more wait their turn. */
-  static final int THREADS = 8;
+  /**
+   * Queries running at once across all users; more wait their turn. System property
+   * {@code studio.dashboards.query.threads} (default 16).
+   */
+  static final int THREADS = intProperty( "studio.dashboards.query.threads", 16 );
+  /** How a single batch shares the pool: {@code studio.dashboards.query.perBatch} (4) and {@code .timeoutSeconds} (120). */
+  static final QueryBatch.Limits LIMITS = new QueryBatch.Limits(
+    intProperty( "studio.dashboards.query.perBatch", 4 ), intProperty( "studio.dashboards.query.timeoutSeconds", 120 ) * 1000L );
+
+  static int intProperty( String name, int dflt ) {
+    try {
+      int v = Integer.parseInt( System.getProperty( name, "" ).trim() );
+      return v > 0 ? v : dflt;
+    } catch ( NumberFormatException e ) {
+      return dflt;
+    }
+  }
   private static volatile ExecutorService pool;
 
   static ExecutorService pool() {
@@ -69,21 +84,16 @@ public class QueryResource {
     IPentahoSession session = PentahoSessionHolder.getSession();
     SecurityContext security = SecurityContextHolder.getContext();
     StreamingOutput stream = out -> batch.run( pool(), PluginQueries::run, task -> () -> {
-      IPentahoSession prevSession = PentahoSessionHolder.getSession();
-      SecurityContext prevSecurity = SecurityContextHolder.getContext();
+      // pool threads are ours: set the caller's context for this task, and clear it after
       PentahoSessionHolder.setSession( session );
       SecurityContextHolder.setContext( security );
       try {
         task.run();
       } finally {
-        if ( prevSession == null ) {
-          PentahoSessionHolder.removeSession();
-        } else {
-          PentahoSessionHolder.setSession( prevSession );
-        }
-        SecurityContextHolder.setContext( prevSecurity );
+        PentahoSessionHolder.removeSession();
+        SecurityContextHolder.clearContext();
       }
-    }, out );
+    }, out, LIMITS );
     return Response.ok( stream, "application/x-ndjson" ).header( "Cache-Control", "no-store" ).header( "X-Accel-Buffering", "no" ).build();
   }
 }

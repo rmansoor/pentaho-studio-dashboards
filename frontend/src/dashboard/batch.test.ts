@@ -134,4 +134,23 @@ describe('createBatcher', () => {
     await Promise.allSettled(q);
     release();
   });
+
+  it('never sends a query cancelled while waiting for the batch, and stops listening once a query settles', async () => {
+    const post = vi.fn(async () => ndjson(['{"id":"q1","status":200,"result":"b"}\n{"id":"q2","status":200,"result":"c"}\n']));
+    const b = createBatcher({ post });
+    const gone = new AbortController();
+    const kept = new AbortController();
+    const off = vi.spyOn(kept.signal, 'removeEventListener');
+    const p0 = b.olap!('c', 'A', gone.signal);
+    const p1 = b.olap!('c', 'B', kept.signal);
+    const p2 = b.olap!('c', 'C');
+    gone.abort(); // within the wait, before the batch goes out
+    await expect(p0).rejects.toMatchObject({ name: 'AbortError' });
+    b.flush();
+    await expect(p1).resolves.toBe('b');
+    await expect(p2).resolves.toBe('c');
+    const sent = JSON.parse((post.mock.calls[0] as unknown as [string, { body: string }])[1].body);
+    expect(sent.queries.map((q: { request: { mdx: string } }) => q.request.mdx)).toEqual(['B', 'C']);
+    expect(off).toHaveBeenCalledWith('abort', expect.any(Function));
+  });
 });
