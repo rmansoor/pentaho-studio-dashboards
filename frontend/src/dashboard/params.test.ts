@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DashboardSpec, DashboardWidget, WidgetBinding } from '@studio/common/lib/types';
 import { sameValue } from './cascade';
 import { dateValue } from './dates';
-import { bindingWarnings, clickValue, keyMemberName, keyOf, memberValue, olapFiltersFor, reportFiltersFor } from './params';
+import { bindingWarnings, boundParams, clickValue, dateBoundLevels, ensureParam, initialParams, interpolate, keyMemberName, keyOf, memberValue, olapFiltersFor, reportFiltersFor, setParamType, valueText } from './params';
 import { readUrlParams, writeUrlParams } from './urlState';
 
 const YEARS = { kind: 'olapLevel' as const, level: '[Time].[Years]', hierarchy: '[Time]', caption: 'Time › Years' };
@@ -137,5 +137,111 @@ describe('typed values and keys elsewhere', () => {
     const hash = writeUrlParams('', { c: [{ u: '[Customers].[Euro+]', c: 'Euro+ Shopping Channel', key: '141' }] }, { c: [] });
     expect(readUrlParams(hash, ['c'])).toEqual({ c: [{ u: '[Customers].[Euro+]', c: 'Euro+ Shopping Channel', key: '141' }] });
     expect(readUrlParams('#f.c=' + encodeURIComponent('[Customers].[Euro+]||Euro+ Shopping Channel'), ['c'])).toEqual({ c: [{ u: '[Customers].[Euro+]', c: 'Euro+ Shopping Channel' }] });
+  });
+});
+
+describe('parameter helpers', () => {
+  const spec = (parameters: DashboardSpec['parameters']) => ({ version: 2, kind: 'dashboard', title: 'D', pages: [], widgets: [], parameters } as unknown as DashboardSpec);
+  const territory = { name: 'territory', label: 'Territory', type: 'members' as const, defaults: [{ u: '[Markets].[EMEA]', c: 'EMEA' }] };
+
+  it('starts each parameter at its defaults (or nothing)', () => {
+    expect(initialParams(spec([territory, { name: 'line', label: 'Line', type: 'members', defaults: undefined as never }]))).toEqual({ territory: [{ u: '[Markets].[EMEA]', c: 'EMEA' }], line: [] });
+  });
+
+  it('adds a parameter once, and never a nameless one', () => {
+    const s = spec([territory]);
+    expect(ensureParam(s, 'territory')).toBe(s);
+    expect(ensureParam(s, '')).toBe(s);
+    expect(ensureParam(s, 'line').parameters[1]).toEqual({ name: 'line', label: 'line', type: 'members', defaults: [] });
+  });
+
+  it('changes a parameter’s type and drops defaults that no longer fit; leaves the rest alone', () => {
+    const s = spec([territory]);
+    expect(setParamType(s, 'territory', 'members')).toBe(s);
+    expect(setParamType(s, 'nope', 'date')).toBe(s);
+    expect(setParamType(s, 'territory', 'dateRange').parameters[0]).toMatchObject({ type: 'dateRange', defaults: [] });
+  });
+
+  it('fills {name} in text with the values, "All" when nothing is chosen', () => {
+    expect(interpolate('Sales in {territory} for {line}', { territory: [{ u: 'a', c: 'EMEA' }, { u: 'b', c: 'NA' }], line: [] })).toBe('Sales in EMEA, NA for All');
+  });
+
+  it('reads ranges as text: both ends, open ends, and a relative period by its name', () => {
+    const d = (iso: string) => dateValue(iso);
+    expect(valueText([d('2004-01-01'), d('2004-12-31')])).toMatch(/ – /);
+    expect(valueText([{ u: 'd:', c: '' }, d('2004-12-31')])).toMatch(/^until /);
+    expect(valueText([d('2004-01-01'), { u: 'd:', c: '' }])).toMatch(/^from /);
+    expect(valueText([{ u: 'n:1', c: '1' }, { u: 'n:9', c: '9' }])).toBe('1 – 9');
+    expect(valueText([{ u: 'rel:3:month:1', c: 'Last 3 months' }, { u: 'rel:3:month:1', c: 'x' }])).toBe('Last 3 months, x');
+  });
+
+  it('lists the parameters a widget listens to, and the time levels date values filter', () => {
+    const w = widget({ parameter: 'when', target: MONTHS }, { parameter: 'y', target: YEARS }, { parameter: 'c', target: CUSTNAME });
+    expect(boundParams(w)).toEqual(['when', 'y', 'c']);
+    expect(dateBoundLevels(w, { when: [dateValue('2004-01-09')], y: [{ u: 'n:2004', c: '' }] })).toEqual(['[Time].[Months]']);
+    expect(boundParams({ ...w, bindings: undefined })).toEqual([]);
+  });
+
+  it('skips bindings with no value, and reads the level without a time-level lookup', () => {
+    const w = widget({ parameter: 'when', target: MONTHS }, { parameter: 'y', target: YEARS });
+    expect(olapFiltersFor(w, { y: [] })).toEqual([]);
+    expect(reportFiltersFor(widget({ parameter: 'c', target: CUSTNAME }), {})).toEqual([]);
+    // a date without a date format on the level can't pick periods
+    expect(olapFiltersFor(widget({ parameter: 'when', target: MONTHS }), { when: [dateValue('2004-01-09')] })).toEqual([]);
+  });
+
+  it('a date range reaching a report column becomes BETWEEN', () => {
+    const DATE_COL = { kind: 'metaColumn' as const, column: 'BC_ORDERS_ORDERDATE', category: 'c', caption: 'Order date', dataType: 'DATE' };
+    expect(reportFiltersFor(widget({ parameter: 'when', target: DATE_COL }), { when: [dateValue('2004-01-01'), dateValue('2004-03-31')] })[0])
+      .toMatchObject({ column: 'BC_ORDERS_ORDERDATE', op: 'BETWEEN', values: ['2004-01-01', '2004-03-31'] });
+  });
+});
+
+describe('edge cases', () => {
+  it('a report value falls back to its raw text when the formatter gives nothing, and a date column with odd text stays text', () => {
+    expect(clickValue({ dataType: 'BOOLEAN' }, true)?.u).toBe('true');
+    expect(clickValue({ dataType: 'DATE' }, 'soon')).toMatchObject({ u: 'soon' });
+  });
+
+  it('by key, a member without a key (from another hierarchy) sends every value back to caption matching', () => {
+    const vals = [{ u: '[Customer2].[A]', c: 'A', key: '1' }, { u: '[Customer2].[B]', c: 'B' }];
+    expect(olapFiltersFor(widget({ parameter: 'c', target: CUSTOMER, match: 'key' }), { c: vals })[0]).toMatchObject({ kind: 'captions', captions: ['A', 'B'] });
+  });
+
+  it('a plain report value goes to a key-matched report column as itself', () => {
+    expect(reportFiltersFor(widget({ parameter: 'c', target: CUSTNO, match: 'key' }), { c: [{ u: '141', c: '141' }] })[0]).toMatchObject({ values: ['141'] });
+  });
+
+  it('an open-ended range on both sides filters nothing; a widget without bindings gets no filters', () => {
+    const DATE_COL = { kind: 'metaColumn' as const, column: 'D', category: 'c', caption: 'D', dataType: 'DATE' };
+    expect(reportFiltersFor(widget({ parameter: 'when', target: DATE_COL }), { when: [{ u: 'd:', c: '' }, { u: 'd:', c: '' }] })).toEqual([]);
+    const bare = { ...widget(), bindings: undefined };
+    expect(olapFiltersFor(bare, {})).toEqual([]);
+    expect(reportFiltersFor(bare, {})).toEqual([]);
+    expect(dateBoundLevels(bare, {})).toEqual([]);
+    expect(dateBoundLevels(widget({ parameter: 'when', target: CUSTNAME }, { parameter: 'x', target: MONTHS }), { when: [dateValue('2004-01-09')] })).toEqual([]);
+  });
+
+  it('warns a report column bound to a parameter that cube clicks or cube filters set, naming untitled widgets by type', () => {
+    const chart: DashboardWidget = { id: 'a', type: 'kpi', title: '', showTitle: true, linkParameter: 'c' };
+    const cubeFilter: DashboardWidget = { id: 'f', type: 'prompt', title: 'Pick', showTitle: true, prompt: { parameter: 'd', control: 'list', multi: true, source: { type: 'olap', catalog: 'c', cube: 'c', level: 'l', hierarchy: 'h' } } } as DashboardWidget;
+    const list: DashboardWidget = { id: 's', type: 'prompt', title: 'Fixed', showTitle: true, prompt: { parameter: 'e', control: 'list', multi: true, source: { type: 'static', values: ['x'] } } } as DashboardWidget;
+    const modelFilter: DashboardWidget = { id: 'm', type: 'prompt', title: 'Model', showTitle: true, prompt: { parameter: 'g', control: 'list', multi: true, source: { type: 'meta', domain: 'd', model: 'm', column: 'c', category: 'c' } } } as DashboardWidget;
+    const rep: DashboardWidget = { id: 'r', type: 'report', title: 'R', showTitle: true, bindings: [
+      { parameter: 'c', target: CUSTNAME }, { parameter: 'd', target: CUSTNAME }, { parameter: 'e', target: CUSTNAME }, { parameter: 'g', target: CUSTNAME },
+    ] };
+    const spec = { version: 2, kind: 'dashboard', title: 'D', pages: [], widgets: [chart, cubeFilter, list, modelFilter, rep], parameters: [] } as unknown as DashboardSpec;
+    const ws = bindingWarnings(spec, rep);
+    expect(ws.map((w) => w.index)).toEqual([0, 1]);
+    expect(ws[0].text).toMatch(/cube members from "kpi"/);
+    expect(ws[1].text).toMatch(/cube members from "Pick"/);
+    expect(bindingWarnings(spec, { ...rep, bindings: undefined })).toEqual([]);
+  });
+
+  it('changing one parameter’s type leaves the others as they are', () => {
+    const s = { version: 2, kind: 'dashboard', title: 'D', pages: [], widgets: [], parameters: [
+      { name: 'a', label: 'a', type: 'members', defaults: [{ u: 'x', c: 'x' }] }, { name: 'b', label: 'b', type: 'members', defaults: [{ u: 'y', c: 'y' }] },
+    ] } as unknown as DashboardSpec;
+    expect(setParamType(s, 'a', 'date').parameters[1]).toEqual(s.parameters[1]);
   });
 });
