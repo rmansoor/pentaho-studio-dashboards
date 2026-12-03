@@ -77,11 +77,18 @@ export function memberPeriod(m: Pick<OlapMember, 'u' | 'h'>, dateFormat: string)
 export type Selected = Pick<OlapMember, 'u' | 'c' | 'l' | 'h' | 'key'>;
 
 /**
+ * Most members one selection may hold: every one goes into the other widgets' queries, so a lasso over thousands of
+ * points would build queries too big to run. A run of periods is exempt: it becomes a two-value date range.
+ */
+export const MAX_SELECTED = 200;
+
+/**
  * What a brushed selection publishes. A run of consecutive periods of one time level becomes a date range, so it
  * filters reports by their date columns and cube widgets by whichever time level they're bound to; anything else
- * becomes the list of members. An empty selection clears the filter.
+ * becomes the list of members. An empty selection clears the filter. Null when it holds more than MAX_SELECTED
+ * members.
  */
-export function selectionValue(members: Selected[], dateFormatOf: (level: string) => string | undefined): ParamValue[] {
+export function selectionValue(members: Selected[], dateFormatOf: (level: string) => string | undefined): ParamValue[] | null {
   if (!members.length) return [];
   const level = members[0].l;
   const fmt = members.every((m) => m.l === level) ? dateFormatOf(level) : undefined;
@@ -93,7 +100,7 @@ export function selectionValue(members: Selected[], dateFormatOf: (level: string
       if (consecutive) return [dateValue(sorted[0].from), dateValue(sorted[sorted.length - 1].to)];
     }
   }
-  return members.map(memberValue);
+  return members.length > MAX_SELECTED ? null : members.map(memberValue);
 }
 
 /**
@@ -102,5 +109,6 @@ export function selectionValue(members: Selected[], dateFormatOf: (level: string
  */
 export function toggleValue(current: ParamValue[], v: ParamValue): ParamValue[] {
   if (resolveValues(current)) return [v];
-  return current.some((c) => sameValue(c, v)) ? current.filter((c) => !sameValue(c, v)) : [...current, v];
+  if (current.some((c) => sameValue(c, v))) return current.filter((c) => !sameValue(c, v));
+  return current.length >= MAX_SELECTED ? current : [...current, v];
 }
