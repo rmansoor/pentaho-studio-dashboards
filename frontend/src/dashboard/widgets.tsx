@@ -8,6 +8,7 @@ import { olapApi } from '@studio/common/lib/api';
 import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
+import { useReportFreshness } from './freshness';
 import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
 import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
@@ -73,6 +74,7 @@ export function AnalysisWidget({ widget, params, setParam, refreshKey, kpi }: Wi
   const { file, meta, extra, membersReady } = useOlapWidget(widget, params);
   const res = useAnalysisResult(file.data, meta.data, extra, membersReady);
   useRefetchOn(refreshKey, res.refetch);
+  useReportFreshness(widget.id, res.updatedAt);
   if (!widget.path) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
   if (res.buildError || res.queryError) return <ErrorBox error={res.buildError ?? res.queryError} />;
@@ -120,6 +122,7 @@ export function KpiWidget({ widget, params, refreshKey }: WidgetProps) {
     placeholderData: keepPreviousData,
   });
   useRefetchOn(refreshKey, q.refetch);
+  useReportFreshness(widget.id, q.dataUpdatedAt);
   const result = useMemo(() => (q.data ? kpiResult(rowsFromCellSet(q.data), kpi) : null), [q.data, kpi]);
   if (!widget.path) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
@@ -170,6 +173,7 @@ export function ReportWidget({ widget, params, setParam, refreshKey }: WidgetPro
   const extra = useMemo(() => reportFiltersFor(widget, params), [widget, params]);
   const res = useReportResult(file.data, undefined, extra);
   useRefetchOn(refreshKey, res.refetch);
+  useReportFreshness(widget.id, res.updatedAt);
   if (!widget.path) return <Centered>Choose a saved report in this widget’s settings.</Centered>;
   if (file.error || res.error) return <ErrorBox error={file.error ?? res.error} />;
   if (!file.data || !res.data) return <Centered><Spinner label="Loading…" /></Centered>;

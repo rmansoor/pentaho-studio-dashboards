@@ -16,6 +16,7 @@ import {
   Check,
   Link2,
   TimerReset,
+  Clock3,
   Settings2,
   SquareArrowOutUpRight,
   Type,
@@ -32,6 +33,8 @@ import type { DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@st
 import { paramTypeFor } from './dates';
 import { readUrlParams, writeUrlParams } from './urlState';
 import { FilterBar } from './FilterBar';
+import { FreshnessBadge } from './FreshnessBadge';
+import { FreshnessContext, STALE_CHOICES, createFreshnessStore, staleLabel } from './freshness';
 import { ensureParam, initialParams, setParamType, type ParamState } from './params';
 import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
 import { REFRESH_CHOICES, refreshLabel, useDashboardRefresh } from './refresh';
@@ -41,6 +44,9 @@ import { safeName } from '@studio/common/lib/export';
 import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
 import type { ParamSource, ScheduleParamDef } from '@studio/common/lib/schedule';
 import { dashboardExec } from './exec';
+
+/** Widgets whose data has a fetch time (CWBA-143). */
+const DATA_WIDGETS = new Set(['analysis', 'kpi', 'report']);
 
 export function DashboardApp({ path, mode }: { path: string | null; mode: 'edit' | 'view' }) {
   const file = useFileDocument<DashboardSpec>('dashboard', path, migrateDashboard);
@@ -66,6 +72,8 @@ const ADD: { type: WidgetType; label: string; icon: React.ReactNode; w: number; 
 ];
 
 function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec; initialMode: 'edit' | 'view' }) {
+  // where widgets report when their data was fetched (CWBA-143)
+  const [freshnessStore] = useState(createFreshnessStore);
   const set = file.doc.set;
   const [mode, setMode] = useState(initialMode);
   const edit = mode === 'edit';
@@ -156,6 +164,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   ];
 
   return (
+    <FreshnessContext.Provider value={freshnessStore}>
     <div className={cx('flex h-full flex-col', spec.theme !== 'light' && `theme-${spec.theme}`)} style={{ background: 'var(--color-canvas)' }}>
       <AppHeader kind="dashboard" title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
         onSchedule={() => setScheduleOpen(true)}
@@ -178,6 +187,13 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                 ...REFRESH_CHOICES.map((n) => ({ label: refreshLabel(n), checked: (spec.refresh?.seconds ?? 0) === n, onSelect: () => set((s) => withDashboardRefresh(s, n)) })),
               ]}
               trigger={<IconButton label="Auto refresh"><TimerReset size={17} /></IconButton>}
+            />
+            <Menu
+              items={[
+                { label: 'Warn when data is older than', disabled: true },
+                ...STALE_CHOICES.map((n) => ({ label: staleLabel(n), checked: (spec.freshness?.staleAfterMinutes ?? 0) === n, onSelect: () => set((s) => ({ ...s, freshness: n ? { ...s.freshness, staleAfterMinutes: n } : undefined })) })),
+              ]}
+              trigger={<IconButton label="Data freshness"><Clock3 size={17} /></IconButton>}
             />
             <Menu items={(['light', 'dark', 'slate', 'ocean'] as const).map((t) => ({ label: t[0].toUpperCase() + t.slice(1), checked: spec.theme === t, onSelect: () => set((s) => ({ ...s, theme: t })) }))} trigger={<IconButton label="Theme"><Palette size={17} /></IconButton>} />
           </>
@@ -207,11 +223,13 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                     <div className={cx('flex h-9 shrink-0 items-center gap-1 px-2', w.showTitle && 'border-b border-line')}>
                       {edit && <GripVertical size={14} className="widget-drag cursor-move text-ink-faint" />}
                       <span className={cx('widget-drag min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? w.title : `${w.title} (title hidden)`}</span>
+                      {DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} />}
                       <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={`${w.title} menu`} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
                     </div>
                   )}
-                  <div className="min-h-0 flex-1 p-1.5">
+                  <div className="relative min-h-0 flex-1 p-1.5">
                     <WidgetBody widget={w} params={params} setParam={setParam} refreshKey={keyFor(w.id)} spec={spec} />
+                    {!(w.showTitle || edit) && DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} floating />}
                   </div>
                 </div>
               ))}
@@ -225,5 +243,6 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       <ScheduleDialog open={scheduleOpen} onClose={() => setScheduleOpen(false)} path={file.dirty ? null : file.path} title={spec.title} params={scheduleParams} />
       <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xboard']} title="Save dashboard as" initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
     </div>
+    </FreshnessContext.Provider>
   );
 }
