@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { memberPeriod, selectionValue, toggleValue } from './select';
+import { MAX_SELECTED, memberPeriod, selectionValue, toggleValue } from './select';
 import { dateValue, numberValue } from './dates';
 
 const QTR = "[yyyy].['QTR'q]";
@@ -31,7 +31,7 @@ describe('selectionValue', () => {
 
   it('keeps separate periods, other levels and non-time members as members', () => {
     const gap = selectionValue([q(2004, 1), q(2004, 3)], fmtOf);
-    expect(gap.map((v) => v.u)).toEqual(['[Time].[2004].[QTR1]', '[Time].[2004].[QTR3]']);
+    expect(gap!.map((v) => v.u)).toEqual(['[Time].[2004].[QTR1]', '[Time].[2004].[QTR3]']);
     const lines = [
       { u: '[Product].[Classic Cars]', c: 'Classic Cars', l: '[Product].[Line]', h: '[Product]', key: 'Classic Cars' },
       { u: '[Product].[Planes]', c: 'Planes', l: '[Product].[Line]', h: '[Product]' },
@@ -55,5 +55,24 @@ describe('toggleValue', () => {
   it('replaces a range or a number, which a member cannot be added to', () => {
     expect(toggleValue([dateValue('2004-04-01'), dateValue('2004-12-31')], a)).toEqual([a]);
     expect(toggleValue([numberValue(3)], a)).toEqual([a]);
+  });
+});
+
+describe('selection size', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ u: `[Customers].[C${i}]`, c: `C${i}`, l: '[Customers].[Customer]', h: '[Customers]' }));
+  it('refuses a brush over more than MAX_SELECTED members, but not a run of periods', () => {
+    expect(selectionValue(many(MAX_SELECTED), () => undefined)).toHaveLength(MAX_SELECTED);
+    expect(selectionValue(many(MAX_SELECTED + 1), () => undefined)).toBeNull();
+    const months = Array.from({ length: 240 }, (_, i) => {
+      const y = 2000 + Math.floor(i / 12);
+      const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][i % 12];
+      return { u: `[Time].[${y}].[QTR${Math.floor((i % 12) / 3) + 1}].[${mon}]`, c: mon, l: '[Time].[Months]', h: '[Time]' };
+    });
+    expect(selectionValue(months, () => "[yyyy].['QTR'q].[MMM]")).toHaveLength(2);
+  });
+  it('stops adding shift-clicked members at MAX_SELECTED', () => {
+    const full = many(MAX_SELECTED).map((m) => ({ u: m.u, c: m.c }));
+    expect(toggleValue(full, { u: '[Customers].[New]', c: 'New' })).toBe(full);
+    expect(toggleValue(full, full[0])).toHaveLength(MAX_SELECTED - 1);
   });
 });

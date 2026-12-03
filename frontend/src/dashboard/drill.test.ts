@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PivotModel } from '@studio/common/lib/pivot';
 import type { AnalysisSpec, CubeMeta, ReportSpec } from '@studio/common/lib/types';
 import { applyDrill, detailFields, detailQuery, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec } from './drill';
-import { csvCell, toCsv } from './DetailDrawer';
+import { csvCell, csvName, toCsv } from './DetailDrawer';
 
 const meta = {
   cube: 'SteelWheelsSales',
@@ -145,5 +145,21 @@ describe('CSV', () => {
     expect(csvCell('say "hi"')).toBe('"say ""hi"""');
     expect(csvCell(null)).toBe('');
     expect(toCsv(['A', 'B'], [[1, 'x\ny']])).toBe('A,B\r\n1,"x\ny"');
+  });
+
+  it('keeps text from running as a formula in Excel or Sheets, but writes numbers as they are', () => {
+    expect(csvCell('=HYPERLINK("http://x","y")')).toBe('"\'=HYPERLINK(""http://x"",""y"")"');
+    expect(csvCell('+1 555')).toBe("'+1 555");
+    expect(csvCell('-cmd')).toBe("'-cmd");
+    expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)");
+    expect(csvCell('\tx')).toBe("'\tx");
+    expect(csvCell(-42.5)).toBe('-42.5');
+    expect(csvCell('Paris')).toBe('Paris');
+  });
+
+  it('names the file after what was clicked', () => {
+    expect(csvName('Sales · EMEA · 2004')).toBe('details-sales-emea-2004.csv');
+    expect(csvName('Café Société')).toBe('details-cafe-societe.csv');
+    expect(csvName('')).toBe('details.csv');
   });
 });

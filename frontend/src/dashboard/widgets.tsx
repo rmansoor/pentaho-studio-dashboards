@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { buildMdx } from '@studio/common/lib/mdx';
-import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, type MenuItem } from '@studio/common/components/ui';
+import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
 import { olapApi } from '@studio/common/lib/api';
 import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, MetaQueryResult, ParamValue, ReportSpec } from '@studio/common/lib/types';
@@ -12,7 +12,7 @@ import type { PivotHeaderCell } from '@studio/common/lib/pivot';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
 import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, valueText, type ParamState } from './params';
-import { selectionValue, toggleValue } from './select';
+import { MAX_SELECTED, selectionValue, toggleValue } from './select';
 import { applyDrill, detailFields, detailQuery, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec, type DrillStep } from './drill';
 import { DetailDrawer, type DetailSource } from './DetailDrawer';
 import { compareLabel, compareShort, dateColumnOf, timeLevelOf, windowMeasures, withTimeBinding, type DashboardTime } from './time';
@@ -140,7 +140,12 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
         if (how === 'add') {
           const m = cells[0]?.member;
           if (m) setParam(link, toggleValue(linked, memberValue(m)), widget.id);
-        } else setParam(link, selectionValue(cells.flatMap((c) => (c.member ? [c.member] : [])), dateFormatOf), widget.id);
+        } else {
+          const members = cells.flatMap((c) => (c.member ? [c.member] : []));
+          const v = selectionValue(members, dateFormatOf);
+          if (v) setParam(link, v, widget.id);
+          else toast(`That selects ${members.length.toLocaleString()} points. Select at most ${MAX_SELECTED} at a time, or a range of periods.`, 'error');
+        }
       }
     : undefined;
   /** What a click on a member, a point or a number offers: filter the dashboard, drill down, see the rows behind it. */
