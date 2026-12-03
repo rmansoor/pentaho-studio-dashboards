@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { buildMdx } from '@studio/common/lib/mdx';
-import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, type MenuItem } from '@studio/common/components/ui';
+import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
 import { olapApi } from '@studio/common/lib/api';
 import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, MetaQueryResult, ParamValue, ReportSpec } from '@studio/common/lib/types';
@@ -12,10 +12,10 @@ import type { PivotHeaderCell } from '@studio/common/lib/pivot';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
 import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, valueText, type ParamState } from './params';
-import { selectionValue, toggleValue } from './select';
+import { MAX_SELECTED, selectionValue, toggleValue } from './select';
 import { applyDrill, detailFields, detailQuery, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec, type DrillStep } from './drill';
 import { DetailDrawer, type DetailSource } from './DetailDrawer';
-import { compareLabel, compareShort, dateColumnOf, periodKpiConfig, timeLevelOf, windowMeasures, withTimeBinding, type DashboardTime } from './time';
+import { canWindow, compareLabel, compareShort, dateColumnOf, periodKpiConfig, timeLevelOf, windowMeasures, withTimeBinding, type DashboardTime } from './time';
 import { periodKpi, reportComparison, withComparison } from './compare';
 import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
@@ -107,8 +107,9 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
   const drilled = useMemo(() => (file.data && steps.length ? applyDrill(file.data, steps) : file.data), [file.data, steps]);
   // a widget showing its time hierarchy counts only the window's periods inside each shown one (CWBA-147)
   const periodId = time ? `p-${time.parameter}` : null;
-  const windowed = useMemo(() => (drilled && periodId ? windowMeasures(drilled, extra.find((f) => f.id === periodId)) : drilled), [drilled, extra, periodId]);
-  const windowedCmp = useMemo(() => (drilled && periodId && compareExtra ? windowMeasures(drilled, compareExtra.find((f) => f.id === periodId)) : drilled), [drilled, compareExtra, periodId]);
+  const rollsUp = useMemo(() => canWindow(meta.data), [meta.data]);
+  const windowed = useMemo(() => (drilled && periodId ? windowMeasures(drilled, extra.find((f) => f.id === periodId), rollsUp) : drilled), [drilled, extra, periodId, rollsUp]);
+  const windowedCmp = useMemo(() => (drilled && periodId && compareExtra ? windowMeasures(drilled, compareExtra.find((f) => f.id === periodId), rollsUp) : drilled), [drilled, compareExtra, periodId, rollsUp]);
   const res = useAnalysisResult(windowed, meta.data, extra, membersReady);
   const cmp = useAnalysisResult(windowedCmp, meta.data, compareExtra ?? undefined, membersReady && !!compareExtra);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
@@ -140,7 +141,12 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
         if (how === 'add') {
           const m = cells[0]?.member;
           if (m) setParam(link, toggleValue(linked, memberValue(m)), widget.id);
-        } else setParam(link, selectionValue(cells.flatMap((c) => (c.member ? [c.member] : [])), dateFormatOf), widget.id);
+        } else {
+          const members = cells.flatMap((c) => (c.member ? [c.member] : []));
+          const v = selectionValue(members, dateFormatOf);
+          if (v) setParam(link, v, widget.id);
+          else toast(`That selects ${members.length.toLocaleString()} points. Select at most ${MAX_SELECTED} at a time, or a range of periods.`, 'error');
+        }
       }
     : undefined;
   /** What a click on a member, a point or a number offers: filter the dashboard, drill down, see the rows behind it. */

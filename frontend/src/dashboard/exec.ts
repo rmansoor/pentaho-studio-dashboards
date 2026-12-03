@@ -5,7 +5,7 @@ import { readJsonFile } from '@studio/common/lib/repo';
 import type { AnalysisSpec, CubeMeta, DashboardSpec, DashboardWidget, ReportSpec } from '@studio/common/lib/types';
 import { reportExec, type ColumnBinding } from '@studio/common/report/reportModel';
 import { kpiProblem, kpiSpec } from './kpi';
-import { dateColumnOf, periodKpiConfig, timeLevelOf, windowMeasuresOver, type DashboardTime } from './time';
+import { canWindow, dateColumnOf, periodKpiConfig, timeLevelOf, windowMeasuresOver, type DashboardTime } from './time';
 
 /**
  * What the server needs to put the dashboard period on a widget when a schedule runs (CWBA-196): the parameter
@@ -62,7 +62,7 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
         if (time && pl) {
           // no values: the server fills the marker with the window's periods
           bindings.push({ param: time.parameter, label: label(time.parameter), level: pl.level, hierarchy: pl.hierarchy, caption: pl.caption, values: [] });
-          base = windowMeasuresOver(file, pl.hierarchy, pl.level, `/*@p:${time.parameter}*/{${pl.level}.Members}/*@/p*/`);
+          base = windowMeasuresOver(file, pl.hierarchy, pl.level, `/*@p:${time.parameter}*/{${pl.level}.Members}/*@/p*/`, canWindow(meta));
           if (kpiTile) kpi = periodKpiConfig(w.kpi!);
           period = { param: time.parameter, kind: 'olap', level: pl.level, hierarchy: pl.hierarchy, dateFormat: pl.dateFormat, onRows: file.rows.some((l) => l.hierarchy === pl.hierarchy), ...(kpiTile ? { kpi } : {}) };
         }

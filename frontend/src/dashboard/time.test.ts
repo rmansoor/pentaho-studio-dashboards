@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AnalysisSpec, CubeMeta, DashboardWidget, OlapFilter, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { dateValue, relativeValue } from './dates';
-import { anchorOf, compareWindow, dateColumnOf, periodWindow, presetOf, resolvedParams, shiftDate, timeLevelOf, timeWindows, toDateValue, windowMeasures, windowText, withTimeBinding } from './time';
+import { anchorOf, canWindow, compareWindow, dateColumnOf, periodWindow, presetOf, resolvedParams, shiftDate, timeLevelOf, timeWindows, toDateValue, windowMeasures, windowText, withTimeBinding } from './time';
 
 const asOf = anchorOf({ asOf: '2005-05-31' });
 
@@ -95,6 +95,25 @@ describe('time-aware widgets', () => {
     // not shown on an axis, or no member list: the slicer does the job
     expect(windowMeasures({ ...spec, columns: [] }, f)).toEqual({ ...spec, columns: [] });
     expect(windowMeasures(spec, undefined)).toBe(spec);
+  });
+  it('leaves measures that do not roll up (distinct counts, averages) with whole-period values, and says so', () => {
+    const spec = {
+      rows: [], columns: [{ level: '[Time].[Years]', hierarchy: '[Time]' }],
+      measures: [{ id: 'a', kind: 'base', base: '[Measures].[Sales]', caption: 'Sales' }, { id: 'b', kind: 'base', base: '[Measures].[Customers]', caption: 'Customers' }],
+    } as unknown as AnalysisSpec;
+    const meta = { measures: [{ uniqueName: '[Measures].[Sales]', aggregator: 'SUM' }, { uniqueName: '[Measures].[Customers]', aggregator: 'DST' }] } as unknown as CubeMeta;
+    const f = { id: 'p', kind: 'members', mode: 'include', level: '[Time].[Months]', hierarchy: '[Time]', caption: 'M', members: [{ u: '[Time].[2005].[QTR2].[Apr]', c: 'Apr' }] } as OlapFilter;
+    const w = windowMeasures(spec, f, canWindow(meta));
+    expect(w.measures[0].kind).toBe('calc');
+    expect(w.measures[1]).toMatchObject({ kind: 'base', caption: 'Customers (whole periods)' });
+    expect(canWindow(undefined)('[Measures].[X]')).toBe(true);
+  });
+  it('never writes a malformed member, level or hierarchy name into the query', () => {
+    const spec = { rows: [], columns: [{ level: '[Time].[Years]', hierarchy: '[Time]' }], measures: [{ id: 'a', kind: 'base', base: '[Measures].[Sales]', caption: 'Sales' }] } as unknown as AnalysisSpec;
+    const bad = (u: string) => ({ id: 'p', kind: 'members', mode: 'include', level: '[Time].[Months]', hierarchy: '[Time]', caption: 'M', members: [{ u, c: 'x' }] }) as OlapFilter;
+    expect(windowMeasures(spec, bad('[Time].[2005]}) ON 0 FROM [X] --'))).toBe(spec);
+    expect(windowMeasures(spec, bad('[Product].[Planes]'))).toBe(spec);
+    expect(windowMeasures(spec, { ...bad('[Time].[2005]'), level: '[Time].[Months]; DROP' } as OlapFilter)).toBe(spec);
   });
   it('binds reports to their first date column', () => {
     const r = { groups: [], columns: [{ column: 'N', dataType: 'NUMERIC' }, { column: 'D', category: 'c', caption: 'Order date', dataType: 'DATE' }] } as unknown as ReportSpec;

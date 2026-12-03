@@ -19,8 +19,23 @@ interface Table {
   format?: (v: unknown, col: number) => string;
 }
 
-/** Text for a CSV cell, quoted when it holds a comma, quote or line break. */
-export const csvCell = (v: unknown) => (v === null || v === undefined ? '' : /[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+/**
+ * Text for a CSV cell, quoted when it holds a comma, quote or line break. Text starting with = + - @ (or a tab or
+ * carriage return) gets a leading apostrophe, so Excel and Sheets show it instead of running it as a formula; numbers
+ * are written as they are.
+ */
+export function csvCell(v: unknown): string {
+  if (v === null || v === undefined) return '';
+  let t = String(v);
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+  return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+}
+
+/** A file name for the rows behind a value: "details-sales-emea-2004.csv". */
+export function csvName(title: string): string {
+  const stem = title.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return `details${stem ? `-${stem}` : ''}.csv`;
+}
 export const toCsv = (columns: string[], rows: unknown[][]) => [columns, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
 
 /**
@@ -38,14 +53,14 @@ export function DetailDrawer({ source, title, note, onClose }: { source: DetailS
           </div>
           <IconButton label="Close details" onClick={onClose} autoFocus><X size={16} /></IconButton>
         </header>
-        {source.kind === 'olap' ? <OlapRows source={source} note={note} /> : <ReportRows spec={source.spec} note={note} />}
+        {source.kind === 'olap' ? <OlapRows source={source} note={note} file={csvName(title)} /> : <ReportRows spec={source.spec} note={note} file={csvName(title)} />}
       </aside>
     </div>,
     document.body,
   );
 }
 
-function OlapRows({ source, note }: { source: Extract<DetailSource, { kind: 'olap' }>; note?: string }) {
+function OlapRows({ source, note, file }: { source: Extract<DetailSource, { kind: 'olap' }>; note?: string; file: string }) {
   const q = useQuery({
     queryKey: ['drill', source.catalog, source.mdx, source.fields],
     // with the columns asked for; if the cube can't return them, the rows Mondrian gives by default
@@ -62,10 +77,10 @@ function OlapRows({ source, note }: { source: Extract<DetailSource, { kind: 'ola
   });
   if (q.error) return <div className="p-4"><ErrorBox error={q.error} /></div>;
   if (!q.data) return <div className="p-4"><Spinner label="Fetching rows…" /></div>;
-  return <Rows table={q.data} note={[q.data.narrow ? 'only the levels this value is split by' : '', note ?? ''].filter(Boolean).join(' · ') || undefined} />;
+  return <Rows table={q.data} file={file} note={[q.data.narrow ? 'only the levels this value is split by' : '', note ?? ''].filter(Boolean).join(' · ') || undefined} />;
 }
 
-function ReportRows({ spec, note }: { spec: ReportSpec; note?: string }) {
+function ReportRows({ spec, note, file }: { spec: ReportSpec; note?: string; file: string }) {
   const res = useReportResult(spec);
   if (res.error) return <div className="p-4"><ErrorBox error={res.error} /></div>;
   if (!res.data) return <div className="p-4"><Spinner label="Fetching rows…" /></div>;
@@ -75,15 +90,15 @@ function ReportRows({ spec, note }: { spec: ReportSpec; note?: string }) {
     truncated: res.data.truncated,
     format: (v, i) => formatValue(v, spec.columns[i]?.dataType ?? 'STRING', spec.columns[i]?.format),
   };
-  return <Rows table={table} note={note} />;
+  return <Rows table={table} note={note} file={file} />;
 }
 
-function Rows({ table, note }: { table: Table; note?: string }) {
+function Rows({ table, note, file }: { table: Table; note?: string; file: string }) {
   const show = (v: unknown, i: number) => (v === null || v === undefined ? '' : table.format ? table.format(v, i) : String(v));
   const download = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([toCsv(table.columns, table.rows)], { type: 'text/csv' }));
-    a.download = 'details.csv';
+    a.download = file;
     a.click();
     URL.revokeObjectURL(a.href);
   };
