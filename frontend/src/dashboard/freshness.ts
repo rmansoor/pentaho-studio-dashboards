@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { metaApi } from '@studio/common/lib/api';
-import type { DashboardSpec, SourceLoadRef } from '@studio/common/lib/types';
+import type { DashboardSpec, ModelLoadRef, SourceLoadRef } from '@studio/common/lib/types';
+import { loadQueriesApi } from './loadQueries';
 
 /**
  * Data freshness (CWBA-143). Each data widget reports when its data was fetched; its card shows "as of <time>" and,
@@ -71,8 +72,8 @@ export function freshness(updatedAt: number | undefined, now: number, staleAfter
   return { label, title, stale, age: age(Math.max(0, now - from)) };
 }
 
-/** The query for a source's load time: the latest value of its date column. */
-export function sourceLoadQuery(src: SourceLoadRef) {
+/** The query for a model source's load time: the latest value of its date column. */
+export function sourceLoadQuery(src: ModelLoadRef) {
   return { domain: src.domain, model: src.model, columns: [{ column: src.column, aggregation: 'MAXIMUM' }], limit: 1 };
 }
 
@@ -87,17 +88,31 @@ export function parseLoadTime(v: unknown): number | undefined {
   return Number.isFinite(ms) ? ms : undefined;
 }
 
-/** The dashboard's source load time, re-read every 5 minutes; undefined without a configured column. */
+/** Whether a load-time source is fully set: a model column, or an administrator's query. */
+export const sourceLoadReady = (src: SourceLoadRef | undefined): src is SourceLoadRef =>
+  !!src && (src.kind === 'sql' ? !!src.query : !!src.column);
+
+/** A load-time source's name for menus: the column's or the query's caption, else its id. */
+export const sourceLoadLabel = (src: SourceLoadRef) => src.caption ?? (src.kind === 'sql' ? src.query : src.column);
+
+/** Reads a source's load time (ms), or null when it has none. */
+export async function readSourceLoad(src: SourceLoadRef, signal?: AbortSignal): Promise<number | null> {
+  if (src.kind === 'sql') return parseLoadTime((await loadQueriesApi.run(src.query, signal)).loadedAt) ?? null;
+  return parseLoadTime((await metaApi.query(sourceLoadQuery(src), signal)).rows[0]?.[0]) ?? null;
+}
+
+/** The dashboard's source load time, re-read every 5 minutes; undefined without a configured source. */
 export function useSourceLoad(src: SourceLoadRef | undefined, staleFrom: 'fetched' | 'loaded' | undefined): SourceLoad | undefined {
+  const ready = sourceLoadReady(src);
   const q = useQuery({
-    queryKey: ['source-load', src && sourceLoadQuery(src)],
-    queryFn: async ({ signal }) => parseLoadTime((await metaApi.query(sourceLoadQuery(src!), signal)).rows[0]?.[0]) ?? null,
-    enabled: !!src,
+    queryKey: ['source-load', src],
+    queryFn: ({ signal }) => readSourceLoad(src!, signal),
+    enabled: ready,
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
     retry: false,
   });
-  if (!src) return undefined;
+  if (!ready) return undefined;
   return { at: q.data ?? undefined, staleFromLoad: staleFrom === 'loaded' };
 }
 

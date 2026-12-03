@@ -34,7 +34,7 @@ import { paramTypeFor } from './dates';
 import { readUrlParams, writeUrlParams } from './urlState';
 import { FilterBar } from './FilterBar';
 import { FreshnessBadge } from './FreshnessBadge';
-import { FreshnessContext, STALE_CHOICES, createFreshnessStore, staleLabel, useSourceLoad, withStaleAfter } from './freshness';
+import { FreshnessContext, STALE_CHOICES, createFreshnessStore, sourceLoadLabel, staleLabel, useSourceLoad, withStaleAfter } from './freshness';
 import { SourceLoadDialog } from './SourceLoadDialog';
 import { ensureParam, initialParams, setParamType, type ParamState } from './params';
 import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
@@ -195,7 +195,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
               items={[
                 { label: 'Warn when data is older than', disabled: true },
                 ...STALE_CHOICES.map((n) => ({ label: staleLabel(n), checked: (spec.freshness?.staleAfterMinutes ?? 0) === n, onSelect: () => set((s) => ({ ...s, freshness: withStaleAfter(s.freshness, n) })) })),
-                { label: spec.freshness?.sourceLoad ? `Source load time: ${spec.freshness.sourceLoad.caption ?? spec.freshness.sourceLoad.column}…` : 'Source load time…', onSelect: () => setSourceLoadOpen(true) },
+                { label: spec.freshness?.sourceLoad ? `Source load time: ${sourceLoadLabel(spec.freshness.sourceLoad)}…` : 'Source load time…', onSelect: () => setSourceLoadOpen(true) },
               ]}
               trigger={<IconButton label="Data freshness"><Clock3 size={17} /></IconButton>}
             />

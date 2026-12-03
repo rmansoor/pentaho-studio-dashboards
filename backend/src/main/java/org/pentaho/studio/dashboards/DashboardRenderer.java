@@ -111,8 +111,14 @@ public class DashboardRenderer {
     this.loadTimes = loadTimes;
   }
 
-  /** MAX of the load-time column, through Studio Reporting's query bean, in the caller's session. */
+  /**
+   * The load time for {@code freshness.sourceLoad}: an administrator's named SQL query ({@code kind: "sql"}), or MAX of
+   * a report-model column through Studio Reporting's query bean, in the caller's session.
+   */
   static Date queryLoadTime( JsonNode src ) throws Exception {
+    if ( "sql".equals( Json.text( src, "kind", "" ) ) ) {
+      return LoadTimeQueryResource.runById( Json.text( src, "query", "" ), LoadTimeQueries.REPOSITORY, LoadTimeQueries.PENTAHO_CONNECTIONS );
+    }
     ObjectNode body = JsonNodeFactory.instance.objectNode();
     body.put( "domain", Json.text( src, "domain", "" ) );
     body.put( "model", Json.text( src, "model", "" ) );
@@ -147,7 +153,8 @@ public class DashboardRenderer {
   /** The load time, or null when none is configured or the query fails (the footer then leaves it out). */
   private Date sourceLoaded( JsonNode dash ) {
     JsonNode src = dash.path( "freshness" ).path( "sourceLoad" );
-    if ( !src.isObject() || Json.text( src, "column", "" ).isBlank() ) {
+    boolean sql = "sql".equals( Json.text( src, "kind", "" ) );
+    if ( !src.isObject() || Json.text( src, sql ? "query" : "column", "" ).isBlank() ) {
       return null;
     }
     try {
