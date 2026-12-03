@@ -15,7 +15,7 @@ import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, 
 import { MAX_SELECTED, selectionValue, toggleValue } from './select';
 import { applyDrill, detailFields, detailQuery, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec, type DrillStep } from './drill';
 import { DetailDrawer, type DetailSource } from './DetailDrawer';
-import { compareLabel, compareShort, dateColumnOf, timeLevelOf, windowMeasures, withTimeBinding, type DashboardTime } from './time';
+import { canWindow, compareLabel, compareShort, dateColumnOf, timeLevelOf, windowMeasures, withTimeBinding, type DashboardTime } from './time';
 import { periodKpi, reportComparison, withComparison } from './compare';
 import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
@@ -107,8 +107,9 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
   const drilled = useMemo(() => (file.data && steps.length ? applyDrill(file.data, steps) : file.data), [file.data, steps]);
   // a widget showing its time hierarchy counts only the window's periods inside each shown one (CWBA-147)
   const periodId = time ? `p-${time.parameter}` : null;
-  const windowed = useMemo(() => (drilled && periodId ? windowMeasures(drilled, extra.find((f) => f.id === periodId)) : drilled), [drilled, extra, periodId]);
-  const windowedCmp = useMemo(() => (drilled && periodId && compareExtra ? windowMeasures(drilled, compareExtra.find((f) => f.id === periodId)) : drilled), [drilled, compareExtra, periodId]);
+  const rollsUp = useMemo(() => canWindow(meta.data), [meta.data]);
+  const windowed = useMemo(() => (drilled && periodId ? windowMeasures(drilled, extra.find((f) => f.id === periodId), rollsUp) : drilled), [drilled, extra, periodId, rollsUp]);
+  const windowedCmp = useMemo(() => (drilled && periodId && compareExtra ? windowMeasures(drilled, compareExtra.find((f) => f.id === periodId), rollsUp) : drilled), [drilled, compareExtra, periodId, rollsUp]);
   const res = useAnalysisResult(windowed, meta.data, extra, membersReady);
   const cmp = useAnalysisResult(windowedCmp, meta.data, compareExtra ?? undefined, membersReady && !!compareExtra);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);

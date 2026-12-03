@@ -127,20 +127,47 @@ export function timeLevelOf(meta: CubeMeta | undefined, shownHierarchies: string
   return best?.t ?? null;
 }
 
+/** Aggregators Aggregate() can roll up over any set of periods; distinct counts and averages can't. */
+const ROLLS_UP = new Set(['SUM', 'COUNT', 'MIN', 'MAX']);
+
+/** Whether a measure can be limited to the window: a known aggregator that rolls up (true when unknown). */
+export function canWindow(meta: CubeMeta | undefined): (base: string) => boolean {
+  return (base) => {
+    const agg = meta?.measures.find((m) => m.uniqueName === base)?.aggregator?.toUpperCase();
+    return !agg || ROLLS_UP.has(agg);
+  };
+}
+
+/** A level or hierarchy unique name safe to write into MDX: bracketed parts only ([Time].[Months]). */
+const NAME = /^\[(?:[^\]]|\]\])*\](?:\.\[(?:[^\]]|\]\])*\])*$/;
+
 /**
  * Measures limited to the period's window, for a widget that shows its time hierarchy on an axis. Filtering months
  * only picks which years or quarters appear, each still with its whole value; so each stored measure becomes the
  * aggregate over the window's periods inside the shown one: 2005 within Apr–May 2005 is Apr–May 2005. Calculated
- * measures are left as they are.
+ * measures are left as they are, and so are measures that don't roll up (a distinct count can't be aggregated over a
+ * set): those keep whole-period values and say so. Names that aren't well-formed unique names are never written into
+ * the query: the measures are then left alone.
  */
-export function windowMeasures(spec: AnalysisSpec, filter: OlapFilter | undefined): AnalysisSpec {
+export function windowMeasures(spec: AnalysisSpec, filter: OlapFilter | undefined, rollsUp: (base: string) => boolean = () => true): AnalysisSpec {
   if (!filter || filter.kind !== 'members' || filter.mode !== 'include' || !filter.members.length) return spec;
-  if (![...spec.rows, ...spec.columns].some((l) => l.hierarchy === filter.hierarchy)) return spec;
-  const set = `{${filter.members.map((m) => m.u).join(', ')}}`;
-  const within = `Intersect(Descendants(${filter.hierarchy}.CurrentMember, ${filter.level}), ${set})`;
+  const members = filter.members.map((m) => m.u);
+  if (!members.every((u) => NAME.test(u) && u.startsWith(`${filter.hierarchy}.`))) return spec;
+  return windowMeasuresOver(spec, filter.hierarchy, filter.level, `{${members.join(', ')}}`, rollsUp);
+}
+
+/** windowMeasures over any set of periods (the scheduled PDF uses a parameter marker the server fills in). */
+export function windowMeasuresOver(spec: AnalysisSpec, hierarchy: string, level: string, set: string, rollsUp: (base: string) => boolean = () => true): AnalysisSpec {
+  if (!NAME.test(hierarchy) || !NAME.test(level)) return spec;
+  if (![...spec.rows, ...spec.columns].some((l) => l.hierarchy === hierarchy)) return spec;
+  const within = `Intersect(Descendants(${hierarchy}.CurrentMember, ${level}), ${set})`;
   return {
     ...spec,
-    measures: spec.measures.map((m) => (m.kind === 'base' && m.base ? { ...m, kind: 'calc' as const, expression: `Aggregate(${within}, ${m.base})` } : m)),
+    measures: spec.measures.map((m) => {
+      if (m.kind !== 'base' || !m.base) return m;
+      if (!rollsUp(m.base)) return { ...m, caption: `${m.caption} (whole periods)` };
+      return { ...m, kind: 'calc' as const, expression: `Aggregate(${within}, ${m.base})` };
+    }),
   };
 }
 
