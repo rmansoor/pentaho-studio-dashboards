@@ -15,7 +15,7 @@ import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, 
 import { selectionValue, toggleValue } from './select';
 import { applyDrill, detailFields, detailQuery, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec, type DrillStep } from './drill';
 import { DetailDrawer, type DetailSource } from './DetailDrawer';
-import { compareLabel, compareShort, dateColumnOf, timeLevelOf, windowMeasures, withTimeBinding, type DashboardTime } from './time';
+import { compareLabel, compareShort, dateColumnOf, periodKpiConfig, timeLevelOf, windowMeasures, withTimeBinding, type DashboardTime } from './time';
 import { periodKpi, reportComparison, withComparison } from './compare';
 import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
@@ -208,7 +208,7 @@ export function KpiWidget({ widget, params, refreshKey, time, compareParams }: W
   const { file, meta, extra, compareExtra, membersReady, timeHierarchy } = useOlapWidget(widget, params, time, compareParams);
   // under the dashboard period (CWBA-147) a tile shows the period's total, compared with the comparison window's
   const timed = !!timeHierarchy;
-  const kpi = useMemo<KpiConfig>(() => (timed ? { ...own, compareLevel: undefined, sparkline: false, compare: own.compare === 'target' ? 'target' : 'none' } : own), [own, timed]);
+  const kpi = useMemo<KpiConfig>(() => (timed ? periodKpiConfig(own) : own), [own, timed]);
   const mdxFor = useCallback(
     (filters: typeof extra) => {
       if (!file.data || !meta.data) return null;

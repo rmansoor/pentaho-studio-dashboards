@@ -98,4 +98,42 @@ describe('dashboardExec (snapshots the server runs scheduled dashboards with)', 
     const snap = (await dashboardExec(spec, new QueryClient())).widgets.a as { params: { label: string; values: unknown[] }[] };
     expect(snap.params[0]).toMatchObject({ label: 'loose', values: [] });
   });
+
+  describe('the dashboard period (CWBA-196)', () => {
+    const period = [{ name: 'period', label: 'Period', type: 'dateRange' as const, defaults: [{ u: 'td:quarter', c: 'Quarter to date' }] }];
+    const timed = (widgets: Parameters<typeof dashboard>[0]) => ({ ...dashboard(widgets, period), time: { parameter: 'period', compare: 'yearAgo' as const, asOf: '2005-05-31' } });
+    const BY_YEAR = { ...ANALYSIS, columns: [{ level: '[Time].[Years]', hierarchy: '[Time]', caption: 'Years' }] };
+    const DATED = { ...REPORT, columns: [{ id: 'd', column: 'BC_ORDERS_ORDERDATE', category: 'o', caption: 'Order date', dataType: 'DATE', aggregation: 'NONE', summary: 'NONE' }, ...REPORT.columns] } as typeof REPORT;
+
+    it('marks a cube widget for the server: the finest dated level, filled in when the schedule runs', async () => {
+      const snap = (await dashboardExec(timed([widget({ id: 'a', type: 'analysis', path: '/a.xview' })]), new QueryClient())).widgets.a as { mdx: string; params: { name: string; values: unknown[] }[]; period: unknown };
+      expect(snap.period).toEqual({ param: 'period', kind: 'olap', level: '[Time].[Months]', hierarchy: '[Time]', dateFormat: "[yyyy].['QTR'q].[MMM]", onRows: false });
+      expect(snap.mdx).toContain('/*@p:period*/');
+      expect(snap.params.find((p) => p.name === 'period')?.values).toEqual([]);
+    });
+
+    it('limits measures to the window, through the same marker, when the widget shows its time hierarchy', async () => {
+      FILES['/y.xview'] = BY_YEAR;
+      const snap = (await dashboardExec(timed([widget({ id: 'y', type: 'analysis', path: '/y.xview' })]), new QueryClient())).widgets.y as { mdx: string };
+      expect(snap.mdx).toContain('Aggregate(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/), [Measures].[Sales])');
+    });
+
+    it('snapshots a KPI tile with its settings under the period', async () => {
+      const spec = timed([widget({ id: 'k', type: 'kpi', path: '/a.xview', kpi: { measure: '[Measures].[Sales]', compareLevel: '[Time].[Months]', compare: 'yearAgo', sparkline: true } })]);
+      const snap = (await dashboardExec(spec, new QueryClient())).widgets.k as { mdx: string; period: { kpi: { compareLevel?: string; compare: string; sparkline: boolean } } };
+      expect(snap.period.kpi).toMatchObject({ compare: 'none', sparkline: false });
+      expect(snap.period.kpi.compareLevel).toBeUndefined();
+      expect(snap.mdx).not.toContain('Lag(12)');
+    });
+
+    it('marks a report on its first date column, and leaves a report without one alone', async () => {
+      FILES['/d.xtable'] = DATED;
+      const spec = timed([widget({ id: 'd', type: 'report', path: '/d.xtable' }), widget({ id: 'r', type: 'report', path: '/r.xtable' })]);
+      const { widgets } = await dashboardExec(spec, new QueryClient());
+      const snap = widgets.d as { query: { filters: { column: string; param?: string }[] }; period: unknown };
+      expect(snap.period).toEqual({ param: 'period', kind: 'report', column: 'BC_ORDERS_ORDERDATE' });
+      expect(snap.query.filters).toEqual([expect.objectContaining({ column: 'BC_ORDERS_ORDERDATE', param: 'period' })]);
+      expect(widgets.r).toBeUndefined();
+    });
+  });
 });

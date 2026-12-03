@@ -1,4 +1,4 @@
-import type { AnalysisSpec, BindingTarget, CubeMeta, DashboardSpec, DashboardWidget, OlapFilter, ParamValue, ReportSpec } from '@studio/common/lib/types';
+import type { AnalysisSpec, BindingTarget, CubeMeta, DashboardSpec, DashboardWidget, KpiConfig, OlapFilter, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { addPeriods, dateValue, iso, levelUnit, parseRelative, periodStart, relativeRange, relativeValue, type PeriodUnit } from './dates';
 
 /**
@@ -135,9 +135,13 @@ export function timeLevelOf(meta: CubeMeta | undefined, shownHierarchies: string
  */
 export function windowMeasures(spec: AnalysisSpec, filter: OlapFilter | undefined): AnalysisSpec {
   if (!filter || filter.kind !== 'members' || filter.mode !== 'include' || !filter.members.length) return spec;
-  if (![...spec.rows, ...spec.columns].some((l) => l.hierarchy === filter.hierarchy)) return spec;
-  const set = `{${filter.members.map((m) => m.u).join(', ')}}`;
-  const within = `Intersect(Descendants(${filter.hierarchy}.CurrentMember, ${filter.level}), ${set})`;
+  return windowMeasuresOver(spec, filter.hierarchy, filter.level, `{${filter.members.map((m) => m.u).join(', ')}}`);
+}
+
+/** windowMeasures over any set of periods (the scheduled PDF uses a parameter marker the server fills in). */
+export function windowMeasuresOver(spec: AnalysisSpec, hierarchy: string, level: string, set: string): AnalysisSpec {
+  if (![...spec.rows, ...spec.columns].some((l) => l.hierarchy === hierarchy)) return spec;
+  const within = `Intersect(Descendants(${hierarchy}.CurrentMember, ${level}), ${set})`;
   return {
     ...spec,
     measures: spec.measures.map((m) => (m.kind === 'base' && m.base ? { ...m, kind: 'calc' as const, expression: `Aggregate(${within}, ${m.base})` } : m)),
@@ -149,6 +153,11 @@ export function dateColumnOf(spec: ReportSpec | undefined): Extract<BindingTarge
   const isDate = (t: string) => t === 'DATE' || t === 'DATETIME' || t === 'TIMESTAMP';
   const c = spec?.columns.find((x) => isDate(x.dataType)) ?? spec?.groups.find((x) => isDate(x.dataType));
   return c ? { kind: 'metaColumn', column: c.column, category: c.category, caption: c.caption, dataType: c.dataType } : null;
+}
+
+/** A KPI tile's settings under the dashboard period: the period's total (no latest period, no sparkline). */
+export function periodKpiConfig(kpi: KpiConfig): KpiConfig {
+  return { ...kpi, compareLevel: undefined, sparkline: false, compare: kpi.compare === 'target' ? 'target' : 'none' };
 }
 
 /** The widget with the period parameter bound to `target`, unless it is already bound to it. */
