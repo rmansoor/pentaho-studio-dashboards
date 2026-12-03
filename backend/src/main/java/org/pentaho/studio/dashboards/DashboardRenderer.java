@@ -38,6 +38,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -84,6 +85,10 @@ public class DashboardRenderer {
   private final FileReader files;
   /** When this run's first widget query started: the data's as-of time in the footer (CWBA-143). */
   private Date dataAsOf;
+  /** This run's dashboard period and comparison windows (CWBA-196), or null when the dashboard has none. */
+  private Periods.Context period;
+  /** The day periods count back from when the dashboard has no "as of" date; replaceable in tests. */
+  LocalDate today = LocalDate.now();
 
   public DashboardRenderer() {
     this( DashboardRenderer::runInOwningPlugin, DashboardRenderer::readRepositoryJson );
@@ -128,9 +133,16 @@ public class DashboardRenderer {
     Font titleFont = FontFactory.getFont( FontFactory.HELVETICA_BOLD, 16, Font.NORMAL, TableRenderer.INK );
     Font sub = FontFactory.getFont( FontFactory.HELVETICA, 9, Font.NORMAL, TableRenderer.SOFT );
     doc.add( new Paragraph( title, titleFont ) );
+    period = Periods.context( dash, params, today );
+    if ( period != null ) {
+      doc.add( new Paragraph( "Period: " + period.periodText, sub ) );
+    }
     List<String> filters = new ArrayList<>();
     dash.path( "parameters" ).forEach( p -> {
       String name = Json.text( p, "name", "" );
+      if ( period != null && name.equals( period.param ) ) {
+        return;
+      }
       List<String> caps = new ArrayList<>();
       List<StudioParams.Value> vals = params.get( name );
       if ( vals != null ) {
@@ -237,12 +249,16 @@ public class DashboardRenderer {
           JsonNode file = files.read( path );
           JsonNode snap = dash.path( "exec" ).path( "widgets" ).path( Json.text( w, "id", "" ) );
           boolean kpiTile = "kpi".equals( type ) && !w.path( "kpi" ).path( "measure" ).asText( "" ).isEmpty() && snap.isObject();
+          boolean timed = period != null && snap.path( "period" ).isObject();
+          // under the dashboard period a tile shows the period's total (periodKpiConfig in time.ts)
+          JsonNode kpi = timed && snap.path( "period" ).path( "kpi" ).isObject() ? snap.path( "period" ).path( "kpi" ) : w.path( "kpi" );
+          JsonNode source = file;
           if ( snap.isObject() ) {
             ObjectNode copy = file.deepCopy();
-            copy.set( "exec", snap );
+            copy.set( "exec", timed ? PeriodRun.apply( snap, period.current ) : snap );
             if ( kpiTile ) {
               // the KPI query's rows are its time level (kpiSpec in kpi.ts), not the analysis file's rows
-              copy.set( "rows", kpiRows( w.path( "kpi" ) ) );
+              copy.set( "rows", kpiRows( kpi ) );
             }
             file = copy;
           }
@@ -250,12 +266,31 @@ public class DashboardRenderer {
             dataAsOf = new Date();
           }
           TableData t = tables.run( file, params );
+          List<String> totals = new ArrayList<>();
+          boolean comparing = timed && period.compare != null && !( kpiTile && "target".equals( kpi.path( "compare" ).asText( "" ) ) );
+          if ( comparing ) {
+            ObjectNode other = file.deepCopy();
+            other.set( "exec", PeriodRun.apply( snap, period.compare ) );
+            TableData was = tables.run( other, params );
+            boolean olap = "olap".equals( Json.text( snap.path( "period" ), "kind", "" ) );
+            if ( kpiTile ) {
+              t = PeriodRun.merge( t, was, period.compareShort(), true, false );
+              ObjectNode k = kpi.deepCopy();
+              k.put( "compare", "previous" ).put( "compareLabel", period.compareLabel() );
+              kpi = k;
+            } else if ( olap ) {
+              boolean chart = "analysis".equals( type ) && ChartImages.supports( override( w, t ) );
+              t = PeriodRun.merge( t, was, period.compareShort(), snap.path( "period" ).path( "onRows" ).asBoolean( false ), !chart );
+            } else {
+              totals = PeriodRun.reportTotals( source, t, was, period.compareShort() );
+            }
+          }
           String override = Json.text( w, "viewOverride", null );
           if ( override != null ) {
             t.view = override;
           }
           if ( kpiTile ) {
-            cell.addElement( KpiTile.render( t, w.path( "kpi" ), width ) );
+            cell.addElement( KpiTile.render( t, kpi, width ) );
           } else if ( "kpi".equals( type ) ) {
             cell.addElement( kpiTiles( t ) );
           } else if ( "analysis".equals( type ) && ChartImages.supports( t.view ) ) {
@@ -273,6 +308,11 @@ public class DashboardRenderer {
               cell.addElement( new Paragraph( "This chart type is shown as a table in PDFs.", soft ) );
             }
             cell.addElement( TableRenderer.table( t, MAX_TABLE_ROWS, 7 ) );
+          }
+          if ( !totals.isEmpty() ) {
+            Paragraph p = new Paragraph( String.join( "  ·  ", totals ), soft );
+            p.setSpacingBefore( 4 );
+            cell.addElement( p );
           }
           return;
         }
@@ -292,6 +332,12 @@ public class DashboardRenderer {
       cell.addElement( new Paragraph( "Could not render this widget: " + ( e.getMessage() == null ? e.getClass().getSimpleName()
         : e.getMessage() ), soft ) );
     }
+  }
+
+  /** The chart type the widget shows: its own override, else the document's. */
+  private static String override( JsonNode w, TableData t ) {
+    String o = Json.text( w, "viewOverride", null );
+    return o != null ? o : t.view;
   }
 
   /** Text widget markdown subset: # / ## headings, bullet lists, **bold** markers dropped. */
