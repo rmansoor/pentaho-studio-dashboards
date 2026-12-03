@@ -7,7 +7,7 @@ import { buildMdx } from '@studio/common/lib/mdx';
 import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, type MenuItem } from '@studio/common/components/ui';
 import { olapApi } from '@studio/common/lib/api';
 import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
-import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, ParamValue, ReportSpec } from '@studio/common/lib/types';
+import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, MetaQueryResult, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import type { PivotHeaderCell } from '@studio/common/lib/pivot';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
@@ -15,6 +15,8 @@ import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, 
 import { selectionValue, toggleValue } from './select';
 import { applyDrill, detailFields, detailQuery, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec, type DrillStep } from './drill';
 import { DetailDrawer, type DetailSource } from './DetailDrawer';
+import { compareLabel, compareShort, dateColumnOf, timeLevelOf, windowMeasures, withTimeBinding, type DashboardTime } from './time';
+import { periodKpi, reportComparison, withComparison } from './compare';
 import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
 import { fmtNumber, kpiProblem, kpiResult, kpiSpec, rowsFromCellSet, type KpiResult } from './kpi';
@@ -38,7 +40,15 @@ interface WidgetProps {
   refreshKey: number;
   /** Parameters and widgets of the dashboard, for filters that depend on other filters. */
   spec?: Pick<DashboardSpec, 'parameters' | 'widgets'>;
+  /**
+   * The dashboard period (CWBA-147): time-aware widgets follow `time.parameter` (already resolved to a date range in
+   * `params`); with a comparison, `compareParams` hold the comparison window instead.
+   */
+  time?: DashboardTime;
+  compareParams?: ParamState;
 }
+
+const noop = () => undefined;
 
 const Centered = ({ children }: { children: React.ReactNode }) => <div className="flex h-full items-center justify-center p-3 text-sm text-ink-soft">{children}</div>;
 
@@ -49,9 +59,13 @@ function linkToggle(w: DashboardWidget, params: ParamState, setParam: WidgetProp
 }
 
 /** The analysis file, its cube, and the dashboard filters that apply to the widget (ready once time-level members are in). */
-function useOlapWidget(widget: DashboardWidget, params: ParamState) {
-  const file = useSpecFile<AnalysisSpec>(widget.path);
+function useOlapWidget(own: DashboardWidget, params: ParamState, time?: DashboardTime, compareParams?: ParamState) {
+  const file = useSpecFile<AnalysisSpec>(own.path);
   const meta = useCubeMeta(file.data?.catalog, file.data?.cube);
+  // the dashboard period goes on the cube's finest dated time level, unless the widget is bound to it already
+  const timeTarget = useMemo(() => (time && file.data ? timeLevelOf(meta.data, [...file.data.rows, ...file.data.columns].map((l) => l.hierarchy)) : null), [time, file.data, meta.data]);
+  const widget = useMemo(() => withTimeBinding(own, time, timeTarget), [own, time, timeTarget]);
+  const timed = !!time && (widget.bindings ?? []).some((b) => b.parameter === time.parameter);
   // date filters on time levels list only periods the cube has, so fetch those levels' members (small, cached)
   const timeLevels = useMemo(() => dateBoundLevels(widget, params), [widget, params]);
   const levelMembers = useQueries({
@@ -68,30 +82,40 @@ function useOlapWidget(widget: DashboardWidget, params: ParamState) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [timeLevels, membersReady],
   );
-  const extra = useMemo(() => {
-    const formats = new Map(meta.data?.dimensions.flatMap((d) => d.hierarchies.flatMap((h) => h.levels.map((l) => [l.uniqueName, l.dateFormat] as const))) ?? []);
-    return olapFiltersFor(widget, params, (level) => {
+  const timeLevel = useCallback(
+    (level: string) => {
       const known = memberSets.get(level);
-      return { dateFormat: formats.get(level), exists: known && known.size ? (u) => known.has(u) : undefined };
-    });
-  }, [widget, params, meta.data, memberSets]);
+      const fmt = meta.data?.dimensions.flatMap((d) => d.hierarchies.flatMap((h) => h.levels)).find((l) => l.uniqueName === level)?.dateFormat;
+      return { dateFormat: fmt, exists: known && known.size ? (u: string) => known.has(u) : undefined };
+    },
+    [meta.data, memberSets],
+  );
+  const extra = useMemo(() => olapFiltersFor(widget, params, timeLevel), [widget, params, timeLevel]);
+  // the same filters over the comparison window, when there is one and the widget follows the period
+  const compareExtra = useMemo(() => (timed && compareParams ? olapFiltersFor(widget, compareParams, timeLevel) : null), [timed, widget, compareParams, timeLevel]);
   const dateFormatOf = useCallback(
     (level: string) => meta.data?.dimensions.flatMap((d) => d.hierarchies.flatMap((h) => h.levels)).find((l) => l.uniqueName === level)?.dateFormat,
     [meta.data],
   );
-  return { file, meta, extra, membersReady, dateFormatOf };
+  return { file, meta, extra, compareExtra, membersReady, dateFormatOf, timeHierarchy: timed ? timeTarget?.hierarchy ?? null : null };
 }
 
-export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kpi }: WidgetProps & { kpi?: boolean }) {
-  const { file, meta, extra, membersReady, dateFormatOf } = useOlapWidget(widget, params);
+export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kpi, time, compareParams }: WidgetProps & { kpi?: boolean }) {
+  const { file, meta, extra, compareExtra, membersReady, dateFormatOf, timeHierarchy } = useOlapWidget(widget, params, time, compareParams);
   // drill path (CWBA-146): for this session only, never saved
   const [steps, setSteps] = useState<DrillStep[]>([]);
   const drilled = useMemo(() => (file.data && steps.length ? applyDrill(file.data, steps) : file.data), [file.data, steps]);
-  const res = useAnalysisResult(drilled, meta.data, extra, membersReady);
+  // a widget showing its time hierarchy counts only the window's periods inside each shown one (CWBA-147)
+  const periodId = time ? `p-${time.parameter}` : null;
+  const windowed = useMemo(() => (drilled && periodId ? windowMeasures(drilled, extra.find((f) => f.id === periodId)) : drilled), [drilled, extra, periodId]);
+  const windowedCmp = useMemo(() => (drilled && periodId && compareExtra ? windowMeasures(drilled, compareExtra.find((f) => f.id === periodId)) : drilled), [drilled, compareExtra, periodId]);
+  const res = useAnalysisResult(windowed, meta.data, extra, membersReady);
+  const cmp = useAnalysisResult(windowedCmp, meta.data, compareExtra ?? undefined, membersReady && !!compareExtra);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [details, setDetails] = useState<{ source: DetailSource; title: string; note?: string } | null>(null);
   const pointer = useRef({ x: 0, y: 0 });
   useRefetchOn(refreshKey, res.refetch);
+  useRefetchOn(refreshKey, compareExtra ? cmp.refetch : noop);
   useReportFreshness(widget.id, res.updatedAt);
   // kept stable, so a re-render doesn't redraw the chart (and drop a brushed area)
   const fileOptions = file.data?.options;
@@ -101,6 +125,12 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
   if (res.buildError || res.queryError) return <ErrorBox error={res.buildError ?? res.queryError} />;
   if (!res.model || !file.data) return <Centered><Spinner label="Loading…" /></Centered>;
   const view = kpi ? 'kpi' : widget.viewOverride ?? file.data.view;
+  // the comparison window beside the period's numbers (CWBA-147): periods on the rows are matched by position
+  const onAxis = (axis: { hierarchy: string }[] | undefined) => !!timeHierarchy && (axis ?? []).some((l) => l.hierarchy === timeHierarchy);
+  const model =
+    compareExtra && time?.compare
+      ? withComparison(res.model, cmp.model, compareShort(time.compare), { byPosition: onAxis(drilled?.rows), columnsByPosition: onAxis(drilled?.columns), delta: view === 'table' })
+      : res.model;
   const link = widget.linkParameter;
   const linked = link ? params[link] ?? [] : [];
   const selected = linked.length ? valueText(linked) : undefined;
@@ -113,7 +143,6 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
         } else setParam(link, selectionValue(cells.flatMap((c) => (c.member ? [c.member] : [])), dateFormatOf), widget.id);
       }
     : undefined;
-  const model = res.model;
   /** What a click on a member, a point or a number offers: filter the dashboard, drill down, see the rows behind it. */
   const clicked = (cell: PivotHeaderCell | null, at: { x: number; y: number }, ref?: { rowIndex: number | null; columnIndex: number | null }) => {
     const items: MenuItem[] = [];
@@ -174,22 +203,30 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
 }
 
 /** A KPI tile: value, comparison with change and status, sparkline (CWBA-139). */
-export function KpiWidget({ widget, params, refreshKey }: WidgetProps) {
-  const kpi = widget.kpi!;
-  const { file, meta, extra, membersReady } = useOlapWidget(widget, params);
-  const built = useMemo(() => {
-    if (!file.data || !meta.data) return null;
-    const problem = kpiProblem(kpi, meta.data);
-    if (problem) return { problem };
-    // dashboard filters replace the file's own member filters on the same level, as in useAnalysisResult
-    const replaced = new Set(extra.map((f) => f.level));
-    const base = { ...file.data, filters: [...file.data.filters.filter((f) => !(replaced.has(f.level) && (f.kind === 'members' || f.kind === 'captions'))), ...extra] };
-    try {
-      return { mdx: buildMdx(kpiSpec(base, meta.data, kpi), meta.data.cube, depthLookup(meta.data)).mdx };
-    } catch (e) {
-      return { problem: (e as Error).message };
-    }
-  }, [file.data, meta.data, kpi, extra]);
+export function KpiWidget({ widget, params, refreshKey, time, compareParams }: WidgetProps) {
+  const own = widget.kpi!;
+  const { file, meta, extra, compareExtra, membersReady, timeHierarchy } = useOlapWidget(widget, params, time, compareParams);
+  // under the dashboard period (CWBA-147) a tile shows the period's total, compared with the comparison window's
+  const timed = !!timeHierarchy;
+  const kpi = useMemo<KpiConfig>(() => (timed ? { ...own, compareLevel: undefined, sparkline: false, compare: own.compare === 'target' ? 'target' : 'none' } : own), [own, timed]);
+  const mdxFor = useCallback(
+    (filters: typeof extra) => {
+      if (!file.data || !meta.data) return null;
+      const problem = kpiProblem(kpi, meta.data);
+      if (problem) return { problem };
+      // dashboard filters replace the file's own member filters on the same level, as in useAnalysisResult
+      const replaced = new Set(filters.map((f) => f.level));
+      const base = { ...file.data, filters: [...file.data.filters.filter((f) => !(replaced.has(f.level) && (f.kind === 'members' || f.kind === 'captions'))), ...filters] };
+      try {
+        return { mdx: buildMdx(kpiSpec(base, meta.data, kpi), meta.data.cube, depthLookup(meta.data)).mdx };
+      } catch (e) {
+        return { problem: (e as Error).message };
+      }
+    },
+    [file.data, meta.data, kpi],
+  );
+  const built = useMemo(() => mdxFor(extra), [mdxFor, extra]);
+  const builtCmp = useMemo(() => (timed && compareExtra && kpi.compare !== 'target' ? mdxFor(compareExtra) : null), [timed, compareExtra, kpi.compare, mdxFor]);
   const q = useQuery({
     queryKey: ['mdx', file.data?.catalog, built?.mdx],
     queryFn: ({ signal }) => olapApi.query(file.data!.catalog, built!.mdx!, signal),
@@ -198,15 +235,29 @@ export function KpiWidget({ widget, params, refreshKey }: WidgetProps) {
     retry: false,
     placeholderData: keepPreviousData,
   });
+  const cq = useQuery({
+    queryKey: ['mdx', file.data?.catalog, builtCmp?.mdx],
+    queryFn: ({ signal }) => olapApi.query(file.data!.catalog, builtCmp!.mdx!, signal),
+    enabled: membersReady && !!builtCmp?.mdx,
+    staleTime: 60_000,
+    retry: false,
+    placeholderData: keepPreviousData,
+  });
   useRefetchOn(refreshKey, q.refetch);
+  useRefetchOn(refreshKey, builtCmp?.mdx ? cq.refetch : noop);
   useReportFreshness(widget.id, q.dataUpdatedAt);
-  const result = useMemo(() => (q.data ? kpiResult(rowsFromCellSet(q.data), kpi) : null), [q.data, kpi]);
+  const result = useMemo(() => {
+    if (!q.data) return null;
+    if (!timed || !time?.compare || kpi.compare === 'target') return kpiResult(rowsFromCellSet(q.data), kpi);
+    if (!cq.data) return null;
+    return periodKpi(rowsFromCellSet(q.data), rowsFromCellSet(cq.data), kpi, compareLabel(time.compare));
+  }, [q.data, cq.data, kpi, timed, time?.compare]);
   if (!widget.path) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
   if (built && 'problem' in built) return <Centered>{built.problem}</Centered>;
-  if (q.error) return <ErrorBox error={q.error} />;
+  if (q.error || cq.error) return <ErrorBox error={q.error ?? cq.error} />;
   if (!result) return <Centered><Spinner label="Loading…" /></Centered>;
-  return <KpiTile kpi={kpi} result={result} caption={kpi.label || meta.data?.measures.find((m) => m.uniqueName === kpi.measure)?.caption || ''} dim={q.isFetching} />;
+  return <KpiTile kpi={kpi} result={result} caption={kpi.label || meta.data?.measures.find((m) => m.uniqueName === kpi.measure)?.caption || ''} dim={q.isFetching || cq.isFetching} />;
 }
 
 const STATUS_CLS = { good: 'text-ok', warn: 'text-[var(--hx-warning-fg,#b45309)]', bad: 'text-danger' } as const;
@@ -245,10 +296,15 @@ function Sparkline({ values, className }: { values: number[]; className?: string
   );
 }
 
-export function ReportWidget({ widget, params, setParam, refreshKey }: WidgetProps) {
-  const file = useSpecFile<ReportSpec>(widget.path);
+export function ReportWidget({ widget: own, params, setParam, refreshKey, time, compareParams }: WidgetProps) {
+  const file = useSpecFile<ReportSpec>(own.path);
+  // the dashboard period goes on the report's first date column, unless the widget is bound to it already
+  const widget = useMemo(() => withTimeBinding(own, time, time ? dateColumnOf(file.data) : null), [own, time, file.data]);
+  const timed = !!time && (widget.bindings ?? []).some((b) => b.parameter === time.parameter);
   const extra = useMemo(() => reportFiltersFor(widget, params), [widget, params]);
   const res = useReportResult(file.data, undefined, extra);
+  const compareExtra = useMemo(() => (timed && compareParams ? reportFiltersFor(widget, compareParams) : null), [timed, widget, compareParams]);
+  const cmp = useReportResult(compareExtra ? file.data : null, undefined, compareExtra ?? undefined);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [details, setDetails] = useState<{ spec: ReportSpec; title: string; note?: string } | null>(null);
   useRefetchOn(refreshKey, res.refetch);
@@ -280,8 +336,27 @@ export function ReportWidget({ widget, params, setParam, refreshKey }: WidgetPro
             : undefined
         }
       />
+      {compareExtra && time?.compare && cmp.data && <ComparisonFooter spec={file.data} current={res.data} previous={cmp.data} label={compareLabel(time.compare)} />}
       <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
       <DetailDrawer source={details ? { kind: 'report', spec: details.spec } : null} title={details?.title ?? ''} note={details?.note} onClose={() => setDetails(null)} />
+    </div>
+  );
+}
+
+/** A report's comparison (CWBA-147): its numeric columns' totals over the comparison window, with the change. */
+function ComparisonFooter({ spec, current, previous, label }: { spec: ReportSpec; current: MetaQueryResult; previous: MetaQueryResult; label: string }) {
+  const items = reportComparison(spec, current, previous);
+  if (!items.length) return null;
+  return (
+    <div className="sticky bottom-0 flex flex-wrap gap-x-4 gap-y-1 border-t border-line bg-surface px-2 py-1 text-xs text-ink-soft" data-comparison>
+      <span className="font-medium">vs {label}:</span>
+      {items.map((x) => (
+        <span key={x.caption}>
+          {x.caption} {x.previousText}
+          {x.change !== null && <span className={cx('ml-1 tabular-nums', x.change >= 0 ? 'text-ok' : 'text-danger')}>({x.change >= 0 ? '+' : ''}{(x.change * 100).toFixed(1)}%)</span>}
+        </span>
+      ))}
+      {(current.truncated || previous.truncated) && <span>(totals of the rows shown)</span>}
     </div>
   );
 }

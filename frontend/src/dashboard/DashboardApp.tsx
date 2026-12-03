@@ -21,6 +21,7 @@ import {
   SquareArrowOutUpRight,
   Type,
   Undo2,
+  CalendarRange,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
@@ -33,6 +34,8 @@ import type { DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@st
 import { paramTypeFor } from './dates';
 import { readUrlParams, writeUrlParams } from './urlState';
 import { FilterBar } from './FilterBar';
+import { TimeBar } from './TimeBar';
+import { DEFAULT_PERIOD, resolvedParams, timeWindows, type Compare } from './time';
 import { FreshnessBadge } from './FreshnessBadge';
 import { FreshnessContext, STALE_CHOICES, createFreshnessStore, staleLabel } from './freshness';
 import { ensureParam, initialParams, setParamType, type ParamState } from './params';
@@ -136,6 +139,30 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     });
   }, []);
   const sourceOf = useCallback((name: string) => sources[name], [sources]);
+  // the dashboard period (CWBA-147): viewers may switch the comparison without changing the saved one
+  const [compareView, setCompareView] = useState<Compare | 'none' | null>(null);
+  const time = useMemo(
+    () => (spec.time ? { ...spec.time, compare: compareView === null ? spec.time.compare : compareView === 'none' ? undefined : compareView } : undefined),
+    [spec.time, compareView],
+  );
+  const windows = useMemo(() => timeWindows(time, time ? params[time.parameter] : undefined), [time, params]);
+  // widgets see the period as a date range, and the comparison window in compareParams
+  const widgetParams = useMemo(() => resolvedParams(params, time, windows?.current), [params, time, windows]);
+  const compareParams = useMemo(() => (windows?.compare ? resolvedParams(params, time, windows.compare) : undefined), [params, time, windows]);
+  const setCompare = (c: Compare | undefined) => {
+    if (edit) {
+      set((s) => (s.time ? { ...s, time: { ...s.time, compare: c } } : s));
+      setCompareView(null);
+    } else setCompareView(c ?? 'none');
+  };
+  const addPeriod = () =>
+    set((s) => {
+      if (s.time) return s;
+      let next = ensureParam(s, 'period');
+      next = setParamType(next, 'period', 'dateRange');
+      next = { ...next, parameters: next.parameters.map((p) => (p.name === 'period' ? { ...p, label: 'Period', defaults: DEFAULT_PERIOD } : p)) };
+      return { ...next, time: { parameter: 'period' } };
+    });
   // a chip's source widget is outlined for a moment
   const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => {
@@ -217,19 +244,32 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
               ]}
               trigger={<IconButton label="Data freshness"><Clock3 size={17} /></IconButton>}
             />
+            {!spec.time && <IconButton label="Add a period control (applies to every time-aware widget)" onClick={addPeriod}><CalendarRange size={17} /></IconButton>}
             <Menu items={(['light', 'dark', 'slate', 'ocean'] as const).map((t) => ({ label: t[0].toUpperCase() + t.slice(1), checked: spec.theme === t, onSelect: () => set((s) => ({ ...s, theme: t })) }))} trigger={<IconButton label="Theme"><Palette size={17} /></IconButton>} />
           </>
         )}
       </AppHeader>
 
+      {time && (
+        <TimeBar
+          time={time}
+          value={params[time.parameter]}
+          onValue={(v) => setParam(time.parameter, v)}
+          onCompare={setCompare}
+          edit={edit}
+          onAsOf={(asOf) => set((s) => (s.time ? { ...s, time: { ...s.time, asOf } } : s))}
+          onRemove={() => set((s) => ({ ...s, time: undefined }))}
+        />
+      )}
       <FilterBar
-        params={params}
+        params={time ? Object.fromEntries(Object.entries(params).filter(([k]) => k !== time.parameter)) : params}
         parameters={spec.parameters}
         sourceOf={(k) => spec.widgets.find((w) => w.id === sources[k])}
         onShowSource={showWidget}
         onClear={(k) => setParam(k, [])}
         onClearAll={() => {
-          setParams(Object.fromEntries(Object.keys(params).map((k) => [k, []])));
+          // the period stays: it has its own bar
+          setParams(Object.fromEntries(Object.keys(params).map((k) => [k, time && k === time.parameter ? params[k] : []])));
           setSources({});
         }}
       />
@@ -260,7 +300,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                     </div>
                   )}
                   <div className="relative min-h-0 flex-1 p-1.5">
-                    <WidgetBody widget={w} params={params} setParam={setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} />
+                    <WidgetBody widget={w} params={widgetParams} setParam={setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
                     {!(w.showTitle || edit) && DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} floating />}
                   </div>
                 </div>
