@@ -1,9 +1,10 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronRight, ChevronsDown, Filter, Rows3 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { buildMdx } from '@studio/common/lib/mdx';
-import { ErrorBox, Menu, Spinner, cx, inputCls } from '@studio/common/components/ui';
+import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, type MenuItem } from '@studio/common/components/ui';
 import { olapApi } from '@studio/common/lib/api';
 import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, ParamValue, ReportSpec } from '@studio/common/lib/types';
@@ -12,6 +13,8 @@ import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
 import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, valueText, type ParamState } from './params';
 import { selectionValue, toggleValue } from './select';
+import { applyDrill, detailFields, detailQuery, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec, type DrillStep } from './drill';
+import { DetailDrawer, type DetailSource } from './DetailDrawer';
 import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
 import { fmtNumber, kpiProblem, kpiResult, kpiSpec, rowsFromCellSet, type KpiResult } from './kpi';
@@ -81,7 +84,13 @@ function useOlapWidget(widget: DashboardWidget, params: ParamState) {
 
 export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kpi }: WidgetProps & { kpi?: boolean }) {
   const { file, meta, extra, membersReady, dateFormatOf } = useOlapWidget(widget, params);
-  const res = useAnalysisResult(file.data, meta.data, extra, membersReady);
+  // drill path (CWBA-146): for this session only, never saved
+  const [steps, setSteps] = useState<DrillStep[]>([]);
+  const drilled = useMemo(() => (file.data && steps.length ? applyDrill(file.data, steps) : file.data), [file.data, steps]);
+  const res = useAnalysisResult(drilled, meta.data, extra, membersReady);
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
+  const [details, setDetails] = useState<{ source: DetailSource; title: string; note?: string } | null>(null);
+  const pointer = useRef({ x: 0, y: 0 });
   useRefetchOn(refreshKey, res.refetch);
   useReportFreshness(widget.id, res.updatedAt);
   // kept stable, so a re-render doesn't redraw the chart (and drop a brushed area)
@@ -104,19 +113,62 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
         } else setParam(link, selectionValue(cells.flatMap((c) => (c.member ? [c.member] : [])), dateFormatOf), widget.id);
       }
     : undefined;
+  const model = res.model;
+  /** What a click on a member, a point or a number offers: filter the dashboard, drill down, see the rows behind it. */
+  const clicked = (cell: PivotHeaderCell | null, at: { x: number; y: number }, ref?: { rowIndex: number | null; columnIndex: number | null }) => {
+    const items: MenuItem[] = [];
+    const m = cell?.member;
+    if (m && link) {
+      const on = linked.length === 1 && sameValue(linked[0], memberValue(m));
+      items.push({ label: on ? `Clear the filter on ${m.c}` : `Filter the dashboard by ${m.c}`, icon: <Filter size={14} />, onSelect: () => linkToggle(widget, params, setParam, memberValue(m)) });
+    }
+    const next = cell && m ? nextLevel(meta.data, cell.level.level) : null;
+    if (cell && m && next) items.push({ label: `Drill down to ${next.caption}`, hint: m.c, icon: <ChevronsDown size={14} />, onSelect: () => setSteps((s) => [...s, { from: cell.level, member: { u: m.u, c: m.c }, to: next }]) });
+    const q = ref && res.effective && meta.data ? detailQuery(model, ref.rowIndex, ref.columnIndex, meta.data.cube, res.effective.filters) : null;
+    if (q)
+      items.push({
+        label: 'Show details',
+        icon: <Rows3 size={14} />,
+        onSelect: () => setDetails({ source: { kind: 'olap', catalog: file.data!.catalog, mdx: q.mdx, fields: detailFields(meta.data!) }, title: q.title, note: q.skipped ? 'filters with several values are not applied to details' : undefined }),
+      });
+    if (items.length === 1) items[0].onSelect?.();
+    else if (items.length) setMenu({ items, at });
+  };
+  const crumbs = drillCrumbs(steps);
   return (
-    <div className={cx('relative h-full', res.loading && 'opacity-60')}>
-      <AnalysisView
-        compact
-        model={res.model}
-        view={view}
-        options={options!}
-        handlers={{ onMemberClick: (cell) => cell.member && linkToggle(widget, params, setParam, memberValue(cell.member)) }}
-        onPoint={(cell) => cell?.member && linkToggle(widget, params, setParam, memberValue(cell.member))}
-        onSelect={onSelect}
-        selecting={!!link && linked.length > 0 && sourceOf?.(link) === widget.id}
-      />
-      {selected && <span className="absolute left-1 top-1 max-w-[70%] truncate rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-white" title={selected}>{selected}</span>}
+    <div className="flex h-full flex-col" onMouseDownCapture={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}>
+      {crumbs.length > 0 && (
+        <nav aria-label="Drill path" className="flex shrink-0 flex-wrap items-center gap-0.5 px-1 pb-1 text-xs">
+          {crumbs.map((c, i) => (
+            <span key={i} className="inline-flex items-center gap-0.5">
+              {i > 0 && <ChevronRight size={12} className="text-ink-faint" />}
+              {i < crumbs.length - 1 ? (
+                <button className="rounded px-1 text-accent hover:bg-accent-soft" onClick={() => setSteps((s) => s.slice(0, i))}>{c}</button>
+              ) : (
+                <span className="px-1 font-semibold text-ink" aria-current="location">{c}</span>
+              )}
+            </span>
+          ))}
+        </nav>
+      )}
+      <div className={cx('relative min-h-0 flex-1', res.loading && 'opacity-60')}>
+        <AnalysisView
+          compact
+          model={model}
+          view={view}
+          options={options!}
+          handlers={{
+            onMemberClick: (cell) => clicked(cell, pointer.current),
+            onCellClick: (r, c) => clicked([...(model.rows[r]?.headers ?? [])].reverse().find((h) => h.member) ?? null, pointer.current, { rowIndex: r, columnIndex: c }),
+          }}
+          onPoint={(cell, at, ref) => clicked(cell, at, ref)}
+          onSelect={onSelect}
+          selecting={!!link && linked.length > 0 && sourceOf?.(link) === widget.id}
+        />
+        {selected && <span className="absolute left-1 top-1 max-w-[70%] truncate rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-white" title={selected}>{selected}</span>}
+      </div>
+      <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
+      <DetailDrawer source={details?.source ?? null} title={details?.title ?? ''} note={details?.note} onClose={() => setDetails(null)} />
     </div>
   );
 }
@@ -197,19 +249,39 @@ export function ReportWidget({ widget, params, setParam, refreshKey }: WidgetPro
   const file = useSpecFile<ReportSpec>(widget.path);
   const extra = useMemo(() => reportFiltersFor(widget, params), [widget, params]);
   const res = useReportResult(file.data, undefined, extra);
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
+  const [details, setDetails] = useState<{ spec: ReportSpec; title: string; note?: string } | null>(null);
   useRefetchOn(refreshKey, res.refetch);
   useReportFreshness(widget.id, res.updatedAt);
   if (!widget.path) return <Centered>Choose a saved report in this widget’s settings.</Centered>;
   if (file.error || res.error) return <ErrorBox error={file.error ?? res.error} />;
   if (!file.data || !res.data) return <Centered><Spinner label="Loading…" /></Centered>;
+  const aggregated = reportAggregates(file.data);
   return (
     <div className={cx('h-full overflow-auto', res.loading && 'opacity-60')}>
       <ReportTable
         compact
         spec={{ ...file.data, options: { ...file.data.options, pageSize: 0 } }}
         lines={res.lines}
-        onCell={widget.linkParameter ? (c, v) => { const pv = clickValue(c, v); if (pv) linkToggle(widget, params, setParam, pv); } : undefined}
+        onCell={
+          widget.linkParameter || aggregated
+            ? (c, v, e, line) => {
+                const items: MenuItem[] = [];
+                const pv = widget.linkParameter ? clickValue(c, v) : null;
+                if (pv) items.push({ label: `Filter the dashboard by ${pv.c}`, icon: <Filter size={14} />, onSelect: () => linkToggle(widget, params, setParam, pv) });
+                const raw = line.rawIndex !== undefined ? res.data?.rows[line.rawIndex] : undefined;
+                if (aggregated && raw) {
+                  const d = reportDetailSpec(file.data!, raw, extra);
+                  items.push({ label: 'Show the rows behind this line', icon: <Rows3 size={14} />, onSelect: () => setDetails({ spec: d.spec, title: d.title, note: d.loose ? 'empty values are not matched' : undefined }) });
+                }
+                if (items.length === 1) items[0].onSelect?.();
+                else if (items.length) setMenu({ items, at: { x: e.clientX, y: e.clientY } });
+              }
+            : undefined
+        }
       />
+      <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
+      <DetailDrawer source={details ? { kind: 'report', spec: details.spec } : null} title={details?.title ?? ''} note={details?.note} onClose={() => setDetails(null)} />
     </div>
   );
 }
