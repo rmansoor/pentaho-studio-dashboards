@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Modal } from '@studio/common/components/ui';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { metaApi } from '@studio/common/lib/api';
-import { homeFolder, readFile, saveFile } from '@studio/common/lib/repo';
+import { exists, homeFolder, readFile, saveFile } from '@studio/common/lib/repo';
 import type { ModelRef } from '@studio/common/lib/types';
 import { convertXdash } from './xdash';
 
@@ -11,14 +11,18 @@ import { convertXdash } from './xdash';
  * reports it needs to a new folder in the user's home, and show the import report.
  */
 export function ImportDialog({ open, onClose, onOpenDashboard }: { open: boolean; onClose: () => void; onOpenDashboard: (path: string) => void }) {
-  const [state, setState] = useState<{ kind: 'idle' } | { kind: 'running'; source: string } | { kind: 'done'; path: string; notes: string[]; files: number } | { kind: 'failed'; error: string }>({ kind: 'idle' });
+  const [state, setState] = useState<{ kind: 'idle' } | { kind: 'running'; source: string } | { kind: 'done'; path: string; notes: string[]; files: number } | { kind: 'failed'; error: string; written: string[] }>({ kind: 'idle' });
 
   async function run(source: string) {
     setState({ kind: 'running', source });
+    const written: string[] = [];
     try {
       let models: ModelRef[] | null = null;
       const base = source.split('/').pop()!.replace(/\.xdash$/i, '');
-      const folder = `${await homeFolder()}/${base.replace(/[\\/:*?"<>|]+/g, ' ').trim()} (imported)`;
+      // a new folder each time: importing the same file again never overwrites an earlier import or edits made since
+      const stem = `${await homeFolder()}/${base.replace(/[\\/:*?"<>|]+/g, ' ').trim()} (imported`;
+      let folder = `${stem})`;
+      for (let n = 2; await exists(folder); n++) folder = `${stem} ${n})`;
       const result = await convertXdash(await readFile(source), {
         folder,
         readFile,
@@ -28,12 +32,15 @@ export function ImportDialog({ open, onClose, onOpenDashboard }: { open: boolean
           return models.find((m) => m.model === model && same(m.domain))?.domain ?? null;
         },
       });
-      for (const f of result.files) await saveFile(f.path, f.content);
+      for (const f of result.files) {
+        await saveFile(f.path, f.content);
+        written.push(f.path);
+      }
       const path = `${folder}/${base}.xboard`;
       await saveFile(path, JSON.stringify(result.dashboard, null, 2));
       setState({ kind: 'done', path, notes: result.notes, files: result.files.length });
     } catch (e) {
-      setState({ kind: 'failed', error: (e as Error).message });
+      setState({ kind: 'failed', error: (e as Error).message, written });
     }
   }
 
@@ -55,7 +62,19 @@ export function ImportDialog({ open, onClose, onOpenDashboard }: { open: boolean
       ) : state.kind === 'failed' ? <Button onClick={close}>Close</Button> : null
     }>
       {state.kind === 'running' && <p className="text-sm text-ink-soft">Converting {state.source}…</p>}
-      {state.kind === 'failed' && <p role="alert" className="text-sm text-danger">The import failed: {state.error}</p>}
+      {state.kind === 'failed' && (
+        <div className="text-sm">
+          <p role="alert" className="text-danger">The import failed: {state.error}</p>
+          {state.written.length > 0 && (
+            <>
+              <p className="mt-2">These files were saved before it stopped; delete them if you don’t need them:</p>
+              <ul className="mt-1 max-h-48 list-disc overflow-auto pl-5 text-ink-soft" aria-label="Files saved before the failure">
+                {state.written.map((f) => <li key={f}>{f}</li>)}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
       {state.kind === 'done' && (
         <div className="text-sm">
           <p className="mb-2">Saved <span className="font-medium">{state.path}</span>{state.files ? `, with ${state.files} converted ${state.files === 1 ? 'file' : 'files'} next to it` : ''}.</p>

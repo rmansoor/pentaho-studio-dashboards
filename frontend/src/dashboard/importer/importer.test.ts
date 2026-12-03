@@ -202,6 +202,20 @@ describe('convertXdash', () => {
     expect(lg.w333).toEqual({ i: 'w333', x: 0, y: 12, w: 6, h: 8 });
   });
 
+  it('gives same-named panels their own files instead of overwriting one with the other', async () => {
+    const same = XDASH.replace('<localizedName>Territory Pie</localizedName>', '<localizedName>Sales</localizedName>')
+      .replace('<localizedName>Country Orders</localizedName>', '<localizedName>sales</localizedName>')
+      .replace('pho:title="Average Sale"', 'pho:title="Sales"');
+    const r = await convertXdash(same, ctx);
+    expect(r.files.map((f) => f.path)).toEqual([
+      '/home/admin/Sales (imported)/Sales.xview',
+      '/home/admin/Sales (imported)/sales (2).xview',
+      '/home/admin/Sales (imported)/Sales.xtable',
+    ]);
+    const path = (id: string) => r.dashboard.widgets.find((w) => w.id === id)!.path;
+    expect([path('w111'), path('w222'), path('w333')]).toEqual(r.files.map((f) => f.path));
+  });
+
   it('turns content linking into click-to-filter, panel parameters into bindings, and {parm} in titles', async () => {
     const r = await convertXdash(XDASH, ctx);
     const pie = r.dashboard.widgets.find((w) => w.id === 'w111')!;

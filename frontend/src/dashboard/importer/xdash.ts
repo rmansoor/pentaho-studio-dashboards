@@ -107,6 +107,14 @@ export async function convertXdash(xml: string, ctx: ImportContext): Promise<Imp
   const panelOf: Record<string, number> = {};
   const filters: string[] = [];
   const converted = new Map<string, { file: ConvertedAnalysis; path: string }>();
+  // one path per converted file: two panels with the same title get "Name" and "Name (2)" instead of overwriting
+  const usedPaths = new Set<string>();
+  const uniquePath = (base: string, ext: string) => {
+    let path = `${ctx.folder}/${base}.${ext}`;
+    for (let n = 2; usedPaths.has(path.toLowerCase()); n++) path = `${ctx.folder}/${base} (${n}).${ext}`;
+    usedPaths.add(path.toLowerCase());
+    return path;
+  };
 
   for (const w of kids(kid(root, 'widgets'), 'widget')) {
     const type = text(w, 'type');
@@ -123,7 +131,7 @@ export async function convertXdash(xml: string, ctx: ImportContext): Promise<Imp
       if (!conv) {
         try {
           const file = convertXanalyzer(await ctx.readFile(src), text(w, 'localizedName') || panelName);
-          const path = `${ctx.folder}/${fileName(text(w, 'localizedName') || src.split('/').pop()!.replace(/\.xanalyzer$/, ''))}.xview`;
+          const path = uniquePath(fileName(text(w, 'localizedName') || src.split('/').pop()!.replace(/\.xanalyzer$/, '')), 'xview');
           conv = { file, path };
           converted.set(src, conv);
           files.push({ path, content: JSON.stringify(file.spec, null, 2) });
@@ -171,7 +179,7 @@ export async function convertXdash(xml: string, ctx: ImportContext): Promise<Imp
       const colInfo = (id: string) => cols.find((c) => text(c, 'id') === id);
       const report = reportFromMql(mql, domain, panelName, (cid) => ({ name: text(colInfo(cid), 'name'), type: text(colInfo(cid), 'type') }));
       if (mql.conditions.length) notes.push(`${panelName}: the chart’s query conditions (${mql.conditions.join('; ')}) aren’t carried over.`);
-      const path = `${ctx.folder}/${fileName(panelName)}.xtable`;
+      const path = uniquePath(fileName(panelName), 'xtable');
       files.push({ path, content: JSON.stringify(report, null, 2) });
       const plot = kids(kid(w, 'chartModel')).map((c) => c.localName).find((n) => /Plot$/.test(n)) ?? 'chart';
       notes.push(`${panelName}: the ${plot === 'dialPlot' ? 'dial' : plot.replace(/Plot$/, '')} chart is shown as a table of the same query${plot === 'dialPlot' ? '; its colour ranges aren’t carried over' : ''}.`);
