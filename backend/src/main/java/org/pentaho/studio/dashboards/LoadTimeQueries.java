@@ -5,6 +5,10 @@ import org.pentaho.platform.api.data.IDBDatasourceService;
 import org.pentaho.platform.api.engine.IAuthorizationPolicy;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
+import org.pentaho.platform.api.repository2.unified.RepositoryFileAce;
+import org.pentaho.platform.api.repository2.unified.RepositoryFileAcl;
+import org.pentaho.platform.api.repository2.unified.RepositoryFilePermission;
+import org.pentaho.platform.api.repository2.unified.RepositoryFileSid;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.engine.security.SecurityHelper;
@@ -81,6 +85,14 @@ final class LoadTimeQueries {
 
   /** Where the list is kept: the repository on the server, a string in tests. */
   interface Store {
+    /**
+     * Whether the stored list can be trusted to run: only administrators can change it. Users' dashboards run its
+     * SQL, so a list someone else could have written isn't run.
+     */
+    default boolean trusted() throws Exception {
+      return true;
+    }
+
     String read() throws Exception;
 
     void write( String json ) throws Exception;
@@ -161,7 +173,11 @@ final class LoadTimeQueries {
     return null;
   }
 
-  /** Runs the query read-only, with a timeout, and reads the first column of the first row as a time. */
+  /**
+   * Runs the query with a timeout and reads the first column of the first row as a time. The connection is set
+   * read-only and the transaction is rolled back, but not every database or driver enforces a read-only session; the
+   * real guard is that only administrators write these queries, and a connection whose database user can only read.
+   */
   static Date run( Query q, Connections connections ) throws Exception {
     try ( Connection con = connections.open( q.connection ) ) {
       if ( con == null ) {
@@ -212,6 +228,37 @@ final class LoadTimeQueries {
 
   // ---------- the server's store, connections and permission ----------
 
+  /** The administrator role: the platform's singleTenantAdminRoleName ("Administrator" by default). */
+  static String adminRole() {
+    String r = null;
+    try {
+      r = PentahoSystem.get( String.class, "singleTenantAdminRoleName", null );
+    } catch ( RuntimeException e ) {
+      // no such bean: the default
+    }
+    return r == null || r.isBlank() ? "Administrator" : r;
+  }
+
+  /** {@code current} with every entry replaced by full control for the administrator role, nothing inherited. */
+  static RepositoryFileAcl adminOnly( RepositoryFileAcl current, String role ) {
+    return new RepositoryFileAcl.Builder( current ).entriesInheriting( false ).clearAces()
+      .ace( new RepositoryFileSid( role, RepositoryFileSid.Type.ROLE ), RepositoryFilePermission.ALL ).build();
+  }
+
+  /** Whether an ACL lets only the administrator role in: no inherited entries, and only that role's. */
+  static boolean isAdminOnly( RepositoryFileAcl acl, String role ) {
+    if ( acl == null || acl.isEntriesInheriting() || acl.getAces().isEmpty() ) {
+      return false;
+    }
+    for ( RepositoryFileAce ace : acl.getAces() ) {
+      RepositoryFileSid sid = ace.getSid();
+      if ( sid.getType() != RepositoryFileSid.Type.ROLE || !role.equals( sid.getName() ) ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /** The list in the repository, read as the system so every user's dashboards can use it. */
   static final Store REPOSITORY = new Store() {
     @Override
@@ -229,27 +276,53 @@ final class LoadTimeQueries {
       } );
     }
 
+    /** The file and its folder have the administrator-only permissions the editor's Save gives them. */
+    @Override
+    public boolean trusted() throws Exception {
+      return SecurityHelper.getInstance().runAsSystem( () -> {
+        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+        RepositoryFile f = repo.getFile( PATH );
+        RepositoryFile folder = repo.getFile( FOLDER );
+        String role = adminRole();
+        return f == null || folder != null && isAdminOnly( repo.getAcl( f.getId() ), role ) && isAdminOnly( repo.getAcl( folder.getId() ), role );
+      } );
+    }
+
+    /**
+     * Saves the list, and gives the file and its folder their own administrator-only permissions instead of what
+     * they would inherit from /etc: whoever can write the file decides what SQL every user's dashboards run.
+     */
     @Override
     public void write( String json ) throws Exception {
       SecurityHelper.getInstance().runAsSystem( () -> {
         IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
         SimpleRepositoryFileData data = new SimpleRepositoryFileData(
           new ByteArrayInputStream( json.getBytes( StandardCharsets.UTF_8 ) ), "UTF-8", "application/json" );
-        RepositoryFile f = repo.getFile( PATH );
-        if ( f != null ) {
-          repo.updateFile( f, data, "Studio Dashboards load-time queries" );
-          return null;
-        }
+        String role = adminRole();
         RepositoryFile folder = repo.getFile( FOLDER );
         if ( folder == null ) {
           RepositoryFile etc = repo.getFile( "/etc" );
           folder = repo.createFolder( etc.getId(), new RepositoryFile.Builder( "studio-dashboards" ).folder( true ).build(), "Studio Dashboards settings" );
         }
-        repo.createFile( folder.getId(), new RepositoryFile.Builder( "load-time-queries.json" ).build(), data, "Studio Dashboards load-time queries" );
+        lockDown( repo, folder, role );
+        RepositoryFile f = repo.getFile( PATH );
+        if ( f != null ) {
+          repo.updateFile( f, data, "Studio Dashboards load-time queries" );
+        } else {
+          f = repo.createFile( folder.getId(), new RepositoryFile.Builder( "load-time-queries.json" ).build(), data, "Studio Dashboards load-time queries" );
+        }
+        lockDown( repo, f, role );
         return null;
       } );
     }
   };
+
+  private static void lockDown( IUnifiedRepository repo, RepositoryFile f, String role ) {
+    RepositoryFileAcl acl = repo.getAcl( f.getId() );
+    if ( !isAdminOnly( acl, role ) ) {
+      repo.updateAcl( adminOnly( acl, role ) );
+    }
+  }
 
   /** Pentaho's named database connections (Data Sources), through the platform's datasource service. */
   static final Connections PENTAHO_CONNECTIONS = name -> {

@@ -54,7 +54,7 @@ export function LoadQueriesEditor({ queries, onClose, onSaved }: { queries: Load
       onOpenChange={(o) => !o && onClose()}
       width={720}
       title="Load-time queries"
-      description="SQL that reads when a data source was last loaded, e.g. SELECT MAX(LOAD_TS) FROM ETL_AUDIT. Only administrators see or change these; dashboards name them. Each runs read-only, as one SELECT, for at most 10 s."
+      description="SQL that reads when a data source was last loaded, e.g. SELECT MAX(LOAD_TS) FROM ETL_AUDIT. Only administrators see or change these; dashboards name them. Each runs as one SELECT, for at most 10 s, at most once a minute. Not every database enforces a read-only session, so pick a connection whose database user can only read."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

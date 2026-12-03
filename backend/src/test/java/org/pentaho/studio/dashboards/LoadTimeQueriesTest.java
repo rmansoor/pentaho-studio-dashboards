@@ -74,6 +74,12 @@ class LoadTimeQueriesTest {
 
   static final class MemoryStore implements LoadTimeQueries.Store {
     String json;
+    boolean trusted = true;
+
+    @Override
+    public boolean trusted() {
+      return trusted;
+    }
 
     MemoryStore( String json ) {
       this.json = json;
@@ -168,5 +174,93 @@ class LoadTimeQueriesTest {
     LoadTimeQueryResource.Reply r = user.doRun( "etl" );
     assertEquals( 422, r.status );
     assertFalse( String.valueOf( r.body ).contains( "SECRET" ), String.valueOf( r.body ) );
+  }
+
+  @Test
+  void administratorsSeeWhyAQueryFailedUsersDoNot() {
+    LoadTimeQueries.Connections broken = name -> {
+      throw new java.sql.SQLException( "Table ORDERFACT not found in schema SECRET" );
+    };
+    assertTrue( String.valueOf( new LoadTimeQueryResource( new MemoryStore( SAVED ), broken, () -> true ).doRun( "etl" ).body ).contains( "SECRET" ) );
+    // a missing connection is a failure like any other: no names for users
+    LoadTimeQueryResource.Reply none = new LoadTimeQueryResource( new MemoryStore( SAVED ), name -> null, () -> false ).doRun( "etl" );
+    assertEquals( 422, none.status );
+    assertFalse( String.valueOf( none.body ).contains( "SampleData" ), String.valueOf( none.body ) );
+  }
+
+  @Test
+  void aListWhosePermissionsChangedIsNotRun() {
+    MemoryStore store = new MemoryStore( SAVED );
+    store.trusted = false;
+    int[] opened = { 0 };
+    LoadTimeQueries.Connections db = name -> {
+      opened[ 0 ]++;
+      return new FakeDb( Timestamp.valueOf( "2026-12-02 06:00:00" ) ).connection();
+    };
+    LoadTimeQueryResource.Reply r = new LoadTimeQueryResource( store, db, () -> false ).doRun( "etl" );
+    assertEquals( 409, r.status );
+    assertTrue( String.valueOf( r.body ).contains( "administrator saves the queries again" ), String.valueOf( r.body ) );
+    assertEquals( 0, opened[ 0 ], "no SQL runs" );
+    assertThrows( LoadTimeQueryResource.Untrusted.class, () -> LoadTimeQueryResource.runById( "etl", store, db, new LoadTimeQueryResource.RunCache( 1, () -> 0 ) ) );
+  }
+
+  @Test
+  void answersComeFromTheCacheForAMinuteAndOneRunAtATime() throws Exception {
+    long[] now = { 0 };
+    LoadTimeQueryResource.RunCache cache = new LoadTimeQueryResource.RunCache( 60_000, () -> now[ 0 ] );
+    int[] runs = { 0 };
+    java.util.concurrent.Callable<java.util.Date> run = () -> {
+      runs[ 0 ]++;
+      return new java.util.Date( runs[ 0 ] );
+    };
+    assertEquals( 1, cache.get( "a", run ).getTime() );
+    now[ 0 ] = 59_999;
+    assertEquals( 1, cache.get( "a", run ).getTime(), "still fresh" );
+    assertEquals( 2, cache.get( "b", run ).getTime(), "another query runs on its own" );
+    now[ 0 ] = 60_000;
+    assertEquals( 3, cache.get( "a", run ).getTime(), "stale after a minute" );
+    // a failure isn't kept
+    assertThrows( IllegalStateException.class, () -> cache.get( "c", () -> {
+      throw new IllegalStateException( "down" );
+    } ) );
+    assertEquals( 4, cache.get( "c", run ).getTime() );
+
+    // many viewers at once: one run
+    LoadTimeQueryResource.RunCache shared = new LoadTimeQueryResource.RunCache( 60_000, System::currentTimeMillis );
+    java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+    java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool( 8 );
+    try {
+      List<java.util.concurrent.Future<java.util.Date>> fs = new ArrayList<>();
+      for ( int i = 0; i < 8; i++ ) {
+        fs.add( pool.submit( () -> shared.get( "etl", () -> {
+          calls.incrementAndGet();
+          Thread.sleep( 50 );
+          return new java.util.Date( 7 );
+        } ) ) );
+      }
+      for ( java.util.concurrent.Future<java.util.Date> f : fs ) {
+        assertEquals( 7, f.get().getTime() );
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+    assertEquals( 1, calls.get() );
+  }
+
+  @Test
+  void theListGetsItsOwnAdministratorOnlyPermissions() {
+    org.pentaho.platform.api.repository2.unified.RepositoryFileSid admins = new org.pentaho.platform.api.repository2.unified.RepositoryFileSid( "Administrator", org.pentaho.platform.api.repository2.unified.RepositoryFileSid.Type.ROLE );
+    org.pentaho.platform.api.repository2.unified.RepositoryFileAcl inherited = new org.pentaho.platform.api.repository2.unified.RepositoryFileAcl.Builder( "f1", "admin", org.pentaho.platform.api.repository2.unified.RepositoryFileSid.Type.USER )
+      .entriesInheriting( true )
+      .ace( "Authenticated", org.pentaho.platform.api.repository2.unified.RepositoryFileSid.Type.ROLE, org.pentaho.platform.api.repository2.unified.RepositoryFilePermission.WRITE ).build();
+    assertFalse( LoadTimeQueries.isAdminOnly( inherited, "Administrator" ) );
+    org.pentaho.platform.api.repository2.unified.RepositoryFileAcl locked = LoadTimeQueries.adminOnly( inherited, "Administrator" );
+    assertFalse( locked.isEntriesInheriting() );
+    assertEquals( 1, locked.getAces().size() );
+    assertEquals( admins, locked.getAces().get( 0 ).getSid() );
+    assertEquals( "f1", locked.getId() );
+    assertTrue( LoadTimeQueries.isAdminOnly( locked, "Administrator" ) );
+    assertFalse( LoadTimeQueries.isAdminOnly( locked, "Admins" ), "another admin role name" );
+    assertFalse( LoadTimeQueries.isAdminOnly( null, "Administrator" ) );
   }
 }

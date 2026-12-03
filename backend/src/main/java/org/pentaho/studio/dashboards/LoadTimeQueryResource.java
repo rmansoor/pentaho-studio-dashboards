@@ -41,15 +41,21 @@ public class LoadTimeQueryResource {
   private final LoadTimeQueries.Store store;
   private final LoadTimeQueries.Connections connections;
   private final BooleanSupplier admin;
+  private final RunCache cache;
 
   public LoadTimeQueryResource() {
-    this( LoadTimeQueries.REPOSITORY, LoadTimeQueries.PENTAHO_CONNECTIONS, LoadTimeQueries::isAdmin );
+    this( LoadTimeQueries.REPOSITORY, LoadTimeQueries.PENTAHO_CONNECTIONS, LoadTimeQueries::isAdmin, CACHE );
   }
 
   LoadTimeQueryResource( LoadTimeQueries.Store store, LoadTimeQueries.Connections connections, BooleanSupplier admin ) {
+    this( store, connections, admin, new RunCache( 60_000, System::currentTimeMillis ) );
+  }
+
+  LoadTimeQueryResource( LoadTimeQueries.Store store, LoadTimeQueries.Connections connections, BooleanSupplier admin, RunCache cache ) {
     this.store = store;
     this.connections = connections;
     this.admin = admin;
+    this.cache = cache;
   }
 
   /** A status and a JSON body: what each endpoint answers, without needing a JAX-RS runtime (tests). */
@@ -100,8 +106,8 @@ public class LoadTimeQueryResource {
   }
 
   Reply doList() {
+    boolean isAdmin = admin.getAsBoolean();
     try {
-      boolean isAdmin = admin.getAsBoolean();
       List<Map<String, Object>> out = new ArrayList<>();
       for ( LoadTimeQueries.Query q : LoadTimeQueries.list( store ) ) {
         out.add( q.toJson( isAdmin ) );
@@ -112,7 +118,8 @@ public class LoadTimeQueryResource {
       return new Reply( 200, m );
     } catch ( Exception e ) {
       LOG.warn( "Couldn't read the load-time queries", e );
-      return Reply.error( 500, "Couldn't read the load-time queries: " + e.getMessage() );
+      // repository details only for administrators
+      return Reply.error( 500, "Couldn't read the load-time queries" + ( isAdmin ? ": " + e.getMessage() : "" ) );
     }
   }
 
@@ -151,24 +158,84 @@ public class LoadTimeQueryResource {
 
   Reply doRun( String id ) {
     try {
-      Date at = runById( id, store, connections );
+      Date at = runById( id, store, connections, cache );
       return answer( at );
-    } catch ( Json.BadRequest e ) {
-      return Reply.error( 404, e.getMessage() );
+    } catch ( NoSuchQuery e ) {
+      return Reply.error( 404, "There is no load-time query “" + id + "”" );
+    } catch ( Untrusted e ) {
+      LOG.warn( "Not running load-time query " + id + ": " + e.getMessage() );
+      return Reply.error( 409, admin.getAsBoolean() ? e.getMessage() : "The load-time query “" + id + "” can't run until an administrator saves the queries again" );
     } catch ( Exception e ) {
       LOG.warn( "Load-time query " + id + " failed", e );
-      // the SQL and connection details are the administrator's; users get a short reason
-      return Reply.error( 422, "The load-time query “" + id + "” failed" );
+      // the SQL, connection and database details are the administrator's; users get a short reason
+      return Reply.error( 422, "The load-time query “" + id + "” failed" + ( admin.getAsBoolean() ? ": " + rootMessage( e ) : "" ) );
     }
   }
 
+  /** No saved query has that id. */
+  static final class NoSuchQuery extends Exception {
+    NoSuchQuery( String id ) {
+      super( "There is no load-time query '" + id + "'" );
+    }
+  }
+
+  /** The stored list's permissions were changed, so it may hold SQL an administrator didn't write. */
+  static final class Untrusted extends Exception {
+    Untrusted() {
+      super( "The load-time query list's permissions were changed (it must be administrators only); save the queries again to restore them" );
+    }
+  }
+
+  /**
+   * Answers for a minute: every viewer's dashboard asks for the load time (badges refresh every 5 minutes), so the
+   * database sees at most one run per query a minute, and one at a time. Keyed by the query's SQL and connection too,
+   * so a saved change runs at once.
+   */
+  static final RunCache CACHE = new RunCache( 60_000, System::currentTimeMillis );
+
   /** A saved query's load time; also used by the PDF footer. */
   static Date runById( String id, LoadTimeQueries.Store store, LoadTimeQueries.Connections connections ) throws Exception {
+    return runById( id, store, connections, CACHE );
+  }
+
+  static Date runById( String id, LoadTimeQueries.Store store, LoadTimeQueries.Connections connections, RunCache cache ) throws Exception {
     LoadTimeQueries.Query q = LoadTimeQueries.find( LoadTimeQueries.list( store ), id );
     if ( q == null ) {
-      throw new Json.BadRequest( "There is no load-time query '" + id + "'" );
+      throw new NoSuchQuery( id );
     }
-    return LoadTimeQueries.run( q, connections );
+    if ( !store.trusted() ) {
+      throw new Untrusted();
+    }
+    return cache.get( q.id + '\u0000' + q.connection + '\u0000' + q.sql, () -> LoadTimeQueries.run( q, connections ) );
+  }
+
+  /** Recent answers per key, computed once at a time per key; failures aren't kept. */
+  static final class RunCache {
+    private final long ttlMs;
+    private final java.util.function.LongSupplier clock;
+    private final java.util.concurrent.ConcurrentHashMap<String, Object> locks = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, Object[]> answers = new java.util.concurrent.ConcurrentHashMap<>();
+
+    RunCache( long ttlMs, java.util.function.LongSupplier clock ) {
+      this.ttlMs = ttlMs;
+      this.clock = clock;
+    }
+
+    Date get( String key, java.util.concurrent.Callable<Date> run ) throws Exception {
+      Object[] hit = answers.get( key );
+      if ( hit != null && clock.getAsLong() - (Long) hit[ 0 ] < ttlMs ) {
+        return (Date) hit[ 1 ];
+      }
+      synchronized ( locks.computeIfAbsent( key, k -> new Object() ) ) {
+        hit = answers.get( key );
+        if ( hit != null && clock.getAsLong() - (Long) hit[ 0 ] < ttlMs ) {
+          return (Date) hit[ 1 ];
+        }
+        Date at = run.call();
+        answers.put( key, new Object[] { clock.getAsLong(), at } );
+        return at;
+      }
+    }
   }
 
   /** {"loadedAt":"yyyy-MM-ddTHH:mm:ss"} in the server's time, like the reporting plugin's dates, or null. */
