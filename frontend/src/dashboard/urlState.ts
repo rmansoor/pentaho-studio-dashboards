@@ -15,12 +15,25 @@ export const PREFIX = 'f.';
 
 const lastSegment = (u: string) => /\[((?:[^\]]|\]\])*)\]$/.exec(u)?.[1].replace(/]]/g, ']');
 
+const KEY = '||k:';
+
 function encodeValue(v: ParamValue): string {
+  // a member's key rides along (CWBA-141), so a shared link still filters a report column bound by key
+  if (v.key !== undefined) return `${v.u}||${v.c}${KEY}${v.key}`;
   if (v.u.startsWith('d:') || v.u.startsWith('n:') || v.u.startsWith('rel:') || v.u === v.c || lastSegment(v.u) === v.c) return v.u;
   return `${v.u}||${v.c}`;
 }
 
-function decodeValue(s: string): ParamValue | null {
+function decodeValue(raw: string): ParamValue | null {
+  if (!raw) return null;
+  const ki = raw.lastIndexOf(KEY);
+  const key = ki >= 0 ? raw.slice(ki + KEY.length) : undefined;
+  const s = ki >= 0 ? raw.slice(0, ki) : raw;
+  const v = decodePlain(s);
+  return v && key !== undefined && isMemberName(v.u) ? { ...v, key } : v;
+}
+
+function decodePlain(s: string): ParamValue | null {
   if (!s) return null;
   const i = s.lastIndexOf('||');
   const u = i >= 0 ? s.slice(0, i) : s;

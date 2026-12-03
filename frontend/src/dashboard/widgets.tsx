@@ -8,7 +8,7 @@ import { olapApi } from '@studio/common/lib/api';
 import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
-import { dateBoundLevels, interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
+import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, type ParamState } from './params';
 import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
 import { fmtNumber, kpiProblem, kpiResult, kpiSpec, rowsFromCellSet, type KpiResult } from './kpi';
@@ -86,8 +86,8 @@ export function AnalysisWidget({ widget, params, setParam, refreshKey, kpi }: Wi
         model={res.model}
         view={view}
         options={{ ...file.data.options, legend: file.data.options.legend === 'right' ? 'bottom' : file.data.options.legend }}
-        handlers={{ onMemberClick: (cell) => cell.member && linkToggle(widget, params, setParam, { u: cell.member.u, c: cell.member.c }) }}
-        onPoint={(cell) => cell?.member && linkToggle(widget, params, setParam, { u: cell.member.u, c: cell.member.c })}
+        handlers={{ onMemberClick: (cell) => cell.member && linkToggle(widget, params, setParam, memberValue(cell.member)) }}
+        onPoint={(cell) => cell?.member && linkToggle(widget, params, setParam, memberValue(cell.member))}
       />
       {selected && <span className="absolute right-1 top-1 rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-white">{selected}</span>}
     </div>
@@ -179,7 +179,7 @@ export function ReportWidget({ widget, params, setParam, refreshKey }: WidgetPro
         compact
         spec={{ ...file.data, options: { ...file.data.options, pageSize: 0 } }}
         lines={res.lines}
-        onCell={widget.linkParameter ? (_c, v) => v !== null && v !== undefined && linkToggle(widget, params, setParam, { u: String(v), c: String(v) }) : undefined}
+        onCell={widget.linkParameter ? (c, v) => { const pv = clickValue(c, v); if (pv) linkToggle(widget, params, setParam, pv); } : undefined}
       />
     </div>
   );

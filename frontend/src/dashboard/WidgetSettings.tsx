@@ -12,6 +12,7 @@ import { isValueControl, normalizeRange, rangeProblem } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { REFRESH_CHOICES, refreshLabel } from './refresh';
 import { kpiProblem, timeLevels } from './kpi';
+import { bindingWarnings } from './params';
 import { useSpecFile } from './widgets';
 
 /** All levels of a cube or all columns of a model, as binding targets. */
@@ -83,7 +84,7 @@ export function WidgetSettings({
       {w.type === 'prompt' && <PromptSettings w={w} patch={patch} paramNames={paramNames} />}
       {w.type === 'kpi' && w.path && <KpiSettings w={w} patch={patch} />}
       {w.type === 'prompt' && w.prompt && <NarrowedBy w={w} dashboard={dashboard} deps={deps} setDeps={setDeps} />}
-      {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') && w.path && <BindingSettings w={w} patch={patch} paramNames={paramNames} />}
+      {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') && w.path && <BindingSettings w={w} patch={patch} paramNames={paramNames} dashboard={dashboard} />}
       {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report' || w.type === 'embed') && (
         <Field label="Auto refresh" hint="Re-runs only this widget. The whole-dashboard interval is in the toolbar.">
           <Select
@@ -108,9 +109,10 @@ function ParamInput({ value, onChange, names }: { value: string; onChange: (v: s
   );
 }
 
-function BindingSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (p: Partial<DashboardWidget>) => void; paramNames: string[] }) {
+function BindingSettings({ w, patch, paramNames, dashboard }: { w: DashboardWidget; patch: (p: Partial<DashboardWidget>) => void; paramNames: string[]; dashboard: DashboardSpec }) {
   const targets = useTargets(w);
   const bindings = w.bindings ?? [];
+  const warnings = bindingWarnings({ ...dashboard, widgets: dashboard.widgets.map((x) => (x.id === w.id ? w : x)) }, w);
   const upd = (i: number, b: Partial<WidgetBinding>) => patch({ bindings: bindings.map((x, j) => (j === i ? { ...x, ...b } : x)) });
   return (
     <div className="mb-3 rounded-lg border border-line p-3">
@@ -124,6 +126,21 @@ function BindingSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: 
             {targets.map((t) => <option key={targetKey(t)} value={targetKey(t)}>{t.caption}</option>)}
           </select>
           <button aria-label="Remove" className="text-ink-faint hover:text-danger" onClick={() => patch({ bindings: bindings.filter((_, j) => j !== i) })}><X size={14} /></button>
+          {(b.match === 'key' || warnings.some((x) => x.index === i)) && (
+            <div className="col-span-3 -mt-1 flex flex-wrap items-center gap-2 pl-1 text-xs">
+              <label className="flex items-center gap-1.5 whitespace-nowrap text-ink-soft">
+                Match values from {b.target.kind === 'olapLevel' ? 'reports' : 'cubes'} by
+                <select className={cx(inputCls, 'h-7 w-auto py-0 text-xs')} value={b.match ?? 'caption'} aria-label="Match values by"
+                  onChange={(e) => upd(i, { match: e.target.value === 'key' ? 'key' : undefined })}>
+                  <option value="caption">caption</option>
+                  <option value="key">key</option>
+                </select>
+              </label>
+              {warnings.filter((x) => x.index === i).map((x) => (
+                <p key={x.text} role="note" className="basis-full text-[var(--hx-warning-fg,#b45309)]">{x.text}</p>
+              ))}
+            </div>
+          )}
         </div>
       ))}
       <Button size="sm" variant="ghost" disabled={!targets.length} onClick={() => patch({ bindings: [...bindings, { parameter: paramNames[0] ?? 'param1', target: targets[0] }] })}><Plus size={14} /> Listen to a parameter</Button>
