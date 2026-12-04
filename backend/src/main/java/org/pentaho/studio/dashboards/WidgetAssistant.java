@@ -1,0 +1,330 @@
+package org.pentaho.studio.dashboards;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.pentaho.studio.util.Json;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The natural-language widget builder (CWBA-151): "Sales by territory for the last 4 quarters as a stacked column"
+ * becomes a widget. A language model gets the request and the source's metadata (names, captions, types and date
+ * formats; never data rows) and answers with a small widget description, held to a JSON schema whose names are the
+ * source's own. It never writes MDX or SQL: the browser turns the description into an analysis or report and runs it
+ * as the user, so the user's permissions and row security apply.
+ */
+final class WidgetAssistant {
+  private WidgetAssistant() {
+  }
+
+  static final String DEFAULT_MODEL = "claude-opus-5-5";
+  /** Longest request accepted, and most names put into a schema (beyond that, names are checked after). */
+  static final int MAX_REQUEST = 1000;
+  static final int MAX_ENUM = 500;
+
+  /** The language model: system and user text, and a JSON schema the answer must follow. Answers the JSON text. */
+  interface Model {
+    String complete( String system, String user, Map<String, Object> schema ) throws Exception;
+  }
+
+  /** Thrown when the model's answer names something the source lacks, or the model can't help. */
+  static final class Unusable extends Exception {
+    Unusable( String message ) {
+      super( message );
+    }
+  }
+
+  // ------------------------------------------------------------------ settings
+
+  /** What administrators set: on or off, the model, and the API key (never sent back to the browser). */
+  static final class Settings {
+    final boolean enabled;
+    final String model;
+    final String apiKey;
+
+    Settings( boolean enabled, String model, String apiKey ) {
+      this.enabled = enabled;
+      this.model = model == null || model.isBlank() ? DEFAULT_MODEL : model.trim();
+      this.apiKey = apiKey == null ? "" : apiKey.trim();
+    }
+
+    static Settings parse( String json ) {
+      if ( json == null || json.isBlank() ) {
+        return new Settings( false, null, null );
+      }
+      JsonNode n = Json.parse( json );
+      return new Settings( n.path( "enabled" ).asBoolean( false ), Json.text( n, "model", null ), Json.text( n, "apiKey", null ) );
+    }
+
+    /** As stored (with the key). */
+    String toJson() {
+      ObjectNode o = Json.MAPPER.createObjectNode();
+      o.put( "enabled", enabled ).put( "model", model ).put( "apiKey", apiKey );
+      return o.toString();
+    }
+
+    /** As the browser sees it: whether a key is saved, not the key. */
+    Map<String, Object> view( boolean admin ) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put( "enabled", enabled && !apiKey.isEmpty() );
+      if ( admin ) {
+        m.put( "on", enabled );
+        m.put( "model", model );
+        m.put( "hasKey", !apiKey.isEmpty() );
+      }
+      return m;
+    }
+
+    /** These settings with an update from the admin form: a blank key keeps the saved one. */
+    Settings with( JsonNode update ) {
+      String key = Json.text( update, "apiKey", "" );
+      return new Settings( update.path( "enabled" ).asBoolean( enabled ), Json.text( update, "model", model ),
+        update.path( "clearKey" ).asBoolean( false ) ? "" : key.isBlank() ? apiKey : key );
+    }
+  }
+
+  // ------------------------------------------------------------------ schema
+
+  static final List<String> CHARTS = List.of( "table", "column", "stackedColumn", "pctColumn", "bar", "stackedBar", "line", "area",
+    "stackedArea", "pie", "donut", "scatter", "heatmap", "treemap" );
+  static final List<String> AGGREGATIONS = List.of( "NONE", "SUM", "AVERAGE", "COUNT", "COUNT_DISTINCT", "MINIMUM", "MAXIMUM" );
+  static final List<String> OPS = List.of( "EQUAL", "NOT_EQUAL", "IN", "NOT_IN", "GT", "GTE", "LT", "LTE", "BETWEEN", "CONTAINS", "BEGINSWITH" );
+
+  /** Names a source offers: level / measure unique names for a cube, "category|column" for a report model. */
+  static final class Names {
+    final Set<String> levels = new LinkedHashSet<>();
+    final Set<String> measures = new LinkedHashSet<>();
+    final Set<String> columns = new LinkedHashSet<>();
+    final boolean olap;
+
+    Names( JsonNode catalog ) {
+      olap = "olap".equals( Json.text( catalog, "kind", "" ) );
+      catalog.path( "levels" ).forEach( l -> levels.add( Json.text( l, "u", "" ) ) );
+      catalog.path( "measures" ).forEach( m -> measures.add( Json.text( m, "u", "" ) ) );
+      catalog.path( "columns" ).forEach( c -> columns.add( Json.text( c, "category", "" ) + "|" + Json.text( c, "id", "" ) ) );
+      levels.remove( "" );
+      measures.remove( "" );
+      columns.remove( "|" );
+    }
+  }
+
+  private static Map<String, Object> str() {
+    return Map.of( "type", "string" );
+  }
+
+  private static Map<String, Object> enumOf( Set<String> values ) {
+    return values.isEmpty() || values.size() > MAX_ENUM ? str() : Map.of( "type", "string", "enum", new ArrayList<>( values ) );
+  }
+
+  private static Map<String, Object> arrayOf( Map<String, Object> item ) {
+    return Map.of( "type", "array", "items", item );
+  }
+
+  private static Map<String, Object> object( Map<String, Object> props ) {
+    Map<String, Object> o = new LinkedHashMap<>();
+    o.put( "type", "object" );
+    o.put( "properties", props );
+    o.put( "required", new ArrayList<>( props.keySet() ) );
+    o.put( "additionalProperties", false );
+    return o;
+  }
+
+  private static Map<String, Object> nullable( Map<String, Object> schema ) {
+    return Map.of( "anyOf", List.of( schema, Map.of( "type", "null" ) ) );
+  }
+
+  /** The JSON schema of the answer for this source: every name is one of the source's own. */
+  static Map<String, Object> schema( JsonNode catalog ) {
+    Names n = new Names( catalog );
+    Map<String, Object> p = new LinkedHashMap<>();
+    p.put( "title", str() );
+    p.put( "problem", nullable( str() ) );
+    if ( n.olap ) {
+      Map<String, Object> level = enumOf( n.levels );
+      Map<String, Object> measure = enumOf( n.measures );
+      p.put( "chart", Map.of( "type", "string", "enum", CHARTS ) );
+      p.put( "rows", arrayOf( level ) );
+      p.put( "columns", arrayOf( level ) );
+      p.put( "measures", arrayOf( measure ) );
+      Map<String, Object> filter = new LinkedHashMap<>();
+      filter.put( "level", level );
+      filter.put( "members", arrayOf( str() ) );
+      filter.put( "exclude", Map.of( "type", "boolean" ) );
+      p.put( "filters", arrayOf( object( filter ) ) );
+      Map<String, Object> latest = new LinkedHashMap<>();
+      latest.put( "level", level );
+      latest.put( "count", Map.of( "type", "integer" ) );
+      p.put( "latest", nullable( object( latest ) ) );
+      Map<String, Object> top = new LinkedHashMap<>();
+      top.put( "level", level );
+      top.put( "count", Map.of( "type", "integer" ) );
+      top.put( "measure", measure );
+      top.put( "bottom", Map.of( "type", "boolean" ) );
+      p.put( "top", nullable( object( top ) ) );
+    } else {
+      Map<String, Object> column = enumOf( n.columns );
+      Map<String, Object> col = new LinkedHashMap<>();
+      col.put( "column", column );
+      col.put( "aggregation", Map.of( "type", "string", "enum", AGGREGATIONS ) );
+      p.put( "columns", arrayOf( object( col ) ) );
+      p.put( "groups", arrayOf( column ) );
+      Map<String, Object> filter = new LinkedHashMap<>();
+      filter.put( "column", column );
+      filter.put( "op", Map.of( "type", "string", "enum", OPS ) );
+      filter.put( "values", arrayOf( str() ) );
+      p.put( "filters", arrayOf( object( filter ) ) );
+      Map<String, Object> sort = new LinkedHashMap<>();
+      sort.put( "column", column );
+      sort.put( "descending", Map.of( "type", "boolean" ) );
+      p.put( "sort", nullable( object( sort ) ) );
+      p.put( "limit", nullable( Map.of( "type", "integer" ) ) );
+    }
+    return object( p );
+  }
+
+  // ------------------------------------------------------------------ prompt
+
+  static final String OLAP_INSTRUCTIONS = String.join( "\n",
+    "You turn a business user's request into one dashboard widget over an OLAP cube. The user message lists the cube's",
+    "levels (with their hierarchy and, for time levels, a date format) and measures. Answer with the widget description",
+    "the schema defines, using only names from the lists.",
+    "",
+    "- rows: the levels the request breaks the numbers down by (\"by territory\" -> the Territory level). Put a time level",
+    "  on the rows for a trend over time. columns: a second breakdown shown across (\"by year\" next to \"by territory\"),",
+    "  or none. Never put two levels of the same hierarchy on different axes.",
+    "- measures: at least one; the measure the request names, or the main amount (sales, revenue) when none is named.",
+    "- latest: \"the last 4 quarters\", \"past 12 months\" -> the time level and the count. It means the most recent periods",
+    "  that have data. Put that level on the rows (or columns) as well unless the request only wants a total.",
+    "- top: \"top 5 products by sales\" -> the level, count and measure (bottom true for \"worst\" or \"bottom\").",
+    "- filters: specific members the request names (\"for EMEA\", \"only Classic Cars\"), by their name as the user would",
+    "  say it, on the level they belong to; exclude true for \"except\" / \"excluding\".",
+    "- chart: the chart the request names; otherwise column for one breakdown, stackedColumn for two, line for a trend",
+    "  over time, table for many measures or a detailed list.",
+    "- title: a short title in the user's words, without the chart type.",
+    "- problem: null when the widget answers the request. When it can't be answered from this cube (data it doesn't",
+    "  hold, a calculation it can't make), say what's missing in one sentence and still return the closest widget.",
+    "If the message includes an error from a previous attempt, fix what caused it." );
+
+  static final String META_INSTRUCTIONS = String.join( "\n",
+    "You turn a business user's request into one report (a table) over a reporting model. The user message lists the",
+    "model's columns (category, id, caption, data type). Answer with the report description the schema defines, naming",
+    "columns as \"category|id\" exactly as listed.",
+    "",
+    "- columns: what the report shows, in order. Numbers that should add up per line get SUM (COUNT for counting rows,",
+    "  AVERAGE when asked); text and dates get NONE. A report with any aggregated column totals per distinct value of",
+    "  the NONE columns.",
+    "- groups: only when the request asks for sections (\"grouped by country\").",
+    "- filters: conditions the request states. Dates as yyyy-mm-dd; IN / NOT_IN take several values; BETWEEN two.",
+    "- sort and limit: \"top 10 customers by sales\" -> sort on that column descending and limit 10.",
+    "- title: a short title in the user's words.",
+    "- problem: null when the report answers the request; otherwise one sentence on what's missing, with the closest report.",
+    "If the message includes an error from a previous attempt, fix what caused it." );
+
+  /** The user message: the request, the source's metadata, and a previous attempt's answer and error, if any. */
+  static String message( String request, JsonNode catalog, JsonNode previous, String error ) {
+    StringBuilder sb = new StringBuilder();
+    sb.append( "Request: " ).append( request.trim() ).append( "\n\n" );
+    if ( "olap".equals( Json.text( catalog, "kind", "" ) ) ) {
+      sb.append( "Cube: " ).append( Json.text( catalog, "cube", "" ) ).append( "\nLevels (unique name | caption | hierarchy | date format):\n" );
+      catalog.path( "levels" ).forEach( l -> sb.append( "- " ).append( Json.text( l, "u", "" ) ).append( " | " ).append( Json.text( l, "caption", "" ) )
+        .append( " | " ).append( Json.text( l, "hierarchy", "" ) ).append( Json.text( l, "dateFormat", null ) == null ? "" : " | " + Json.text( l, "dateFormat", "" ) ).append( '\n' ) );
+      sb.append( "Measures (unique name | caption):\n" );
+      catalog.path( "measures" ).forEach( m -> sb.append( "- " ).append( Json.text( m, "u", "" ) ).append( " | " ).append( Json.text( m, "caption", "" ) ).append( '\n' ) );
+    } else {
+      sb.append( "Model: " ).append( Json.text( catalog, "model", "" ) ).append( "\nColumns (category|id | caption | data type):\n" );
+      catalog.path( "columns" ).forEach( c -> sb.append( "- " ).append( Json.text( c, "category", "" ) ).append( '|' ).append( Json.text( c, "id", "" ) )
+        .append( " | " ).append( Json.text( c, "caption", "" ) ).append( " | " ).append( Json.text( c, "dataType", "" ) ).append( '\n' ) );
+    }
+    if ( error != null && !error.isBlank() ) {
+      sb.append( "\nYour previous answer:\n" ).append( previous == null ? "(none)" : previous.toString() )
+        .append( "\nIt failed: " ).append( error.trim() ).append( '\n' );
+    }
+    return sb.toString();
+  }
+
+  // ------------------------------------------------------------------ the answer
+
+  /** Asks the model, and checks the answer names only what the source has (the schema already should). */
+  static JsonNode build( Model model, String request, JsonNode catalog, JsonNode previous, String error ) throws Exception {
+    if ( request == null || request.isBlank() ) {
+      throw new Unusable( "Describe the widget you want." );
+    }
+    if ( request.length() > MAX_REQUEST ) {
+      throw new Unusable( "That request is too long (at most " + MAX_REQUEST + " characters)." );
+    }
+    Names names = new Names( catalog );
+    if ( names.olap ? names.measures.isEmpty() : names.columns.isEmpty() ) {
+      throw new Unusable( "This source has nothing to build a widget from." );
+    }
+    String system = names.olap ? OLAP_INSTRUCTIONS : META_INSTRUCTIONS;
+    String text = model.complete( system, message( request, catalog, previous, error ), schema( catalog ) );
+    JsonNode answer;
+    try {
+      answer = Json.parse( text );
+    } catch ( RuntimeException e ) {
+      throw new Unusable( "The assistant's answer couldn't be read." );
+    }
+    check( answer, names );
+    return answer;
+  }
+
+  static void check( JsonNode a, Names n ) throws Unusable {
+    if ( n.olap ) {
+      if ( a.path( "measures" ).size() == 0 ) {
+        throw new Unusable( "The assistant didn't pick a measure." );
+      }
+      for ( String axis : new String[] { "rows", "columns" } ) {
+        for ( JsonNode l : a.path( axis ) ) {
+          need( n.levels, l.asText(), "level" );
+        }
+      }
+      for ( JsonNode m : a.path( "measures" ) ) {
+        need( n.measures, m.asText(), "measure" );
+      }
+      for ( JsonNode f : a.path( "filters" ) ) {
+        need( n.levels, Json.text( f, "level", "" ), "level" );
+      }
+      if ( a.path( "latest" ).isObject() ) {
+        need( n.levels, Json.text( a.path( "latest" ), "level", "" ), "level" );
+      }
+      if ( a.path( "top" ).isObject() ) {
+        need( n.levels, Json.text( a.path( "top" ), "level", "" ), "level" );
+        need( n.measures, Json.text( a.path( "top" ), "measure", "" ), "measure" );
+      }
+    } else {
+      if ( a.path( "columns" ).size() == 0 ) {
+        throw new Unusable( "The assistant didn't pick any columns." );
+      }
+      for ( JsonNode c : a.path( "columns" ) ) {
+        need( n.columns, Json.text( c, "column", "" ), "column" );
+      }
+      for ( JsonNode g : a.path( "groups" ) ) {
+        need( n.columns, g.asText(), "column" );
+      }
+      for ( JsonNode f : a.path( "filters" ) ) {
+        need( n.columns, Json.text( f, "column", "" ), "column" );
+      }
+      if ( a.path( "sort" ).isObject() ) {
+        need( n.columns, Json.text( a.path( "sort" ), "column", "" ), "column" );
+      }
+    }
+  }
+
+  private static void need( Set<String> known, String name, String what ) throws Unusable {
+    if ( !known.contains( name ) ) {
+      throw new Unusable( "The assistant named a " + what + " this source doesn't have (" + name + ")." );
+    }
+  }
+
+  /** The metadata kept for the log line: the source, not its full list of names. */
+  static String source( JsonNode catalog ) {
+    return "olap".equals( Json.text( catalog, "kind", "" ) )
+      ? Json.text( catalog, "catalog", "" ) + " / " + Json.text( catalog, "cube", "" )
+      : Json.text( catalog, "domain", "" ) + " / " + Json.text( catalog, "model", "" );
+  }
+}
