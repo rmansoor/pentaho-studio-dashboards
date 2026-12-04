@@ -148,6 +148,9 @@ function BindingSettings({ w, patch, paramNames, dashboard }: { w: DashboardWidg
         <span className="text-sm">On click, set</span>
         <ParamInput value={w.linkParameter ?? ''} onChange={(v) => patch({ linkParameter: v || null })} names={paramNames} />
       </div>
+      {w.linkParameter && w.type !== 'report' && (
+        <p className="mt-1 text-xs text-ink-soft">Shift-click adds more points. On charts, the brush tools (top right) select a range, an area or a lasso; a range of periods filters by its dates.</p>
+      )}
     </div>
   );
 }

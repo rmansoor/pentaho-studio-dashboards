@@ -30,4 +30,24 @@ describe('FilterBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
     expect(onClearAll).toHaveBeenCalled();
   });
+
+  it('names the widget a filter came from, and shows it when the chip is clicked (CWBA-145)', () => {
+    const onShowSource = vi.fn();
+    render(
+      <FilterBar
+        params={{ territory: [{ u: 'a', c: 'EMEA' }], year: [{ u: 'y', c: '2004' }] }}
+        parameters={parameters}
+        sourceOf={(k) => (k === 'territory' ? { id: 'w1', title: 'Sales by territory' } : undefined)}
+        onShowSource={onShowSource}
+        onClear={vi.fn()}
+        onClearAll={vi.fn()}
+      />,
+    );
+    const chip = screen.getByRole('button', { name: /Territory: EMEA · from Sales by territory/ });
+    fireEvent.click(chip);
+    expect(onShowSource).toHaveBeenCalledWith('w1');
+    // a filter set from a filter control has no source
+    expect(screen.queryByRole('button', { name: /year: 2004/ })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Active filters' }).textContent).toContain('year: 2004');
+  });
 });

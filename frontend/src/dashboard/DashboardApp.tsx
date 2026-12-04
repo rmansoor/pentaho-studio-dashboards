@@ -130,7 +130,29 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     [spec.parameters, spec.widgets],
   );
 
-  const setParam = useCallback((name: string, v: ParamValue[]) => setParams((p) => ({ ...p, [name]: v })), []);
+  // which widget's click or selection set each parameter (CWBA-145), for the filter chips
+  const [sources, setSources] = useState<Record<string, string>>({});
+  const setParam = useCallback((name: string, v: ParamValue[], from?: string) => {
+    setParams((p) => ({ ...p, [name]: v }));
+    setSources((s) => {
+      if (from && v.length) return s[name] === from ? s : { ...s, [name]: from };
+      if (!(name in s)) return s;
+      const { [name]: _, ...rest } = s;
+      return rest;
+    });
+  }, []);
+  const sourceOf = useCallback((name: string) => sources[name], [sources]);
+  // a chip's source widget is outlined for a moment
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!flash) return;
+    const t = window.setTimeout(() => setFlash(null), 1600);
+    return () => window.clearTimeout(t);
+  }, [flash]);
+  const showWidget = (id: string) => {
+    document.querySelector(`[data-widget-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    setFlash(id);
+  };
   const { keyFor, refreshAll, refreshWidget } = useDashboardRefresh(spec);
 
   // One page for now; page tabs arrive with CWBA-150.
@@ -208,7 +230,17 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         )}
       </AppHeader>
 
-      <FilterBar params={params} parameters={spec.parameters} onClear={(k) => setParam(k, [])} onClearAll={() => setParams(Object.fromEntries(Object.keys(params).map((k) => [k, []])))} />
+      <FilterBar
+        params={params}
+        parameters={spec.parameters}
+        sourceOf={(k) => spec.widgets.find((w) => w.id === sources[k])}
+        onShowSource={showWidget}
+        onClear={(k) => setParam(k, [])}
+        onClearAll={() => {
+          setParams(Object.fromEntries(Object.keys(params).map((k) => [k, []])));
+          setSources({});
+        }}
+      />
 
       <div ref={containerRef} className="min-h-0 flex-1 overflow-auto p-2">
         {!placed.length ? (
@@ -226,7 +258,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
               onLayoutChange={onLayoutChange}
             >
               {placed.map(({ widget: w }) => (
-                <div key={w.id} className="flex flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-sm">
+                <div key={w.id} data-widget-id={w.id} className={cx('flex flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-sm transition-shadow', flash === w.id && 'ring-2 ring-accent ring-offset-2')}>
                   {(w.showTitle || edit) && (
                     <div className={cx('flex h-9 shrink-0 items-center gap-1 px-2', w.showTitle && 'border-b border-line')}>
                       {edit && <GripVertical size={14} className="widget-drag cursor-move text-ink-faint" />}
@@ -236,7 +268,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                     </div>
                   )}
                   <div className="relative min-h-0 flex-1 p-1.5">
-                    <WidgetBody widget={w} params={params} setParam={setParam} refreshKey={keyFor(w.id)} spec={spec} />
+                    <WidgetBody widget={w} params={params} setParam={setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} />
                     {!(w.showTitle || edit) && DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} floating />}
                   </div>
                 </div>
