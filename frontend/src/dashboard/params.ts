@@ -160,6 +160,14 @@ export function ensureParam(spec: DashboardSpec, name: string): DashboardSpec {
   return { ...spec, parameters: [...spec.parameters, { name, label: name, type: 'members', defaults: [] }] };
 }
 
+/**
+ * A widget title with {name} placeholders filled in (imported Dashboard Designer panels use them, e.g. "Orders by
+ * Country {territory}"); a placeholder for a parameter with no value disappears (CWBA-144).
+ */
+export function interpolateTitle(title: string, params: ParamState): string {
+  return title.replace(/\{([\w-]+)\}/g, (m, n: string) => (n in params ? (params[n].length ? valueText(params[n]) : '') : m)).replace(/\s{2,}/g, ' ').trim();
+}
+
 /** Text widgets may show parameter values with {name}. */
 export function interpolate(text: string, params: ParamState): string {
   return text.replace(/\{([\w-]+)\}/g, (_, n: string) => (params[n]?.length ? valueText(params[n]) : 'All'));
