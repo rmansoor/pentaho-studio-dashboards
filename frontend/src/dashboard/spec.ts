@@ -9,6 +9,7 @@ import type {
   DashboardWidget,
 } from '@studio/common/lib/types';
 import { layoutFor } from './responsive';
+import { moveToPage } from './pages';
 
 /** The .xboard format this build writes. Older files are upgraded by migrateDashboard as they are opened. */
 export const DASHBOARD_VERSION = 2;
@@ -80,8 +81,24 @@ function fromV1(s: DashboardSpecV1): DashboardSpec {
  * the first page; parameters typed.
  */
 function repair(s: DashboardSpec): DashboardSpec {
-  const widgets = Array.isArray(s.widgets) ? s.widgets : [];
-  const ids = new Set(widgets.map((w) => w.id));
+  const ids = new Set((Array.isArray(s.widgets) ? s.widgets : []).map((w) => w.id));
+  const owner = new Map<string, string>(); // widget id -> page id (or 'container:<id>'), from the lg layouts
+  // containers claim their widgets first (CWBA-150): each once, never a container or section, never itself
+  const types = new Map((Array.isArray(s.widgets) ? s.widgets : []).map((w) => [w.id, w.type]));
+  const widgets = (Array.isArray(s.widgets) ? s.widgets : []).map((w) => {
+    if (w.type !== 'container') return w;
+    const tabs = (w.container?.tabs?.length ? w.container.tabs : [{ id: `${w.id}-t1`, title: 'Tab 1', layout: [] }]).map((t, n) => ({
+      id: t.id || `${w.id}-t${n + 1}`,
+      title: t.title ?? `Tab ${n + 1}`,
+      layout: (Array.isArray(t.layout) ? t.layout : []).filter((it) => {
+        const ty = types.get(it.i);
+        if (!ty || ty === 'container' || ty === 'section' || owner.has(it.i)) return false;
+        owner.set(it.i, `container:${w.id}`);
+        return true;
+      }),
+    }));
+    return { ...w, container: { style: w.container?.style === 'tabs' ? ('tabs' as const) : ('card' as const), tabs } };
+  });
   const pages: DashboardPage[] = (Array.isArray(s.pages) && s.pages.length ? s.pages : [newPage(1)]).map((p, n) => ({
     ...p,
     id: p.id || `p${n + 1}`,
@@ -89,7 +106,6 @@ function repair(s: DashboardSpec): DashboardSpec {
     layouts: { ...p.layouts, lg: Array.isArray(p.layouts?.lg) ? p.layouts.lg : [] },
   }));
 
-  const owner = new Map<string, string>(); // widget id -> page id, from the lg layouts
   for (const p of pages) {
     p.layouts.lg = p.layouts.lg.filter((it) => {
       if (!ids.has(it.i) || owner.has(it.i)) return false;
@@ -162,8 +178,18 @@ export function duplicateWidget(spec: DashboardSpec, widgetId: string): Dashboar
   return { ...spec, widgets: [...spec.widgets, copy], pages };
 }
 
-/** Removes a widget and its place in every layout. */
+/**
+ * Removes a widget and its place in every layout. A removed container's widgets aren't lost: they go to the bottom of
+ * the container's page (CWBA-150).
+ */
 export function removeWidget(spec: DashboardSpec, widgetId: string): DashboardSpec {
+  const gone = spec.widgets.find((w) => w.id === widgetId);
+  if (gone?.container) {
+    const page = pageOf(spec, widgetId) ?? spec.pages[0];
+    let next: DashboardSpec = spec;
+    for (const t of gone.container.tabs) for (const it of t.layout) next = moveToPage(next, it.i, page.id);
+    spec = next;
+  }
   const pages = spec.pages.map((p) => {
     const layouts = { ...p.layouts };
     for (const bp of BREAKPOINTS) {
@@ -172,7 +198,10 @@ export function removeWidget(spec: DashboardSpec, widgetId: string): DashboardSp
     }
     return { ...p, layouts: layouts as DashboardPage['layouts'] };
   });
-  return { ...spec, widgets: spec.widgets.filter((w) => w.id !== widgetId), pages };
+  const widgets = spec.widgets
+    .filter((w) => w.id !== widgetId)
+    .map((w) => (w.container?.tabs.some((t) => t.layout.some((it) => it.i === widgetId)) ? { ...w, container: { ...w.container, tabs: w.container.tabs.map((t) => ({ ...t, layout: t.layout.filter((it) => it.i !== widgetId) })) } } : w));
+  return { ...spec, widgets, pages };
 }
 
 /**
