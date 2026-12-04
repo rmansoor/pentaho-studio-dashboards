@@ -25,6 +25,7 @@ import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
+import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.common.PluginTables;
 import org.pentaho.studio.render.AlertRule;
 import org.pentaho.studio.render.ChartImages;
@@ -77,21 +78,91 @@ public class DashboardRenderer {
     TableData run( JsonNode file, StudioParams params ) throws Exception;
   }
 
+  /**
+   * The source's last load time (CWBA-189): the latest value of the dashboard's {@code freshness.sourceLoad} column.
+   * In the server a report-model query through Studio Reporting's {@code xtable.query} bean; replaceable in tests.
+   */
+  public interface LoadTimeSource {
+    Date loadedAt( JsonNode sourceLoad ) throws Exception;
+  }
+
   /** Document kind to the file extension whose plugin runs it. */
   static final Map<String, String> EXTENSION = Map.of( "analysis", "xview", "report", "xtable" );
 
   private final TableSource tables;
   private final FileReader files;
+  private final LoadTimeSource loadTimes;
+  /** When the source was last loaded, if the dashboard names a load-time column (CWBA-189). */
+  private Date sourceLoaded;
   /** When this run's first widget query started: the data's as-of time in the footer (CWBA-143). */
   private Date dataAsOf;
 
   public DashboardRenderer() {
-    this( DashboardRenderer::runInOwningPlugin, DashboardRenderer::readRepositoryJson );
+    this( DashboardRenderer::runInOwningPlugin, DashboardRenderer::readRepositoryJson, DashboardRenderer::queryLoadTime );
   }
 
   public DashboardRenderer( TableSource tables, FileReader files ) {
+    this( tables, files, src -> null );
+  }
+
+  public DashboardRenderer( TableSource tables, FileReader files, LoadTimeSource loadTimes ) {
     this.tables = tables;
     this.files = files;
+    this.loadTimes = loadTimes;
+  }
+
+  /**
+   * The load time for {@code freshness.sourceLoad}: an administrator's named SQL query ({@code kind: "sql"}), or MAX of
+   * a report-model column through Studio Reporting's query bean, in the caller's session.
+   */
+  static Date queryLoadTime( JsonNode src ) throws Exception {
+    if ( "sql".equals( Json.text( src, "kind", "" ) ) ) {
+      return LoadTimeQueryResource.runById( Json.text( src, "query", "" ), LoadTimeQueries.REPOSITORY, LoadTimeQueries.PENTAHO_CONNECTIONS );
+    }
+    ObjectNode body = JsonNodeFactory.instance.objectNode();
+    body.put( "domain", Json.text( src, "domain", "" ) );
+    body.put( "model", Json.text( src, "model", "" ) );
+    ObjectNode col = body.putArray( "columns" ).addObject();
+    col.put( "column", Json.text( src, "column", "" ) );
+    col.put( "aggregation", "MAXIMUM" );
+    body.put( "limit", 1 );
+    JsonNode cell = Json.parse( PluginQueries.run( "xtable", body.toString() ) ).path( "rows" ).path( 0 ).path( 0 );
+    return parseLoadTime( cell );
+  }
+
+  /** A load time from a query cell: the reporting plugin's local "yyyy-MM-ddTHH:mm:ss", a date, or ms. */
+  static Date parseLoadTime( JsonNode cell ) {
+    if ( cell.isNumber() ) {
+      return cell.asLong() > 0 ? new Date( cell.asLong() ) : null;
+    }
+    String v = cell.asText( "" );
+    for ( String pattern : new String[] { "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd" } ) {
+      if ( v.length() == pattern.replace( "'", "" ).length() ) {
+        try {
+          SimpleDateFormat f = new SimpleDateFormat( pattern );
+          f.setLenient( false );
+          return f.parse( v );
+        } catch ( java.text.ParseException e ) {
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+
+  /** The load time, or null when none is configured or the query fails (the footer then leaves it out). */
+  private Date sourceLoaded( JsonNode dash ) {
+    JsonNode src = dash.path( "freshness" ).path( "sourceLoad" );
+    boolean sql = "sql".equals( Json.text( src, "kind", "" ) );
+    if ( !src.isObject() || Json.text( src, sql ? "query" : "column", "" ).isBlank() ) {
+      return null;
+    }
+    try {
+      return loadTimes.loadedAt( src );
+    } catch ( Exception e ) {
+      LOG.warn( "Couldn't read the source load time for the PDF footer: " + e.getMessage() );
+      return null;
+    }
   }
 
   static TableData runInOwningPlugin( JsonNode file, StudioParams params ) throws Exception {
@@ -120,6 +191,7 @@ public class DashboardRenderer {
     Document doc = new Document( PageSize.A4.rotate(), 28, 28, 28, 36 );
     PdfWriter writer = PdfWriter.getInstance( doc, out );
     Date runAt = new Date();
+    sourceLoaded = sourceLoaded( dash );
     writer.setPageEvent( new Footer( runAt ) );
     String title = Json.text( dash, "title", "Dashboard" );
     doc.addTitle( title );
@@ -327,10 +399,14 @@ public class DashboardRenderer {
   }
 
   /** One tile per numeric column: the single row's value, else the grand total, else the sum. */
-  /** The text at the foot of every page (CWBA-143): when the PDF ran, how current its data is, the page number. */
-  static String footerText( Date runAt, Date dataAsOf, int page ) {
+  /**
+   * The text at the foot of every page (CWBA-143): when the PDF ran, how current its data is, when the source was
+   * last loaded (CWBA-189, when known), the page number.
+   */
+  static String footerText( Date runAt, Date dataAsOf, Date sourceLoaded, int page ) {
     SimpleDateFormat f = new SimpleDateFormat( "yyyy-MM-dd HH:mm" );
-    return "Run " + f.format( runAt ) + ( dataAsOf == null ? "" : "  ·  Data as of " + f.format( dataAsOf ) ) + "  ·  Page " + page;
+    return "Run " + f.format( runAt ) + ( dataAsOf == null ? "" : "  ·  Data as of " + f.format( dataAsOf ) )
+      + ( sourceLoaded == null ? "" : "  ·  Source loaded " + f.format( sourceLoaded ) ) + "  ·  Page " + page;
   }
 
   /** Writes {@link #footerText} under each page's content. */
@@ -346,7 +422,7 @@ public class DashboardRenderer {
     public void onEndPage( PdfWriter writer, Document document ) {
       Rectangle page = document.getPageSize();
       ColumnText.showTextAligned( writer.getDirectContent(), Element.ALIGN_RIGHT,
-        new Phrase( footerText( runAt, dataAsOf, writer.getPageNumber() ), font ), page.getRight( 28 ), page.getBottom( 18 ), 0 );
+        new Phrase( footerText( runAt, dataAsOf, sourceLoaded, writer.getPageNumber() ), font ), page.getRight( 28 ), page.getBottom( 18 ), 0 );
     }
   }
 
