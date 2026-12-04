@@ -8,7 +8,8 @@ vi.mock('@studio/common/lib/api', async (orig) => ({ ...(await orig<object>()), 
 
 const { dashboardExec } = await import('./exec');
 
-const FILES: Record<string, unknown> = { '/a.xview': ANALYSIS, '/r.xtable': REPORT };
+const WHATIF = { ...ANALYSIS, measures: [...ANALYSIS.measures, { id: 'proj', kind: 'calc' as const, caption: 'Projected sales', expression: '[Measures].[Sales] * (1 + Param("price", 0) / 100)' }] };
+const FILES: Record<string, unknown> = { '/a.xview': ANALYSIS, '/r.xtable': REPORT, '/w.xview': WHATIF };
 beforeEach(() => {
   vi.clearAllMocks();
   io.read.mockImplementation(async (p: string) => {
@@ -135,5 +136,17 @@ describe('dashboardExec (snapshots the server runs scheduled dashboards with)', 
       expect(snap.query.filters).toEqual([expect.objectContaining({ column: 'BC_ORDERS_ORDERDATE', param: 'period' })]);
       expect(widgets.r).toBeUndefined();
     });
+  });
+
+  it('snapshots what-if formulas with a marker holding the default, and the slider\'s bounds (CWBA-148)', async () => {
+    const price = [{ name: 'price', label: 'Price change %', type: 'scenario' as const, defaults: [{ u: 'n:5', c: '+5' }] }];
+    const slider = widget({ id: 's', type: 'prompt', prompt: { parameter: 'price', control: 'scenario', multi: false, source: { type: 'static', values: [] }, range: { min: -20, max: 20, step: 1 } } });
+    const spec = dashboard([slider, widget({ id: 'w', type: 'analysis', path: '/w.xview' }), widget({ id: 'plain', type: 'analysis', path: '/a.xview' })], price);
+    const { widgets } = await dashboardExec(spec, new QueryClient());
+    const snap = widgets.w as { mdx: string; params: { name: string }[] };
+    expect(snap.mdx).toContain('[Measures].[Sales] * (1 + /*@p:price*/5/*@/p*/ / 100)');
+    expect(snap.params).toEqual([{ name: 'price', label: 'Price change %', type: 'number', values: [{ u: 'n:5', c: '5' }], min: -20, max: 20 }]);
+    // an analysis that doesn't use it needs no snapshot
+    expect(widgets.plain).toBeUndefined();
   });
 });

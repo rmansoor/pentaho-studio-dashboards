@@ -6,6 +6,7 @@ import type { AnalysisSpec, CubeMeta, DashboardSpec, DashboardWidget, ReportSpec
 import { reportExec, type ColumnBinding } from '@studio/common/report/reportModel';
 import { kpiProblem, kpiSpec } from './kpi';
 import { canWindow, dateColumnOf, periodKpiConfig, timeLevelOf, windowMeasuresOver, type DashboardTime } from './time';
+import { scenarioExec, usesScenario } from './scenario';
 
 /**
  * What the server needs to put the dashboard period on a widget when a schedule runs (CWBA-196): the parameter
@@ -40,12 +41,14 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
   // widgets run with their own saved filters on the server. The dashboard period is the exception: the server works
   // its window out when the schedule runs.
   const memberParam = (name: string) => name !== time?.parameter && (spec.parameters.find((p) => p.name === name)?.type ?? 'members') === 'members';
+  const scenarios = spec.parameters.some((p) => p.type === 'scenario');
   for (const w of spec.widgets) {
     if (!w.path || !['analysis', 'kpi', 'report'].includes(w.type)) continue;
     // a configured KPI tile always needs its derived query on the server; other widgets when bound or time-aware
     const kpiTile = w.type === 'kpi' && !!w.kpi?.measure;
     const bound = (w.bindings ?? []).filter((b) => memberParam(b.parameter));
-    if (!bound.length && !kpiTile && !time) continue;
+    // what-if sliders (CWBA-148) reach any analysis whose formulas use them, bound or not
+    if (!bound.length && !kpiTile && !time && !scenarios) continue;
     try {
       const file = await qc.fetchQuery({ queryKey: ['file', w.path], queryFn: () => readJsonFile<AnalysisSpec | ReportSpec>(w.path!), staleTime: 60_000 });
       if (file.kind === 'analysis') {
@@ -56,20 +59,26 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
             : [],
         );
         const pl = time ? periodLevel(w, time, file, meta) : null;
-        let base: AnalysisSpec = file;
+        // what-if references become markers the server fills with the schedule's number
+        const scen = usesScenario(file) ? scenarioExec(file, spec) : { spec: file, params: [] };
+        let base: AnalysisSpec = scen.spec;
         let period: PeriodExec | undefined;
         let kpi = w.kpi;
         if (time && pl) {
           // no values: the server fills the marker with the window's periods
           bindings.push({ param: time.parameter, label: label(time.parameter), level: pl.level, hierarchy: pl.hierarchy, caption: pl.caption, values: [] });
-          base = windowMeasuresOver(file, pl.hierarchy, pl.level, `/*@p:${time.parameter}*/{${pl.level}.Members}/*@/p*/`, canWindow(meta));
+          base = windowMeasuresOver(base, pl.hierarchy, pl.level, `/*@p:${time.parameter}*/{${pl.level}.Members}/*@/p*/`, canWindow(meta));
           if (kpiTile) kpi = periodKpiConfig(w.kpi!);
           period = { param: time.parameter, kind: 'olap', level: pl.level, hierarchy: pl.hierarchy, dateFormat: pl.dateFormat, onRows: file.rows.some((l) => l.hierarchy === pl.hierarchy), ...(kpiTile ? { kpi } : {}) };
         }
-        if (!bindings.length && !kpiTile) continue;
+        if (!bindings.length && !kpiTile && !scen.params.length) continue;
+        const exec = (s: AnalysisSpec) => {
+          const e = analysisExec(s, meta, bindings);
+          return { ...e, params: [...e.params, ...scen.params], ...(period ? { period } : {}) };
+        };
         if (kpiTile) {
-          if (!kpiProblem(kpi, meta)) widgets[w.id] = { ...analysisExec(kpiSpec(base, meta, kpi!), meta, bindings), ...(period ? { period } : {}) };
-        } else if (base.measures.length) widgets[w.id] = { ...analysisExec(base, meta, bindings), ...(period ? { period } : {}) };
+          if (!kpiProblem(kpi, meta)) widgets[w.id] = exec(kpiSpec(base, meta, kpi!));
+        } else if (base.measures.length) widgets[w.id] = exec(base);
       } else if (file.kind === 'report') {
         const bindings: ColumnBinding[] = bound.flatMap((b) =>
           b.target.kind === 'metaColumn'

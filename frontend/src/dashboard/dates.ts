@@ -165,10 +165,11 @@ export function paramTypeFor(control: PromptControl): DashboardParamType {
   if (control === 'date') return 'date';
   if (control === 'dateRange' || control === 'relative') return 'dateRange';
   if (control === 'number') return 'number';
+  if (control === 'scenario') return 'scenario';
   if (control === 'text') return 'text';
   return 'members';
 }
-export const isValueControl = (c: PromptControl) => c === 'date' || c === 'dateRange' || c === 'relative' || c === 'number';
+export const isValueControl = (c: PromptControl) => c === 'date' || c === 'dateRange' || c === 'relative' || c === 'number' || c === 'scenario';
 
 /** Number-range settings made safe: finite bounds, min below max, a positive step. */
 export function normalizeRange(r?: { min?: number; max?: number; step?: number }): { min: number; max: number; step: number } {
