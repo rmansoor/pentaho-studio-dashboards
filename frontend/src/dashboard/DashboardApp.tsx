@@ -16,6 +16,7 @@ import {
   Check,
   Link2,
   TimerReset,
+  FileInput,
   Clock3,
   Settings2,
   SquareArrowOutUpRight,
@@ -38,8 +39,10 @@ import { TimeBar } from './TimeBar';
 import { DEFAULT_PERIOD, resolvedParams, timeWindows, type Compare } from './time';
 import { withScenarioDefaults } from './scenario';
 import { FreshnessBadge } from './FreshnessBadge';
-import { FreshnessContext, STALE_CHOICES, createFreshnessStore, staleLabel } from './freshness';
-import { ensureParam, initialParams, setParamType, type ParamState } from './params';
+import { FreshnessContext, STALE_CHOICES, createFreshnessStore, sourceLoadLabel, staleLabel, useSourceLoad, withStaleAfter } from './freshness';
+import { SourceLoadDialog } from './SourceLoadDialog';
+import { ensureParam, initialParams, interpolateTitle, setParamType, type ParamState } from './params';
+import { ImportDialog } from './importer/ImportDialog';
 import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
 import { REFRESH_CHOICES, refreshLabel, useDashboardRefresh } from './refresh';
 import { WidgetBody } from './widgets';
@@ -102,9 +105,12 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   };
   const [settings, setSettings] = useState<DashboardWidget | null>(null);
   const [openDlg, setOpenDlg] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const qc = useQueryClient();
   const { width, containerRef, mounted } = useContainerWidth();
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [sourceLoadOpen, setSourceLoadOpen] = useState(false);
+  const sourceLoad = useSourceLoad(spec.freshness?.sourceLoad, spec.freshness?.staleFrom);
   // Saved with the dashboard: query snapshots for parameter-bound widgets, so the server can render it.
   const { setPrepare } = file;
   useEffect(() => {
@@ -242,11 +248,13 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             <Menu
               items={[
                 { label: 'Warn when data is older than', disabled: true },
-                ...STALE_CHOICES.map((n) => ({ label: staleLabel(n), checked: (spec.freshness?.staleAfterMinutes ?? 0) === n, onSelect: () => set((s) => ({ ...s, freshness: n ? { ...s.freshness, staleAfterMinutes: n } : undefined })) })),
+                ...STALE_CHOICES.map((n) => ({ label: staleLabel(n), checked: (spec.freshness?.staleAfterMinutes ?? 0) === n, onSelect: () => set((s) => ({ ...s, freshness: withStaleAfter(s.freshness, n) })) })),
+                { label: spec.freshness?.sourceLoad ? `Source load time: ${sourceLoadLabel(spec.freshness.sourceLoad)}…` : 'Source load time…', onSelect: () => setSourceLoadOpen(true) },
               ]}
               trigger={<IconButton label="Data freshness"><Clock3 size={17} /></IconButton>}
             />
             {!spec.time && <IconButton label="Add a period control (applies to every time-aware widget)" onClick={addPeriod}><CalendarRange size={17} /></IconButton>}
+            <IconButton label="Import Dashboard Designer file" onClick={() => setImportOpen(true)}><FileInput size={17} /></IconButton>
             <Menu items={(['light', 'dark', 'slate', 'ocean'] as const).map((t) => ({ label: t[0].toUpperCase() + t.slice(1), checked: spec.theme === t, onSelect: () => set((s) => ({ ...s, theme: t })) }))} trigger={<IconButton label="Theme"><Palette size={17} /></IconButton>} />
           </>
         )}
@@ -297,14 +305,14 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                   {(w.showTitle || edit) && (
                     <div className={cx('flex h-9 shrink-0 items-center gap-1 px-2', w.showTitle && 'border-b border-line')}>
                       {edit && <GripVertical size={14} className="widget-drag cursor-move text-ink-faint" />}
-                      <span className={cx('widget-drag min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? w.title : `${w.title} (title hidden)`}</span>
-                      {DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} />}
+                      <span className={cx('widget-drag min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? (edit ? w.title : interpolateTitle(w.title, params)) : `${w.title} (title hidden)`}</span>
+                      {DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} />}
                       <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={`${w.title} menu`} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
                     </div>
                   )}
                   <div className="relative min-h-0 flex-1 p-1.5">
                     <WidgetBody widget={w} params={widgetParams} setParam={setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
-                    {!(w.showTitle || edit) && DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} floating />}
+                    {!(w.showTitle || edit) && DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} floating />}
                   </div>
                 </div>
               ))}
@@ -314,7 +322,9 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       </div>
 
       <WidgetSettings open={!!settings} onClose={() => setSettings(null)} widget={settings} dashboard={spec} onSave={saveWidget} />
+      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onOpenDashboard={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title="Open" initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
+      <SourceLoadDialog open={sourceLoadOpen} onClose={() => setSourceLoadOpen(false)} freshness={spec.freshness} onSave={(freshness) => set((s) => ({ ...s, freshness }))} />
       <ScheduleDialog open={scheduleOpen} onClose={() => setScheduleOpen(false)} path={file.dirty ? null : file.path} title={spec.title} params={scheduleParams} />
       <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xboard']} title="Save dashboard as" initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
     </div>

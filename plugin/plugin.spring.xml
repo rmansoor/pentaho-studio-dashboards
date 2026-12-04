@@ -35,6 +35,10 @@
   <!-- REST API: /pentaho/plugin/studio-dashboards/api/* -->
   <bean id="api" class="org.pentaho.platform.web.servlet.JAXRSPluginServlet"/>
   <bean class="org.pentaho.studio.dashboards.SystemResource"/>
+  <!-- CWBA-140: a dashboard's widget queries in one request, through the owning plugins' <ext>.query beans -->
+  <bean class="org.pentaho.studio.dashboards.QueryResource"/>
+  <!-- Administrators' load-time queries (CWBA-189) -->
+  <bean class="org.pentaho.studio.dashboards.LoadTimeQueryResource"/>
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
   <bean id="xboard.backgroundExecution" class="org.pentaho.studio.dashboards.DashboardBackgroundAction" scope="prototype"/>
