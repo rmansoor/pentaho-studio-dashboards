@@ -289,6 +289,7 @@ public class DashboardRenderer {
           if ( override != null ) {
             t.view = override;
           }
+          t.view = chartView( t );
           if ( kpiTile ) {
             cell.addElement( KpiTile.render( t, kpi, width ) );
           } else if ( "kpi".equals( type ) ) {
@@ -332,6 +333,21 @@ public class DashboardRenderer {
       cell.addElement( new Paragraph( "Could not render this widget: " + ( e.getMessage() == null ? e.getClass().getSimpleName()
         : e.getMessage() ), soft ) );
     }
+  }
+
+  /**
+   * The chart type a PDF draws. A line or area through a single point draws nothing on the server's chart (the browser
+   * shows a dot), which is common under a short dashboard period ("quarter to date" by quarter), so it becomes columns.
+   */
+  static String chartView( TableData t ) {
+    if ( !List.of( "line", "area", "stackedArea" ).contains( String.valueOf( t.view ) ) ) {
+      return t.view;
+    }
+    int points = 0;
+    for ( TableData.Row r : t.rows ) {
+      points += r.kind == TableData.RowKind.DATA ? 1 : 0;
+    }
+    return points < 2 ? "column" : t.view;
   }
 
   /** The chart type the widget shows: its own override, else the document's. */
