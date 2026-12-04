@@ -16,6 +16,7 @@ import {
   Check,
   Link2,
   TimerReset,
+  FileInput,
   Clock3,
   Settings2,
   SquareArrowOutUpRight,
@@ -36,7 +37,8 @@ import { FilterBar } from './FilterBar';
 import { FreshnessBadge } from './FreshnessBadge';
 import { FreshnessContext, STALE_CHOICES, createFreshnessStore, sourceLoadLabel, staleLabel, useSourceLoad, withStaleAfter } from './freshness';
 import { SourceLoadDialog } from './SourceLoadDialog';
-import { ensureParam, initialParams, setParamType, type ParamState } from './params';
+import { ensureParam, initialParams, interpolateTitle, setParamType, type ParamState } from './params';
+import { ImportDialog } from './importer/ImportDialog';
 import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
 import { REFRESH_CHOICES, refreshLabel, useDashboardRefresh } from './refresh';
 import { WidgetBody } from './widgets';
@@ -99,6 +101,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   };
   const [settings, setSettings] = useState<DashboardWidget | null>(null);
   const [openDlg, setOpenDlg] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const qc = useQueryClient();
   const { width, containerRef, mounted } = useContainerWidth();
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -199,6 +202,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
               ]}
               trigger={<IconButton label="Data freshness"><Clock3 size={17} /></IconButton>}
             />
+            <IconButton label="Import Dashboard Designer file" onClick={() => setImportOpen(true)}><FileInput size={17} /></IconButton>
             <Menu items={(['light', 'dark', 'slate', 'ocean'] as const).map((t) => ({ label: t[0].toUpperCase() + t.slice(1), checked: spec.theme === t, onSelect: () => set((s) => ({ ...s, theme: t })) }))} trigger={<IconButton label="Theme"><Palette size={17} /></IconButton>} />
           </>
         )}
@@ -226,7 +230,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                   {(w.showTitle || edit) && (
                     <div className={cx('flex h-9 shrink-0 items-center gap-1 px-2', w.showTitle && 'border-b border-line')}>
                       {edit && <GripVertical size={14} className="widget-drag cursor-move text-ink-faint" />}
-                      <span className={cx('widget-drag min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? w.title : `${w.title} (title hidden)`}</span>
+                      <span className={cx('widget-drag min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? (edit ? w.title : interpolateTitle(w.title, params)) : `${w.title} (title hidden)`}</span>
                       {DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} />}
                       <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={`${w.title} menu`} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
                     </div>
@@ -243,6 +247,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       </div>
 
       <WidgetSettings open={!!settings} onClose={() => setSettings(null)} widget={settings} dashboard={spec} onSave={saveWidget} />
+      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onOpenDashboard={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title="Open" initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <SourceLoadDialog open={sourceLoadOpen} onClose={() => setSourceLoadOpen(false)} freshness={spec.freshness} onSave={(freshness) => set((s) => ({ ...s, freshness }))} />
       <ScheduleDialog open={scheduleOpen} onClose={() => setScheduleOpen(false)} path={file.dirty ? null : file.path} title={spec.title} params={scheduleParams} />
