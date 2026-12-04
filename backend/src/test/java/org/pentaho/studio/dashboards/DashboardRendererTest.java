@@ -38,10 +38,51 @@ class DashboardRendererTest {
   void footerShowsRunTimeDataAsOfAndPage() {
     java.util.Date run = new java.util.Date( 1796235780000L );
     java.util.Date asOf = new java.util.Date( 1796235790000L );
-    String f = DashboardRenderer.footerText( run, asOf, 2 );
+    String f = DashboardRenderer.footerText( run, asOf, null, 2 );
     assertTrue( f.matches( "Run \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}  ·  Data as of \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}  ·  Page 2" ), f );
     // a dashboard with no data widgets has no as-of time
-    assertTrue( DashboardRenderer.footerText( run, null, 1 ).matches( "Run [^·]+  ·  Page 1" ) );
+    assertTrue( DashboardRenderer.footerText( run, null, null, 1 ).matches( "Run [^·]+  ·  Page 1" ) );
+    // CWBA-189: the source's load time, when known
+    assertTrue( DashboardRenderer.footerText( run, asOf, asOf, 3 ).matches( "Run [^·]+  ·  Data as of [^·]+  ·  Source loaded \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}  ·  Page 3" ) );
+  }
+
+  @Test
+  void readsTheLoadTimeFromAQueryCell() throws Exception {
+    java.text.SimpleDateFormat f = new java.text.SimpleDateFormat( "yyyy-MM-dd HH:mm:ss" );
+    assertEquals( f.parse( "2026-12-02 06:00:00" ), DashboardRenderer.parseLoadTime( Json.parse( "[\"2026-12-02T06:00:00\"]" ).get( 0 ) ) );
+    assertEquals( f.parse( "2026-12-02 00:00:00" ), DashboardRenderer.parseLoadTime( Json.parse( "[\"2026-12-02\"]" ).get( 0 ) ) );
+    assertEquals( new java.util.Date( 1796235780000L ), DashboardRenderer.parseLoadTime( Json.parse( "[1796235780000]" ).get( 0 ) ) );
+    for ( String bad : List.of( "[null]", "[\"n/a\"]", "[\"2026-13-45T99:00:00\"]", "[0]" ) ) {
+      assertEquals( null, DashboardRenderer.parseLoadTime( Json.parse( bad ).get( 0 ) ), bad );
+    }
+  }
+
+  @Test
+  void thePdfFooterShowsTheSourceLoadTimeOnlyWhenConfiguredAndReadable() throws Exception {
+    DashboardRenderer.TableSource stub = ( file, params ) -> table();
+    DashboardRenderer.FileReader files = path -> Json.parse( "{\"kind\":\"analysis\",\"exec\":{\"mdx\":\"live\"}}" );
+    JsonNode configured = ( (com.fasterxml.jackson.databind.node.ObjectNode) DASH.deepCopy() ).set( "freshness",
+      Json.parse( "{\"sourceLoad\":{\"domain\":\"audit.xmi\",\"model\":\"BV\",\"column\":\"LOAD_TS\"}}" ) );
+    List<JsonNode> asked = new ArrayList<>();
+    java.util.Date loaded = new java.text.SimpleDateFormat( "yyyy-MM-dd HH:mm" ).parse( "2026-12-02 06:00" );
+    assertTrue( page1( new DashboardRenderer( stub, files, src -> {
+      asked.add( src );
+      return loaded;
+    } ), configured ).contains( "Source loaded 2026-12-02 06:00" ) );
+    assertEquals( "LOAD_TS", asked.get( 0 ).path( "column" ).asText() );
+    // not configured: never asked; failing: left out, and the PDF still renders
+    assertTrue( !page1( new DashboardRenderer( stub, files, src -> {
+      throw new AssertionError( "asked without a sourceLoad" );
+    } ), DASH ).contains( "Source loaded" ) );
+    assertTrue( !page1( new DashboardRenderer( stub, files, src -> {
+      throw new IllegalStateException( "No installed plugin answers xtable.query" );
+    } ), configured ).contains( "Source loaded" ) );
+  }
+
+  private static String page1( DashboardRenderer r, JsonNode dash ) throws Exception {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    r.pdf( dash, StudioParams.none(), out );
+    return new com.lowagie.text.pdf.parser.PdfTextExtractor( new com.lowagie.text.pdf.PdfReader( out.toByteArray() ) ).getTextFromPage( 1 );
   }
 
   @Test
