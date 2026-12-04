@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import type { DashboardLayoutItem, DashboardPage, DashboardWidget } from '@studio/common/lib/types';
+import { autoLayout, breakpointFor, isCustomLayout, layoutFor, resetLayout } from './responsive';
+
+// a 6-widget desktop page: filter bar on top, two KPIs and a chart, then a table and a report
+const LG: DashboardLayoutItem[] = [
+  { i: 'f', x: 0, y: 0, w: 12, h: 2 },
+  { i: 'k1', x: 0, y: 2, w: 3, h: 3 },
+  { i: 'k2', x: 3, y: 2, w: 3, h: 3 },
+  { i: 'c', x: 6, y: 2, w: 6, h: 6 },
+  { i: 't', x: 6, y: 8, w: 6, h: 5 },
+  { i: 'r', x: 0, y: 8, w: 6, h: 5 },
+];
+const types: Record<string, string> = { f: 'prompt', k1: 'kpi', k2: 'kpi', c: 'analysis', t: 'analysis', r: 'report' };
+const widgets = Object.entries(types).map(([id, type]) => ({ id, type, title: id, showTitle: true }) as DashboardWidget);
+const page = (layouts: Partial<DashboardPage['layouts']> = {}): DashboardPage => ({ id: 'p1', title: 'Page 1', layouts: { lg: LG, ...layouts } });
+
+describe('responsive layouts (CWBA-149)', () => {
+  it('picks the device from the width', () => {
+    expect(breakpointFor(390)).toBe('sm');
+    expect(breakpointFor(768)).toBe('md');
+    expect(breakpointFor(1280)).toBe('lg');
+  });
+
+  it('phone: one widget per row, full width, in reading order', () => {
+    const sm = autoLayout(LG, 'sm');
+    expect(sm.map((it) => it.i)).toEqual(['f', 'k1', 'k2', 'c', 'r', 't']);
+    expect(sm.every((it) => it.x === 0 && it.w === 2)).toBe(true);
+    expect(sm.map((it) => it.y)).toEqual([0, 2, 5, 8, 14, 19]);
+  });
+
+  it('tablet: half the desktop width, at least half the screen, filled left to right', () => {
+    const md = autoLayout(LG, 'md');
+    expect(md).toEqual([
+      { i: 'f', x: 0, y: 0, w: 6, h: 2 },
+      { i: 'k1', x: 0, y: 2, w: 3, h: 3 },
+      { i: 'k2', x: 3, y: 2, w: 3, h: 3 },
+      { i: 'c', x: 0, y: 5, w: 3, h: 6 },
+      { i: 'r', x: 3, y: 5, w: 3, h: 5 },
+      { i: 't', x: 0, y: 11, w: 3, h: 5 },
+    ]);
+  });
+
+  it('a phone leaves filters out of the grid; desktop and tablet keep them', () => {
+    expect(layoutFor({ widgets }, page(), 'sm').map((it) => it.i)).not.toContain('f');
+    expect(layoutFor({ widgets }, page(), 'md').map((it) => it.i)).toContain('f');
+    expect(layoutFor({ widgets }, page(), 'lg')).toBe(LG);
+  });
+
+  it("uses the designer's phone layout, with widgets added since placed below it", () => {
+    const mine: DashboardLayoutItem[] = [
+      { i: 'c', x: 0, y: 0, w: 2, h: 4 },
+      { i: 'k1', x: 0, y: 4, w: 1, h: 3 },
+      { i: 'k2', x: 1, y: 4, w: 1, h: 3 },
+    ];
+    const out = layoutFor({ widgets }, page({ sm: mine }), 'sm');
+    expect(out.slice(0, 3)).toEqual(mine);
+    expect(out.slice(3).map((it) => [it.i, it.y])).toEqual([['r', 7], ['t', 12]]);
+    // a widget that no longer exists drops out
+    expect(layoutFor({ widgets: widgets.filter((w) => w.id !== 'k2') }, page({ sm: mine }), 'sm').map((it) => it.i)).not.toContain('k2');
+  });
+
+  it('goes back to the automatic layout', () => {
+    const spec = { version: 2, kind: 'dashboard', title: 'x', rowHeight: 40, widgets, parameters: [], pages: [page({ sm: [{ i: 'c', x: 0, y: 0, w: 2, h: 4 }] })] } as never;
+    expect(isCustomLayout(page({ sm: [{ i: 'c', x: 0, y: 0, w: 2, h: 4 }] }), 'sm')).toBe(true);
+    const back = resetLayout(spec, 'p1', 'sm') as { pages: DashboardPage[] };
+    expect(back.pages[0].layouts.sm).toBeUndefined();
+    expect(isCustomLayout(back.pages[0], 'sm')).toBe(false);
+    expect(isCustomLayout(back.pages[0], 'lg')).toBe(true);
+  });
+});
