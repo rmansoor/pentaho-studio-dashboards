@@ -44,6 +44,8 @@ export const assistantApi = {
   },
   widget: (body: { request: string; catalog: Catalog; previous?: unknown; error?: string }, signal?: AbortSignal) =>
     postJson<{ answer: Answer }>(`${base()}/widget`, body, signal),
+  /** Narrative insights (CWBA-153): the computed facts worded by the model; the server checks its numbers. */
+  insight: (body: { measure: string; unit: string | null; facts: unknown[]; template: string }) => postJson<{ text: string }>(`${base()}/insight`, body),
 };
 
 // ------------------------------------------------------------------ what the model sees

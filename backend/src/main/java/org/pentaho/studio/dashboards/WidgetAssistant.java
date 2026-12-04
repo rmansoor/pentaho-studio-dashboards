@@ -370,4 +370,47 @@ final class WidgetAssistant {
       ? Json.text( catalog, "catalog", "" ) + " / " + Json.text( catalog, "cube", "" )
       : Json.text( catalog, "domain", "" ) + " / " + Json.text( catalog, "model", "" );
   }
+
+  // ------------------------------------------------------------------ narrative insights (CWBA-153)
+
+  static final String INSIGHT_INSTRUCTIONS = String.join( "\n",
+    "You write the caption under one dashboard chart: one or two short, plain sentences for a business reader.",
+    "The user message holds facts already computed from the chart's data, and a template wording of them.",
+    "- Say what matters most first. You may leave facts out; never add one.",
+    "- Use only numbers that appear in the facts, written exactly as they are there. No other numbers, no rounding,",
+    "  no totals or differences of your own, no dates or counts that aren't in the facts.",
+    "- Describe; don't explain causes, predict, or advise.",
+    "- Answer with the caption in the schema's text field." );
+
+  private static final int INSIGHT_CACHE = 500;
+  /** Captions already worded, by their input: the same facts under the same filters cost one call. */
+  private static final Map<String, String> WORDED = java.util.Collections.synchronizedMap( new LinkedHashMap<String, String>( 64, 0.75f, true ) {
+    @Override
+    protected boolean removeEldestEntry( Map.Entry<String, String> e ) {
+      return size() > INSIGHT_CACHE;
+    }
+  } );
+
+  /**
+   * The facts worded by the model, or null when its caption uses a number the facts don't have (the caller then shows
+   * the template). The caption is never longer than 400 characters.
+   */
+  static String insight( Model model, String measure, String unit, JsonNode facts, String template ) throws Exception {
+    String user = "Measure: " + measure + "\nRows: " + ( unit == null ? "a breakdown (categories)" : "periods (" + unit + "s), oldest first" )
+      + "\nFacts:\n" + facts + "\nTemplate wording:\n" + template;
+    String key = user;
+    String cached = WORDED.get( key );
+    if ( cached != null ) {
+      return cached;
+    }
+    Map<String, Object> props = new LinkedHashMap<>();
+    props.put( "text", str() );
+    String answer = model.complete( INSIGHT_INSTRUCTIONS, user, object( props ) );
+    String text = Json.text( Json.parse( answer ), "text", "" ).trim();
+    if ( text.isEmpty() || text.length() > 400 || !Insights.numbersOutside( text, facts, measure ).isEmpty() ) {
+      return null;
+    }
+    WORDED.put( key, text );
+    return text;
+  }
 }

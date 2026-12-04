@@ -144,4 +144,50 @@ public class WidgetAssistantResource {
       return LoadTimeQueryResource.Reply.error( 502, "The assistant couldn't answer just now" + ( isAdmin ? ": " + e.getMessage() : ". Try again in a moment." ) );
     }
   }
+
+  /**
+   * Narrative insights (CWBA-153): {@code {measure, unit, facts, template}} to {@code {text, worded}}. The facts were
+   * computed in the browser from data the user can see; the model only words them, and a caption with a number the
+   * facts don't have comes back as the template ({@code worded: false}). Logged like widget requests.
+   */
+  @POST
+  @Path( "/insight" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response insight( String body ) {
+    return insight( body, admin.getAsBoolean() ).response();
+  }
+
+  LoadTimeQueryResource.Reply insight( String body, boolean isAdmin ) {
+    WidgetAssistant.Settings s;
+    try {
+      s = settings();
+    } catch ( Exception e ) {
+      return LoadTimeQueryResource.Reply.error( 503, "The widget assistant isn't available" );
+    }
+    if ( !s.ready() ) {
+      return LoadTimeQueryResource.Reply.error( 403, "The widget assistant is turned off. An administrator can turn it on." );
+    }
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return LoadTimeQueryResource.Reply.error( 400, "Couldn't read the request" );
+    }
+    String measure = Json.text( in, "measure", "" );
+    String unit = Json.text( in, "unit", null );
+    String template = Json.text( in, "template", "" );
+    JsonNode facts = in.path( "facts" );
+    if ( !facts.isArray() || facts.isEmpty() || facts.toString().length() > 8000 ) {
+      return LoadTimeQueryResource.Reply.error( 400, "No facts to word" );
+    }
+    try {
+      String text = WidgetAssistant.insight( models.apply( s ), measure, unit, facts, template );
+      LOG.info( "Widget assistant: insight for " + user.get() + " on " + measure + " -> " + ( text == null ? "(rejected, template used)" : text ) );
+      return new LoadTimeQueryResource.Reply( 200, Map.of( "text", text == null ? template : text, "worded", text != null ) );
+    } catch ( Exception e ) {
+      LOG.warn( "Widget assistant: insight for " + user.get() + " on " + measure + " failed", e );
+      return LoadTimeQueryResource.Reply.error( 502, "The assistant couldn't answer just now" + ( isAdmin ? ": " + e.getMessage() : "." ) );
+    }
+  }
 }

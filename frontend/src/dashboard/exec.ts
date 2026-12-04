@@ -7,6 +7,7 @@ import { reportExec, type ColumnBinding } from '@studio/common/report/reportMode
 import { kpiProblem, kpiSpec } from './kpi';
 import { canWindow, dateColumnOf, periodKpiConfig, timeLevelOf, windowMeasuresOver, type DashboardTime } from './time';
 import { scenarioExec, usesScenario } from './scenario';
+import { rowsUnit } from './insights';
 
 /**
  * What the server needs to put the dashboard period on a widget when a schedule runs (CWBA-196): the parameter
@@ -99,4 +100,26 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
     }
   }
   return { widgets };
+}
+
+/**
+ * Narrative insights (CWBA-153): each insight widget gets the period its rows run over (null for a breakdown), read
+ * from its analysis and cube, so the server's PDF words the caption the way the browser does. A widget whose document
+ * can't be read keeps what it had.
+ */
+export async function withInsightUnits(spec: DashboardSpec, qc: QueryClient): Promise<DashboardSpec> {
+  const widgets = await Promise.all(
+    spec.widgets.map(async (w) => {
+      if (!w.insight?.show || w.type !== 'analysis' || !w.path) return w;
+      try {
+        const file = await qc.fetchQuery({ queryKey: ['file', w.path], queryFn: () => readJsonFile<AnalysisSpec>(w.path!), staleTime: 60_000 });
+        if (file.kind !== 'analysis') return w;
+        const meta = await qc.fetchQuery({ queryKey: ['cube', file.catalog, file.cube], queryFn: () => olapApi.cube(file.catalog, file.cube), staleTime: 10 * 60_000 });
+        return { ...w, insight: { ...w.insight, unit: rowsUnit(file, meta) } };
+      } catch {
+        return w;
+      }
+    }),
+  );
+  return { ...spec, widgets };
 }
