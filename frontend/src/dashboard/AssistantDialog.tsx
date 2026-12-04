@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button, Field, Modal, Toggle, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { exists, homeFolder, saveFile } from '@studio/common/lib/repo';
+import { SourceSelect } from './SourceSelect';
 import { PROVIDERS, assistantApi, buildWidget, fileStem, type AssistantStatus, type Provider } from './assistant';
 
 const EXAMPLES = ['Sales by territory for the last 4 quarters as a stacked column', 'Top 5 product lines by quantity', 'Monthly sales trend for EMEA'];
@@ -25,8 +26,6 @@ export function AssistantDialog({ open, onClose, folder, onCreated }: {
   const status = useQuery({ queryKey: ['assistant-status'], queryFn: assistantApi.status, enabled: open, staleTime: 30_000 });
   const admin = status.data?.on !== undefined;
   const [showSettings, setShowSettings] = useState(false);
-  const cubes = useQuery({ queryKey: ['cubes'], queryFn: olapApi.cubes, enabled: open && !!status.data?.enabled });
-  const models = useQuery({ queryKey: ['metaModels'], queryFn: metaApi.models, enabled: open && !!status.data?.enabled });
   const [source, setSource] = useState(() => localStorage.getItem(LAST_SOURCE) ?? '');
   const [request, setRequest] = useState('');
   const [step, setStep] = useState<string | null>(null);
@@ -81,15 +80,7 @@ export function AssistantDialog({ open, onClose, folder, onCreated }: {
       {ready && !showSettings && (
         <>
           <Field label="From">
-            <select className={inputCls} value={source} onChange={(e) => setSource(e.target.value)}>
-              <option value="">Choose a cube or reporting model…</option>
-              <optgroup label="Cubes (analyses and charts)">
-                {cubes.data?.map((c) => <option key={`${c.catalog}|${c.cube}`} value={`olap|${c.catalog}|${c.cube}`}>{c.catalog} · {c.cube}</option>)}
-              </optgroup>
-              <optgroup label="Reporting models (tables)">
-                {models.data?.map((m) => <option key={`${m.domain}|${m.model}`} value={`meta|${m.domain}|${m.model}`}>{m.name}</option>)}
-              </optgroup>
-            </select>
+            <SourceSelect value={source} onChange={setSource} enabled={open && !!status.data?.enabled} />
           </Field>
           <Field label="Describe the widget" hint={`For example: ${EXAMPLES.join(' · ')}`}>
             <textarea className={cx(inputCls, 'h-24 py-2')} value={request} maxLength={1000} onChange={(e) => setRequest(e.target.value)}
