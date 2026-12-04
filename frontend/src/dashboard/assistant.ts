@@ -16,17 +16,27 @@ import type { AnalysisSpec, ChartType, CubeMeta, MetaModel, MetaOp, OlapFilter, 
 export interface AssistantStatus {
   /** Users can ask for widgets. */
   enabled: boolean;
-  /** Administrators only: the switch, the model, whether a key is saved. */
+  /** Administrators only: the switch, the service and model, whether the service's key (and each service's) is saved. */
   on?: boolean;
+  provider?: Provider;
   model?: string;
   hasKey?: boolean;
+  keys?: Record<Provider, boolean>;
 }
+
+/** The language-model services the assistant can use. */
+export type Provider = 'anthropic' | 'openai';
+export const PROVIDERS: Record<Provider, { label: string; defaultModel: string }> = {
+  anthropic: { label: 'Anthropic (Claude)', defaultModel: 'claude-opus-5-5' },
+  // OpenAI has no default here: the administrator names the model their account uses.
+  openai: { label: 'OpenAI', defaultModel: '' },
+};
 
 const base = () => `${pluginApi('dashboard')}/assistant`;
 
 export const assistantApi = {
   status: () => getJson<AssistantStatus>(`${base()}/status`),
-  async save(settings: { enabled: boolean; model: string; apiKey?: string; clearKey?: boolean }): Promise<AssistantStatus> {
+  async save(settings: { enabled: boolean; provider: Provider; model: string; apiKey?: string; clearKey?: boolean }): Promise<AssistantStatus> {
     const res = await send('PUT', `${base()}/settings`, { body: JSON.stringify(settings), headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new ApiError(res.status, (json as { error?: string }).error ?? `${res.status} ${res.statusText}`);

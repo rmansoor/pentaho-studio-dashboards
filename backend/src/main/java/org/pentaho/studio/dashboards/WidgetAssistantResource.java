@@ -24,8 +24,8 @@ import java.util.function.Supplier;
  * The natural-language widget builder's endpoints (CWBA-151).
  * <ul>
  * <li>{@code GET status}: whether the assistant is on (administrators also see the model and whether a key is saved).</li>
- * <li>{@code PUT settings}: administrators turn it on or off, choose the model and save the API key, kept in an
- * administrator-only file under /etc.</li>
+ * <li>{@code PUT settings}: administrators turn it on or off, choose the service (Anthropic or OpenAI) and model and
+ * save its API key, kept in an administrator-only file under /etc.</li>
  * <li>{@code POST widget}: {@code {request, catalog, previous?, error?}} to a widget description. The catalog is the
  * source's metadata only (names, captions, types, date formats; no data). Every request and answer is logged.</li>
  * </ul>
@@ -41,7 +41,7 @@ public class WidgetAssistantResource {
   private final Supplier<String> user;
 
   public WidgetAssistantResource() {
-    this( SETTINGS, LoadTimeQueries::isAdmin, s -> new ClaudeWidgetModel( s.apiKey, s.model ), WidgetAssistantResource::sessionUser );
+    this( SETTINGS, LoadTimeQueries::isAdmin, WidgetAssistantResource::model, WidgetAssistantResource::sessionUser );
   }
 
   WidgetAssistantResource( LoadTimeQueries.Store store, BooleanSupplier admin, Function<WidgetAssistant.Settings, WidgetAssistant.Model> models, Supplier<String> user ) {
@@ -49,6 +49,11 @@ public class WidgetAssistantResource {
     this.admin = admin;
     this.models = models;
     this.user = user;
+  }
+
+  /** The chosen service's model, with its key. */
+  static WidgetAssistant.Model model( WidgetAssistant.Settings s ) {
+    return WidgetAssistant.OPENAI.equals( s.provider ) ? new OpenAiWidgetModel( s.openaiKey, s.model ) : new ClaudeWidgetModel( s.anthropicKey, s.model );
   }
 
   private static String sessionUser() {
@@ -92,7 +97,7 @@ public class WidgetAssistantResource {
     try {
       WidgetAssistant.Settings next = settings().with( Json.parse( body ) );
       store.write( next.toJson() );
-      LOG.info( "Widget assistant: " + user.get() + " turned it " + ( next.enabled ? "on" : "off" ) + " (model " + next.model + ")" );
+      LOG.info( "Widget assistant: " + user.get() + " turned it " + ( next.enabled ? "on" : "off" ) + " (" + next.provider + " model " + next.model + ")" );
       return new LoadTimeQueryResource.Reply( 200, next.view( true ) );
     } catch ( Exception e ) {
       return LoadTimeQueryResource.Reply.error( 400, "Couldn't save the settings: " + e.getMessage() );
@@ -114,7 +119,7 @@ public class WidgetAssistantResource {
     } catch ( Exception e ) {
       return LoadTimeQueryResource.Reply.error( 503, "The widget assistant isn't available" );
     }
-    if ( !s.enabled || s.apiKey.isEmpty() ) {
+    if ( !s.ready() ) {
       return LoadTimeQueryResource.Reply.error( 403, "The widget assistant is turned off. An administrator can turn it on." );
     }
     JsonNode in;

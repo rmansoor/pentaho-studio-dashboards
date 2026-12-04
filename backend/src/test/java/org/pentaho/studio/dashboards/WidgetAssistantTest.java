@@ -137,7 +137,8 @@ class WidgetAssistantTest {
     assertEquals( 403, r.save( "{\"enabled\":true,\"apiKey\":\"sk-test\"}", false ).status );
     LoadTimeQueryResource.Reply saved = r.save( "{\"enabled\":true,\"apiKey\":\"sk-test\",\"model\":\"claude-opus-5-5\"}", true );
     assertEquals( 200, saved.status );
-    assertEquals( Map.of( "enabled", true, "on", true, "model", "claude-opus-5-5", "hasKey", true ), saved.body );
+    assertEquals( Map.of( "enabled", true, "on", true, "provider", "anthropic", "model", "claude-opus-5-5", "hasKey", true,
+      "keys", Map.of( "anthropic", true, "openai", false ) ), saved.body );
     assertTrue( store.json.contains( "sk-test" ) );
     // users see only whether it's on; nobody sees the key
     assertEquals( Map.of( "enabled", true ), r.status( false ).body );
@@ -173,6 +174,51 @@ class WidgetAssistantTest {
     assertFalse( String.valueOf( broken.widget( body, false ).body ).contains( "401" ) );
     assertTrue( String.valueOf( broken.widget( body, true ).body ).contains( "401" ) );
     assertEquals( 400, r.widget( "not json", false ).status );
+  }
+
+  @Test
+  void anOpenAiKeyCanBeUsedInstead() throws Exception {
+    MemoryStore store = new MemoryStore();
+    WidgetAssistantResource r = new WidgetAssistantResource( store, () -> true, s -> new Stub( GOOD ), () -> "admin" );
+    r.save( "{\"enabled\":true,\"apiKey\":\"sk-ant-test\"}", true );
+    // switching service needs a model name for OpenAI: there is no default to fall back on
+    assertEquals( 400, r.save( "{\"enabled\":true,\"provider\":\"openai\",\"apiKey\":\"sk-oai-test\"}", true ).status );
+    LoadTimeQueryResource.Reply saved = r.save( "{\"enabled\":true,\"provider\":\"openai\",\"model\":\"some-openai-model\",\"apiKey\":\"sk-oai-test\"}", true );
+    assertEquals( 200, saved.status );
+    assertEquals( Map.of( "enabled", true, "on", true, "provider", "openai", "model", "some-openai-model", "hasKey", true,
+      "keys", Map.of( "anthropic", true, "openai", true ) ), saved.body );
+    WidgetAssistant.Settings s = WidgetAssistant.Settings.parse( store.json );
+    assertEquals( "sk-oai-test", s.key() );
+    assertEquals( "sk-ant-test", s.anthropicKey );
+    assertTrue( WidgetAssistantResource.model( s ) instanceof OpenAiWidgetModel );
+    // removing the OpenAI key keeps the Anthropic one; switching back takes Anthropic's default model
+    r.save( "{\"provider\":\"openai\",\"clearKey\":true}", true );
+    assertEquals( Map.of( "enabled", false ), r.status( false ).body );
+    r.save( "{\"provider\":\"anthropic\"}", true );
+    s = WidgetAssistant.Settings.parse( store.json );
+    assertEquals( WidgetAssistant.DEFAULT_MODEL, s.model );
+    assertTrue( WidgetAssistantResource.model( s ) instanceof ClaudeWidgetModel );
+    assertEquals( 400, r.save( "{\"provider\":\"elsewhere\"}", true ).status );
+    // settings stored before there was a choice: the key is Anthropic's
+    assertEquals( "sk-x", WidgetAssistant.Settings.parse( "{\"enabled\":true,\"apiKey\":\"sk-x\"}" ).key() );
+  }
+
+  @SuppressWarnings( "unchecked" )
+  @Test
+  void openAiRequestsUseAStrictSchemaAndItsAnswersAreRead() {
+    JsonNode b = Json.parse( OpenAiWidgetModel.body( "m", "sys", "usr", WidgetAssistant.schema( CUBE ) ) );
+    assertEquals( "json_schema", b.path( "response_format" ).path( "type" ).asText() );
+    assertTrue( b.path( "response_format" ).path( "json_schema" ).path( "strict" ).asBoolean() );
+    assertEquals( "[Measures].[Sales]", b.path( "response_format" ).path( "json_schema" ).path( "schema" ).path( "properties" ).path( "measures" ).path( "items" ).path( "enum" ).path( 0 ).asText() );
+    assertEquals( "system", b.path( "messages" ).path( 0 ).path( "role" ).asText() );
+    String ok = "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"title\\\":\\\"x\\\"}\",\"refusal\":null}}]}";
+    assertEquals( "{\"title\":\"x\"}", OpenAiWidgetModel.answer( 200, ok ) );
+    String refused = "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":null,\"refusal\":\"no\"}}]}";
+    assertTrue( assertThrows( IllegalStateException.class, () -> OpenAiWidgetModel.answer( 200, refused ) ).getMessage().contains( "declined" ) );
+    String cut = "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"{\"}}]}";
+    assertTrue( assertThrows( IllegalStateException.class, () -> OpenAiWidgetModel.answer( 200, cut ) ).getMessage().contains( "cut off" ) );
+    String bad = "{\"error\":{\"message\":\"Incorrect API key provided\"}}";
+    assertTrue( assertThrows( IllegalStateException.class, () -> OpenAiWidgetModel.answer( 401, bad ) ).getMessage().contains( "401: Incorrect API key" ) );
   }
 
   @Test

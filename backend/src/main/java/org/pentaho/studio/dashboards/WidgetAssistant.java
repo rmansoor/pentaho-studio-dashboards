@@ -41,16 +41,32 @@ final class WidgetAssistant {
 
   // ------------------------------------------------------------------ settings
 
-  /** What administrators set: on or off, the model, and the API key (never sent back to the browser). */
+  /** The language-model services the assistant can use. */
+  static final String ANTHROPIC = "anthropic";
+  static final String OPENAI = "openai";
+
+  /**
+   * What administrators set: on or off, the service (Anthropic or OpenAI), the model, and an API key per service. Keys
+   * are never sent back to the browser. Only Anthropic has a default model; for OpenAI the administrator names one.
+   */
   static final class Settings {
     final boolean enabled;
+    final String provider;
     final String model;
-    final String apiKey;
+    final String anthropicKey;
+    final String openaiKey;
 
-    Settings( boolean enabled, String model, String apiKey ) {
+    Settings( boolean enabled, String provider, String model, String anthropicKey, String openaiKey ) {
       this.enabled = enabled;
-      this.model = model == null || model.isBlank() ? DEFAULT_MODEL : model.trim();
-      this.apiKey = apiKey == null ? "" : apiKey.trim();
+      this.provider = OPENAI.equals( provider ) ? OPENAI : ANTHROPIC;
+      this.model = model == null || model.isBlank() ? ( ANTHROPIC.equals( this.provider ) ? DEFAULT_MODEL : "" ) : model.trim();
+      this.anthropicKey = anthropicKey == null ? "" : anthropicKey.trim();
+      this.openaiKey = openaiKey == null ? "" : openaiKey.trim();
+    }
+
+    /** Anthropic, with its key. */
+    Settings( boolean enabled, String model, String apiKey ) {
+      this( enabled, ANTHROPIC, model, apiKey, null );
     }
 
     static Settings parse( String json ) {
@@ -58,33 +74,60 @@ final class WidgetAssistant {
         return new Settings( false, null, null );
       }
       JsonNode n = Json.parse( json );
-      return new Settings( n.path( "enabled" ).asBoolean( false ), Json.text( n, "model", null ), Json.text( n, "apiKey", null ) );
+      // "apiKey": the Anthropic key, as first stored
+      return new Settings( n.path( "enabled" ).asBoolean( false ), Json.text( n, "provider", ANTHROPIC ), Json.text( n, "model", null ),
+        Json.text( n, "anthropicKey", Json.text( n, "apiKey", null ) ), Json.text( n, "openaiKey", null ) );
     }
 
-    /** As stored (with the key). */
+    /** The key of the chosen service. */
+    String key() {
+      return OPENAI.equals( provider ) ? openaiKey : anthropicKey;
+    }
+
+    boolean ready() {
+      return enabled && !key().isEmpty() && !model.isEmpty();
+    }
+
+    /** As stored (with the keys). */
     String toJson() {
       ObjectNode o = Json.MAPPER.createObjectNode();
-      o.put( "enabled", enabled ).put( "model", model ).put( "apiKey", apiKey );
+      o.put( "enabled", enabled ).put( "provider", provider ).put( "model", model ).put( "anthropicKey", anthropicKey ).put( "openaiKey", openaiKey );
       return o.toString();
     }
 
-    /** As the browser sees it: whether a key is saved, not the key. */
+    /** As the browser sees it: whether keys are saved, not the keys. */
     Map<String, Object> view( boolean admin ) {
       Map<String, Object> m = new LinkedHashMap<>();
-      m.put( "enabled", enabled && !apiKey.isEmpty() );
+      m.put( "enabled", ready() );
       if ( admin ) {
         m.put( "on", enabled );
+        m.put( "provider", provider );
         m.put( "model", model );
-        m.put( "hasKey", !apiKey.isEmpty() );
+        m.put( "hasKey", !key().isEmpty() );
+        m.put( "keys", Map.of( ANTHROPIC, !anthropicKey.isEmpty(), OPENAI, !openaiKey.isEmpty() ) );
       }
       return m;
     }
 
-    /** These settings with an update from the admin form: a blank key keeps the saved one. */
+    /**
+     * These settings with an update from the admin form. The key in the update (and clearKey) belong to the update's
+     * service; a blank key keeps the saved one. Switching service without naming a model takes that service's default.
+     */
     Settings with( JsonNode update ) {
+      String p = Json.text( update, "provider", provider );
+      if ( !ANTHROPIC.equals( p ) && !OPENAI.equals( p ) ) {
+        throw new IllegalArgumentException( "Unknown service " + p );
+      }
+      String m = Json.text( update, "model", p.equals( provider ) ? model : null );
       String key = Json.text( update, "apiKey", "" );
-      return new Settings( update.path( "enabled" ).asBoolean( enabled ), Json.text( update, "model", model ),
-        update.path( "clearKey" ).asBoolean( false ) ? "" : key.isBlank() ? apiKey : key );
+      boolean clear = update.path( "clearKey" ).asBoolean( false );
+      String a = ANTHROPIC.equals( p ) ? ( clear ? "" : key.isBlank() ? anthropicKey : key ) : anthropicKey;
+      String o = OPENAI.equals( p ) ? ( clear ? "" : key.isBlank() ? openaiKey : key ) : openaiKey;
+      Settings next = new Settings( update.path( "enabled" ).asBoolean( enabled ), p, m, a, o );
+      if ( next.enabled && next.model.isEmpty() ) {
+        throw new IllegalArgumentException( "Name the OpenAI model to use" );
+      }
+      return next;
     }
   }
 

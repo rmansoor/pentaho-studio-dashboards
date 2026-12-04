@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button, Field, Modal, Toggle, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { exists, homeFolder, saveFile } from '@studio/common/lib/repo';
-import { assistantApi, buildWidget, fileStem, type AssistantStatus } from './assistant';
+import { PROVIDERS, assistantApi, buildWidget, fileStem, type AssistantStatus, type Provider } from './assistant';
 
 const EXAMPLES = ['Sales by territory for the last 4 quarters as a stacked column', 'Top 5 product lines by quantity', 'Monthly sales trend for EMEA'];
 const LAST_SOURCE = 'studio-dashboards.assistant.source';
@@ -104,18 +104,25 @@ export function AssistantDialog({ open, onClose, folder, onCreated }: {
   );
 }
 
-/** Administrators: on or off, the model, and the API key (write-only: a saved key is never shown). */
+/** Administrators: on or off, the service and model, and its API key (write-only: a saved key is never shown). */
 function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSaved: (s: AssistantStatus) => void }) {
   const [on, setOn] = useState(!!status.on);
-  const [model, setModel] = useState(status.model ?? 'claude-opus-5-5');
+  const [provider, setProvider] = useState<Provider>(status.provider ?? 'anthropic');
+  const [model, setModel] = useState(status.model ?? PROVIDERS.anthropic.defaultModel);
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hasKey = !!status.keys?.[provider];
+  const pickProvider = (p: Provider) => {
+    setProvider(p);
+    setModel(p === status.provider ? (status.model ?? '') : PROVIDERS[p].defaultModel);
+    setKey('');
+  };
   const save = async (extra: { clearKey?: boolean } = {}) => {
     setBusy(true);
     setError(null);
     try {
-      onSaved(await assistantApi.save({ enabled: on, model, ...(key ? { apiKey: key } : {}), ...extra }));
+      onSaved(await assistantApi.save({ enabled: on, provider, model, ...(key ? { apiKey: key } : {}), ...extra }));
       setKey('');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -123,19 +130,27 @@ function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSav
       setBusy(false);
     }
   };
+  const service = provider === 'openai' ? "OpenAI's API" : "Anthropic's Claude API";
   return (
     <div className="mb-3 rounded-lg border border-line p-3">
       <p className="mb-2 text-sm font-semibold">Widget assistant settings</p>
-      <p className="mb-3 text-xs text-ink-soft">Requests and the source's metadata (names, captions, data types; never data) go to Anthropic's Claude API. Every request and answer is written to the server log.</p>
+      <p className="mb-3 text-xs text-ink-soft">Requests and the source's metadata (names, captions, data types; never data) go to {service}. Every request and answer is written to the server log.</p>
       <Toggle checked={on} onChange={setOn} label="Let users ask for widgets" />
-      <Field label="Model"><input className={inputCls} value={model} onChange={(e) => setModel(e.target.value)} /></Field>
-      <Field label="Anthropic API key" hint={status.hasKey ? 'A key is saved. Enter a new one to replace it.' : 'Required.'}>
-        <input type="password" autoComplete="off" className={inputCls} value={key} onChange={(e) => setKey(e.target.value)} placeholder={status.hasKey ? '•••••••• (saved)' : ''} />
+      <Field label="Service">
+        <select className={inputCls} value={provider} onChange={(e) => pickProvider(e.target.value as Provider)}>
+          {(Object.keys(PROVIDERS) as Provider[]).map((p) => <option key={p} value={p}>{PROVIDERS[p].label}</option>)}
+        </select>
+      </Field>
+      <Field label="Model" hint={provider === 'openai' ? 'The OpenAI model your account uses. It must support structured outputs.' : undefined}>
+        <input className={inputCls} value={model} onChange={(e) => setModel(e.target.value)} placeholder={provider === 'openai' ? 'OpenAI model name' : PROVIDERS.anthropic.defaultModel} />
+      </Field>
+      <Field label={provider === 'openai' ? 'OpenAI API key' : 'Anthropic API key'} hint={hasKey ? 'A key is saved. Enter a new one to replace it.' : 'Required.'}>
+        <input type="password" autoComplete="off" className={inputCls} value={key} onChange={(e) => setKey(e.target.value)} placeholder={hasKey ? '•••••••• (saved)' : ''} />
       </Field>
       {error && <p role="alert" className="mb-2 text-sm text-danger">{error}</p>}
       <div className="flex gap-2">
-        <Button variant="primary" disabled={busy} onClick={() => save()}>Save</Button>
-        {status.hasKey && <Button variant="ghost" disabled={busy} onClick={() => save({ clearKey: true })}>Remove the saved key</Button>}
+        <Button variant="primary" disabled={busy || (on && !model.trim())} onClick={() => save()}>Save</Button>
+        {hasKey && <Button variant="ghost" disabled={busy} onClick={() => save({ clearKey: true })}>Remove the saved key</Button>}
       </div>
     </div>
   );
