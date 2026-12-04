@@ -147,7 +147,7 @@ class PeriodRunTest {
     TableData cur = table( "Line", new Object[][] { { "Cars", 200d }, { "Ships", 50d }, { "Grand total", 250d } } );
     TableData was = table( "Line", new Object[][] { { "Ships", 100d }, { "Cars", 160d }, { "Grand total", 260d } } );
     TableData m = PeriodRun.merge( cur, was, "last year", false, true );
-    assertEquals( List.of( "Line", "Sales", "Sales · last year", "Sales Δ %" ), m.headers );
+    assertEquals( List.of( "Line", "Sales", "Sales · last year", "Sales change %" ), m.headers );
     assertEquals( Arrays.asList( "Cars", 200d, 160d, 0.25 ), m.rows.get( 0 ).raw );
     assertEquals( "+25%", m.rows.get( 0 ).cells.get( 3 ) );
     assertEquals( "-50%", m.rows.get( 1 ).cells.get( 3 ) );
@@ -175,6 +175,18 @@ class PeriodRunTest {
     TableData m = PeriodRun.merge( cur, was, "last year", false, false );
     assertEquals( "2004 · last year", m.headers.get( 2 ) );
     assertEquals( 100d, m.rows.get( 0 ).raw.get( 2 ) );
+  }
+
+  @Test
+  void aSinglePointLineIsDrawnAsColumns() {
+    TableData one = table( "Quarter", new Object[][] { { "2005 QTR2", 300d } } );
+    one.view = "line";
+    assertEquals( "column", DashboardRenderer.chartView( one ) );
+    TableData two = table( "Quarter", new Object[][] { { "2005 QTR1", 200d }, { "2005 QTR2", 300d }, { "Grand total", 500d } } );
+    two.view = "line";
+    assertEquals( "line", DashboardRenderer.chartView( two ) );
+    one.view = "pie";
+    assertEquals( "pie", DashboardRenderer.chartView( one ) );
   }
 
   @Test

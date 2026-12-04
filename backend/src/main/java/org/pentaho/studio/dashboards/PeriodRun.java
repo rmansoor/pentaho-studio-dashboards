@@ -83,7 +83,7 @@ final class PeriodRun {
 
   /**
    * The table with the comparison's numbers beside its own: one more column per numeric column, captioned
-   * "Sales · last year", and with {@code delta} a change column per numeric column ("Sales Δ %"). Rows are matched
+   * "Sales · last year", and with {@code delta} a change column per numeric column ("Sales change %"). Rows are matched
    * by their labels, or data rows by position when they are periods ({@code byPosition}: 2005 Q2 meets 2004 Q2);
    * totals meet totals. Columns are matched by caption, else by position (periods across the columns).
    */
@@ -128,7 +128,8 @@ final class PeriodRun {
     }
     if ( delta ) {
       for ( int c : cols ) {
-        out.headers.add( cur.headers.get( c ) + " Δ %" );
+        // the PDF's built-in Helvetica has no Δ (the browser's "Sales Δ %")
+        out.headers.add( cur.headers.get( c ) + " change %" );
         out.numeric.add( true );
         out.keys.add( "delta:" + cur.keys.get( c ) );
       }
