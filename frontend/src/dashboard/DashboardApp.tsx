@@ -37,6 +37,7 @@ import { readUrlParams, writeUrlParams } from './urlState';
 import { FilterBar } from './FilterBar';
 import { TimeBar } from './TimeBar';
 import { DEFAULT_PERIOD, resolvedParams, timeWindows, type Compare } from './time';
+import { withScenarioDefaults } from './scenario';
 import { FreshnessBadge } from './FreshnessBadge';
 import { FreshnessContext, STALE_CHOICES, createFreshnessStore, sourceLoadLabel, staleLabel, useSourceLoad, withStaleAfter } from './freshness';
 import { SourceLoadDialog } from './SourceLoadDialog';
@@ -153,8 +154,9 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   );
   const windows = useMemo(() => timeWindows(time, time ? params[time.parameter] : undefined), [time, params]);
   // widgets see the period as a date range, and the comparison window in compareParams
-  const widgetParams = useMemo(() => resolvedParams(params, time, windows?.current), [params, time, windows]);
-  const compareParams = useMemo(() => (windows?.compare ? resolvedParams(params, time, windows.compare) : undefined), [params, time, windows]);
+  // an unset what-if slider is at its default (CWBA-148)
+  const widgetParams = useMemo(() => withScenarioDefaults(resolvedParams(params, time, windows?.current), spec), [params, time, windows, spec]);
+  const compareParams = useMemo(() => (windows?.compare ? withScenarioDefaults(resolvedParams(params, time, windows.compare), spec) : undefined), [params, time, windows, spec]);
   const setCompare = (c: Compare | undefined) => {
     if (edit) {
       set((s) => (s.time ? { ...s, time: { ...s.time, compare: c } } : s));
@@ -270,7 +272,8 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         />
       )}
       <FilterBar
-        params={time ? Object.fromEntries(Object.entries(params).filter(([k]) => k !== time.parameter)) : params}
+        // a what-if value always shows, at its default when unset (CWBA-148); clearing it goes back to the default
+        params={withScenarioDefaults(time ? Object.fromEntries(Object.entries(params).filter(([k]) => k !== time.parameter)) : params, spec)}
         parameters={spec.parameters}
         sourceOf={(k) => spec.widgets.find((w) => w.id === sources[k])}
         onShowSource={showWidget}

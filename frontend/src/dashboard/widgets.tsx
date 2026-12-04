@@ -15,12 +15,13 @@ import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, 
 import { MAX_SELECTED, selectionValue, toggleValue } from './select';
 import { applyDrill, detailFields, detailQuery, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec, type DrillStep } from './drill';
 import { DetailDrawer, type DetailSource } from './DetailDrawer';
-import { canWindow, compareLabel, compareShort, dateColumnOf, timeLevelOf, windowMeasures, withTimeBinding, type DashboardTime } from './time';
+import { canWindow, compareLabel, compareShort, dateColumnOf, periodKpiConfig, timeLevelOf, windowMeasures, withTimeBinding, type DashboardTime } from './time';
 import { periodKpi, reportComparison, withComparison } from './compare';
 import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
 import { fmtNumber, kpiProblem, kpiResult, kpiSpec, rowsFromCellSet, type KpiResult } from './kpi';
 import { ValueControl } from './ValueControl';
+import { scenarioKey, withScenario } from './scenario';
 import { isValueControl } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { useRefetchOn } from './refresh';
@@ -60,7 +61,11 @@ function linkToggle(w: DashboardWidget, params: ParamState, setParam: WidgetProp
 
 /** The analysis file, its cube, and the dashboard filters that apply to the widget (ready once time-level members are in). */
 function useOlapWidget(own: DashboardWidget, params: ParamState, time?: DashboardTime, compareParams?: ParamState) {
-  const file = useSpecFile<AnalysisSpec>(own.path);
+  const loaded = useSpecFile<AnalysisSpec>(own.path);
+  // what-if sliders (CWBA-148): their values go into the formulas that use them
+  const scenario = scenarioKey(loaded.data, params);
+  const data = useMemo(() => (loaded.data && scenario ? withScenario(loaded.data, params) : loaded.data), [loaded.data, scenario]);
+  const file = data === loaded.data ? loaded : { ...loaded, data };
   const meta = useCubeMeta(file.data?.catalog, file.data?.cube);
   // the dashboard period goes on the cube's finest dated time level, unless the widget is bound to it already
   const timeTarget = useMemo(() => (time && file.data ? timeLevelOf(meta.data, [...file.data.rows, ...file.data.columns].map((l) => l.hierarchy)) : null), [time, file.data, meta.data]);
@@ -79,7 +84,6 @@ function useOlapWidget(own: DashboardWidget, params: ParamState, time?: Dashboar
   const membersReady = levelMembers.every((q) => q.data);
   const memberSets = useMemo(
     () => new Map(timeLevels.map((l, i) => [l, new Set(levelMembers[i]?.data?.members.map((m) => m.u))] as const)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [timeLevels, membersReady],
   );
   const timeLevel = useCallback(
@@ -214,7 +218,7 @@ export function KpiWidget({ widget, params, refreshKey, time, compareParams }: W
   const { file, meta, extra, compareExtra, membersReady, timeHierarchy } = useOlapWidget(widget, params, time, compareParams);
   // under the dashboard period (CWBA-147) a tile shows the period's total, compared with the comparison window's
   const timed = !!timeHierarchy;
-  const kpi = useMemo<KpiConfig>(() => (timed ? { ...own, compareLevel: undefined, sparkline: false, compare: own.compare === 'target' ? 'target' : 'none' } : own), [own, timed]);
+  const kpi = useMemo<KpiConfig>(() => (timed ? periodKpiConfig(own) : own), [own, timed]);
   const mdxFor = useCallback(
     (filters: typeof extra) => {
       if (!file.data || !meta.data) return null;
@@ -438,7 +442,7 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
   }, [p, narrowed, offered, fresh, params, setParam]);
   const [text, setText] = useState('');
   if (!p) return <Centered>Configure this filter in its settings.</Centered>;
-  if (isValueControl(p.control)) return <ValueControl prompt={p} value={params[p.parameter] ?? []} onChange={(v) => setParam(p.parameter, v)} label={widget.title} />;
+  if (isValueControl(p.control)) return <ValueControl prompt={p} value={params[p.parameter] ?? []} onChange={(v) => setParam(p.parameter, v)} label={widget.title} fallback={spec?.parameters.find((x) => x.name === p.parameter)?.defaults} />;
   const cur = params[p.parameter] ?? [];
   const has = (v: ParamValue) => cur.some((c) => sameValue(c, v));
   const pick = (v: ParamValue) => setParam(p.parameter, p.multi ? (has(v) ? cur.filter((c) => !sameValue(c, v)) : [...cur, v]) : has(v) ? [] : [v]);

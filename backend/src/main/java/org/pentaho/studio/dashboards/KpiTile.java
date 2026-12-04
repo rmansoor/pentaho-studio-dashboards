@@ -99,7 +99,9 @@ public final class KpiTile {
       if ( r.compare != null ) {
         String f = vc + 1 < last.cells.size() ? last.cells.get( vc + 1 ) : null;
         r.compareFormatted = f == null || f.isEmpty() ? fmt( r.compare ) : f;
-        r.compareLabel = "previous".equals( compare ) ? "previous period" : "a year earlier";
+        // a dashboard-period tile names its comparison window ("same period last year")
+        String named = kpi.path( "compareLabel" ).asText( "" );
+        r.compareLabel = !named.isEmpty() ? named : "previous".equals( compare ) ? "previous period" : "a year earlier";
       }
     }
     if ( r.value != null && r.compare != null ) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { cx, inputCls } from '@studio/common/components/ui';
 import type { DashboardWidget, ParamValue } from '@studio/common/lib/types';
 import { OPEN_DATE, PERIOD_UNITS, dateValue, normalizeRange, numberValue, parseRelative, relativeRange, relativeValue, resolveValues, type PeriodUnit } from './dates';
+import { clampScenario, scenarioNumber, scenarioText } from './scenario';
 
 type Prompt = NonNullable<DashboardWidget['prompt']>;
 
@@ -16,9 +17,11 @@ const PRESETS: { label: string; count: number; unit: PeriodUnit; includeCurrent:
 
 const chip = (on: boolean) => cx('rounded-full border px-3 py-1 text-xs font-medium', on ? 'border-accent bg-accent text-white' : 'border-line hover:bg-sunken');
 
-/** Date, date range, relative period and number range filters. */
-export function ValueControl({ prompt, value, onChange, label }: { prompt: Prompt; value: ParamValue[]; onChange: (v: ParamValue[]) => void; label: string }) {
+/** Date, date range, relative period and number range filters, and what-if sliders. */
+export function ValueControl({ prompt, value, onChange, label, fallback }: { prompt: Prompt; value: ParamValue[]; onChange: (v: ParamValue[]) => void; label: string; fallback?: ParamValue[] }) {
   switch (prompt.control) {
+    case 'scenario':
+      return <ScenarioSlider prompt={prompt} value={value} onChange={onChange} label={label} fallback={fallback} />;
     case 'date':
       return <DateInputs value={value} onChange={onChange} label={label} range={false} />;
     case 'dateRange':
@@ -84,6 +87,27 @@ function RelativeControl({ value, onChange, label }: { value: ParamValue[]; onCh
         </select>
       </div>
       {span && <p className="text-xs text-ink-soft">{span.from} to {span.to}{incl ? ', including the current period' : ''}</p>}
+    </div>
+  );
+}
+
+/** A what-if slider (CWBA-148): one number, with the way back to the dashboard's default. */
+function ScenarioSlider({ prompt, value, onChange, label, fallback }: { prompt: Prompt; value: ParamValue[]; onChange: (v: ParamValue[]) => void; label: string; fallback?: ParamValue[] }) {
+  const range = normalizeRange(prompt.range);
+  const preset = scenarioNumber(fallback);
+  const n = clampScenario(scenarioNumber(value) ?? preset ?? Math.max(range.min, Math.min(range.max, 0)), range);
+  const set = (x: number) => onChange([{ ...numberValue(x), c: scenarioText(x) }]);
+  return (
+    <div className="flex h-full flex-col justify-center gap-1 p-2 text-sm">
+      <div className="flex items-baseline justify-between text-xs text-ink-soft">
+        <span>{range.min.toLocaleString()}</span>
+        <output className="text-base font-semibold text-ink" aria-live="polite">{scenarioText(n)}</output>
+        <span>{range.max.toLocaleString()}</span>
+      </div>
+      <input type="range" min={range.min} max={range.max} step={range.step} value={n} aria-label={label} onChange={(e) => set(Number(e.target.value))} />
+      {preset !== null && preset !== n && (
+        <button className="self-center text-xs text-accent hover:underline" onClick={() => onChange([])}>Back to {scenarioText(preset)}</button>
+      )}
     </div>
   );
 }

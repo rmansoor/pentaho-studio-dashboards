@@ -167,17 +167,19 @@ function PromptSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (
     <div className="mb-3 rounded-lg border border-line p-3">
       <div className="grid grid-cols-3 gap-2">
         <Field label="Sets parameter"><ParamInput value={p.parameter} onChange={(parameter) => set({ parameter })} names={paramNames} /></Field>
-        <Field label="Control"><Select value={p.control} onChange={(control) => set({ control, ...(isValueControl(control) ? { multi: false, source: { type: 'static', values: [] } } : {}) })} options={[{ value: 'dropdown', label: 'Drop-down' }, { value: 'list', label: 'List' }, { value: 'radio', label: 'Radio buttons' }, { value: 'buttons', label: 'Button bar' }, { value: 'checkbox', label: 'Check boxes' }, { value: 'text', label: 'Text box' }, { value: 'date', label: 'Date' }, { value: 'dateRange', label: 'Date range' }, { value: 'relative', label: 'Relative period' }, { value: 'number', label: 'Number range' }]} /></Field>
+        <Field label="Control"><Select value={p.control} onChange={(control) => set({ control, ...(isValueControl(control) ? { multi: false, source: { type: 'static', values: [] } } : {}) })} options={[{ value: 'dropdown', label: 'Drop-down' }, { value: 'list', label: 'List' }, { value: 'radio', label: 'Radio buttons' }, { value: 'buttons', label: 'Button bar' }, { value: 'checkbox', label: 'Check boxes' }, { value: 'text', label: 'Text box' }, { value: 'date', label: 'Date' }, { value: 'dateRange', label: 'Date range' }, { value: 'relative', label: 'Relative period' }, { value: 'number', label: 'Number range' }, { value: 'scenario', label: 'What-if slider' }]} /></Field>
         {!isValueControl(p.control) && <div className="pt-5"><Toggle checked={p.multi || p.control === 'checkbox'} onChange={(multi) => set({ multi })} label="Several values" /></div>}
       </div>
       {isValueControl(p.control) && (
         <p className="mb-2 text-xs text-ink-soft">
-          {p.control === 'number'
+          {p.control === 'scenario'
+            ? `Sets one number for scenarios. In an analysis, use it in a calculated measure's formula as Param("${p.parameter || 'name'}", 0), where 0 is the value when the analysis runs on its own; for example [Measures].[Sales] * (1 + Param("${p.parameter || 'name'}", 0) / 100).`
+            : p.control === 'number'
             ? 'Filters report columns bound to this parameter with a from–to range. On a report that totals the column, the range applies to the totals.'
             : 'Filters bound report date columns, and analysis time levels that have a date format (year, quarter, month or day).'}
         </p>
       )}
-      {p.control === 'number' && (
+      {(p.control === 'number' || p.control === 'scenario') && (
         <div className="grid grid-cols-3 gap-2">
           {(['min', 'max', 'step'] as const).map((k) => (
             <Field key={k} label={k === 'min' ? 'Lowest' : k === 'max' ? 'Highest' : 'Step'}>

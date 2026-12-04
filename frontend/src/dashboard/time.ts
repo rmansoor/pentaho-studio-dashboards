@@ -1,4 +1,4 @@
-import type { AnalysisSpec, BindingTarget, CubeMeta, DashboardSpec, DashboardWidget, OlapFilter, ParamValue, ReportSpec } from '@studio/common/lib/types';
+import type { AnalysisSpec, BindingTarget, CubeMeta, DashboardSpec, DashboardWidget, KpiConfig, OlapFilter, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { addPeriods, dateValue, iso, levelUnit, parseRelative, periodStart, relativeRange, relativeValue, type PeriodUnit } from './dates';
 
 /**
@@ -176,6 +176,11 @@ export function dateColumnOf(spec: ReportSpec | undefined): Extract<BindingTarge
   const isDate = (t: string) => t === 'DATE' || t === 'DATETIME' || t === 'TIMESTAMP';
   const c = spec?.columns.find((x) => isDate(x.dataType)) ?? spec?.groups.find((x) => isDate(x.dataType));
   return c ? { kind: 'metaColumn', column: c.column, category: c.category, caption: c.caption, dataType: c.dataType } : null;
+}
+
+/** A KPI tile's settings under the dashboard period: the period's total (no latest period, no sparkline). */
+export function periodKpiConfig(kpi: KpiConfig): KpiConfig {
+  return { ...kpi, compareLevel: undefined, sparkline: false, compare: kpi.compare === 'target' ? 'target' : 'none' };
 }
 
 /** The widget with the period parameter bound to `target`, unless it is already bound to it. */
