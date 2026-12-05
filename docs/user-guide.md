@@ -287,6 +287,12 @@ For each parameter you can:
 
 Changes apply when you choose **Apply**, and **Undo** reverses them.
 
+**Filters apply** at the top of the dialog sets when filter changes take effect:
+- **As viewers choose them** (the default): each change re-runs the widgets.
+- **When viewers press Apply**: changes wait until Apply, so someone can change several filters and run the
+  widgets once. This suits heavy dashboards. A bar shows how many changes are waiting, with **Apply** and
+  **Reset**. Clicking a chart, clearing a chip, choosing a saved view and the period control still apply at once.
+
 ### Layouts for tablets and phones
 
 Tablet and phone layouts are made automatically from the desktop layout, in reading order. To change one, choose
