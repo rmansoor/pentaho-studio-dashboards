@@ -53,6 +53,10 @@ describe('editing parameters', () => {
     expect(w.t.text).toBe('Showing {region} for {period}');
     expect(paramUsage(r, 'territory').listens).toEqual([]);
     expect(renameParam(spec, 'period', 'when').time?.parameter).toBe('when');
+    // a Pentaho content widget it is passed to (CWBA-200)
+    const withContent = { ...spec, widgets: [...spec.widgets, widget({ id: 'r', type: 'embed', title: 'Report', path: '/r.prpt', contentParams: [{ parameter: 'territory', name: 'sMarket' }] })] };
+    expect(usageText(paramUsage(withContent, 'territory'))).toContain('passed to “Report”');
+    expect(renameParam(withContent, 'territory', 'region').widgets.at(-1)?.contentParams).toEqual([{ parameter: 'region', name: 'sMarket' }]);
   });
 
   it('refuses bad names, taken names and renaming a what-if value', () => {

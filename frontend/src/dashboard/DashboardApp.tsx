@@ -301,7 +301,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     if (w.prompt && (spec.parameters.find((p) => p.name === w.prompt!.parameter)?.type ?? 'members') !== paramTypeFor(w.prompt.control)) setParam(w.prompt.parameter, []);
     set((s) => {
       let next = { ...s, widgets: s.widgets.map((x) => (x.id === w.id ? w : x)) };
-      for (const n of [...(w.bindings ?? []).map((b) => b.parameter), w.linkParameter ?? '', w.prompt?.parameter ?? '']) next = ensureParam(next, n);
+      for (const n of [...(w.bindings ?? []).map((b) => b.parameter), w.linkParameter ?? '', w.prompt?.parameter ?? '', ...(w.contentParams ?? []).map((m) => m.parameter)]) next = ensureParam(next, n);
       if (w.prompt && dependsOn) next = setDependsOn(next, w.prompt.parameter, dependsOn);
       if (w.prompt) next = setParamType(next, w.prompt.parameter, paramTypeFor(w.prompt.control));
       return next;
