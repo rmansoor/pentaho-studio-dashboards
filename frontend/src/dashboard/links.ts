@@ -20,9 +20,18 @@ const BACK_TITLE = 'backTitle';
 /** Whether a link opens a Studio report rather than a dashboard. */
 export const isReport = (path: string) => /\.xtable$/i.test(path);
 
+/**
+ * Whether a link opens a Studio analysis (.xview, CWBA-202): the value sets one of its prompts, named by the prompt's
+ * filter id (carried filters set the prompts whose label makes the same name). Analyses read member unique names in
+ * the dashboards' own form, and ignore, with a note, anything that isn't a member of the prompt's hierarchy.
+ */
+export const isAnalysis = (path: string) => /\.xview$/i.test(path);
+
 /** A dashboard's or report's address with a hash: its view perspective, or the dev page's own form when run there. */
 export function dashboardUrl(path: string, hash: string, here: Pick<Location, 'origin' | 'pathname'> = window.location): string {
   const extra = hash.replace(/^#/, '');
+  // an analysis always opens in its own app (the dev page only runs dashboards)
+  if (isAnalysis(path)) return `${here.origin}${studioUrl('analysis', path, 'view')}${extra ? `#${extra}` : ''}`;
   if (/\/api\/repos\//.test(here.pathname)) return `${here.origin}${studioUrl(isReport(path) ? 'report' : 'dashboard', path, 'view')}${extra ? `#${extra}` : ''}`;
   return `${here.origin}${here.pathname}#type=${isReport(path) ? 'report' : 'dashboard'}&mode=view&path=${encodeURIComponent(path)}${extra ? `&${extra}` : ''}`;
 }
