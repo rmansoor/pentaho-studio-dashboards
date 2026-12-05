@@ -45,6 +45,23 @@ In view mode:
   "Quarter to date"), optionally compared with the previous period or the same period a year earlier.
 - **What-if sliders** change a number that calculated measures use, for example "price +5%".
 
+### Saved views
+
+The bookmark button in the header keeps your own named sets of filters for a dashboard.
+
+![The saved views menu, with a view's own menu open](images/dashboard-saved-views.png)
+
+- **Save the current filters as a view…** saves the filters you have chosen, and the page you are on, under a name.
+- Each view has its own menu:
+    - **Show this view** applies its filters;
+    - **Open the dashboard with this view** makes it your default, so the dashboard opens with those filters;
+    - **Copy link** copies the dashboard's address with the view's filters;
+    - **Rename…** and **Delete**.
+- Views are stored in your own user settings. Other people don't see your views or your default, and each person
+  can have a different default on the same dashboard.
+- A link that already carries filters (for example one a colleague shared) opens with those filters, not your
+  default.
+
 On a phone, widgets stack in one column and the filters move into a **Filters** sheet.
 
 ![The same dashboard on a phone](images/dashboard-phone.png)
