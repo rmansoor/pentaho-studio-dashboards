@@ -26,6 +26,15 @@
     <pentaho.lib>/Applications/Pentaho/server/pentaho-server/tomcat/webapps/pentaho/WEB-INF/lib</pentaho.lib>
   </properties>
 
+  <!-- Jackson modules the SDK brings match the server's Jackson (the server provides core/databind/annotations). -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency><groupId>com.fasterxml.jackson.datatype</groupId><artifactId>jackson-datatype-jdk8</artifactId><version>${jackson.version}</version></dependency>
+      <dependency><groupId>com.fasterxml.jackson.datatype</groupId><artifactId>jackson-datatype-jsr310</artifactId><version>${jackson.version}</version></dependency>
+      <dependency><groupId>com.fasterxml.jackson.module</groupId><artifactId>jackson-module-kotlin</artifactId><version>${jackson.version}</version></dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
     <dependency><groupId>pentaho.sys</groupId><artifactId>pentaho-platform-api</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/pentaho-platform-api-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>pentaho-platform-core</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/pentaho-platform-core-${pentaho.version}.jar</systemPath></dependency>
@@ -41,6 +50,8 @@
 
     <!-- Shared Studio code; its own platform deps are the server's (system scope), so nothing transitive. -->
     <dependency><groupId>org.pentaho.studio</groupId><artifactId>studio-common</artifactId><version>0.1.0</version><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
+    <!-- The widget assistant's language model (CWBA-151). Jackson is the server's; the rest ships in the plugin's lib. -->
+    <dependency><groupId>com.anthropic</groupId><artifactId>anthropic-java</artifactId><version>3.3.0</version><exclusions><exclusion><groupId>com.fasterxml.jackson.core</groupId><artifactId>*</artifactId></exclusion><exclusion><groupId>org.slf4j</groupId><artifactId>*</artifactId></exclusion><exclusion><groupId>com.fasterxml</groupId><artifactId>classmate</artifactId></exclusion><exclusion><groupId>com.google.errorprone</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.10.2</version><scope>test</scope></dependency>
   </dependencies>
 
@@ -51,6 +62,24 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.2.5</version>
+      </plugin>
+      <!-- The Anthropic SDK and its runtime dependencies, for the plugin's lib folder (build.sh copies them). -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>3.8.1</version>
+        <executions>
+          <execution>
+            <id>plugin-lib</id>
+            <phase>package</phase>
+            <goals><goal>copy-dependencies</goal></goals>
+            <configuration>
+              <includeScope>runtime</includeScope>
+              <excludeArtifactIds>studio-common</excludeArtifactIds>
+              <outputDirectory>${project.build.directory}/lib</outputDirectory>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>
