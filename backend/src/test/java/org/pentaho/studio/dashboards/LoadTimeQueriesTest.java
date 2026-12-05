@@ -271,14 +271,32 @@ class LoadTimeQueriesTest {
       .entriesInheriting( false ).build();
     assertTrue( stored.getAces().isEmpty() );
     assertTrue( LoadTimeQueries.isAdminOnly( stored, "Administrator" ) );
-    assertEquals( "own", LoadTimeQueries.describe( stored ) );
+    assertEquals( "own, owner admin", LoadTimeQueries.describe( stored ) );
     // inheriting, or anyone else listed, still doesn't count
     org.pentaho.platform.api.repository2.unified.RepositoryFileAcl inheriting = new org.pentaho.platform.api.repository2.unified.RepositoryFileAcl.Builder( stored ).entriesInheriting( true ).build();
     assertFalse( LoadTimeQueries.isAdminOnly( inheriting, "Administrator" ) );
     org.pentaho.platform.api.repository2.unified.RepositoryFileAcl shared = new org.pentaho.platform.api.repository2.unified.RepositoryFileAcl.Builder( stored )
       .ace( "suzy", org.pentaho.platform.api.repository2.unified.RepositoryFileSid.Type.USER, org.pentaho.platform.api.repository2.unified.RepositoryFilePermission.WRITE ).build();
     assertFalse( LoadTimeQueries.isAdminOnly( shared, "Administrator" ) );
-    assertEquals( "own, USER suzy", LoadTimeQueries.describe( shared ) );
+    assertEquals( "own, owner admin, USER suzy", LoadTimeQueries.describe( shared ) );
     assertEquals( "none", LoadTimeQueries.describe( null ) );
+  }
+
+  @Test
+  void theOwnerMustBeAnAdministratorToo() {
+    // CWBA-205 review: with no entries the owner keeps full rights, so a file suzy owns isn't administrators-only
+    java.util.function.Predicate<String> admins = n -> n.equals( "admin" );
+    org.pentaho.platform.api.repository2.unified.RepositoryFileAcl byAdmin = new org.pentaho.platform.api.repository2.unified.RepositoryFileAcl.Builder( "f1", "admin", org.pentaho.platform.api.repository2.unified.RepositoryFileSid.Type.USER ).entriesInheriting( false ).build();
+    org.pentaho.platform.api.repository2.unified.RepositoryFileAcl bySuzy = new org.pentaho.platform.api.repository2.unified.RepositoryFileAcl.Builder( "f1", "suzy", org.pentaho.platform.api.repository2.unified.RepositoryFileSid.Type.USER ).entriesInheriting( false ).build();
+    org.pentaho.platform.api.repository2.unified.RepositoryFileAcl byRole = new org.pentaho.platform.api.repository2.unified.RepositoryFileAcl.Builder( "f1", "Administrator", org.pentaho.platform.api.repository2.unified.RepositoryFileSid.Type.ROLE ).entriesInheriting( false ).build();
+    org.pentaho.platform.api.repository2.unified.RepositoryFileAcl byOtherRole = new org.pentaho.platform.api.repository2.unified.RepositoryFileAcl.Builder( "f1", "Power User", org.pentaho.platform.api.repository2.unified.RepositoryFileSid.Type.ROLE ).entriesInheriting( false ).build();
+    assertTrue( LoadTimeQueries.ownerIsAdmin( byAdmin, "Administrator", admins ) );
+    assertFalse( LoadTimeQueries.ownerIsAdmin( bySuzy, "Administrator", admins ) );
+    assertTrue( LoadTimeQueries.ownerIsAdmin( byRole, "Administrator", admins ) );
+    assertFalse( LoadTimeQueries.ownerIsAdmin( byOtherRole, "Administrator", admins ) );
+    assertFalse( LoadTimeQueries.ownerIsAdmin( null, "Administrator", admins ) );
+    // the platform's own users count without a role lookup
+    assertTrue( LoadTimeQueries.isAdminUser( "pentahoRepoAdmin", "Administrator" ) );
+    assertTrue( LoadTimeQueries.isAdminUser( "system", "Administrator" ) );
   }
 }
