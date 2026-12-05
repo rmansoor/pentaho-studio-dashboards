@@ -26,6 +26,8 @@ final class WidgetAssistant {
   /** Longest request accepted, and most names put into a schema (beyond that, names are checked after). */
   static final int MAX_REQUEST = 1000;
   static final int MAX_ENUM = 500;
+  /** Most levels, measures or columns a source may offer the assistant; a bigger one is refused, not cut. */
+  static final int MAX_NAMES = 3000;
 
   /** The language model: system and user text, and a JSON schema the answer must follow. Answers the JSON text. */
   interface Model {
@@ -301,6 +303,9 @@ final class WidgetAssistant {
       throw new Unusable( "That request is too long (at most " + MAX_REQUEST + " characters)." );
     }
     Names names = new Names( catalog );
+    if ( names.levels.size() + names.measures.size() + names.columns.size() > MAX_NAMES ) {
+      throw new Unusable( "This source has too many fields for the assistant (more than " + MAX_NAMES + ")." );
+    }
     if ( names.olap ? names.measures.isEmpty() : names.columns.isEmpty() ) {
       throw new Unusable( "This source has nothing to build a widget from." );
     }
@@ -369,5 +374,78 @@ final class WidgetAssistant {
     return "olap".equals( Json.text( catalog, "kind", "" ) )
       ? Json.text( catalog, "catalog", "" ) + " / " + Json.text( catalog, "cube", "" )
       : Json.text( catalog, "domain", "" ) + " / " + Json.text( catalog, "model", "" );
+  }
+
+  // ------------------------------------------------------------------ what the model sees, built on the server
+
+  /**
+   * What the model sees of a cube, from its tree as {@code GET olap/cube} answers it for the user: level and measure
+   * unique names, captions, hierarchies and date formats. No members, no data. Mirrors cubeCatalog in assistant.ts.
+   */
+  static JsonNode cubeCatalog( JsonNode meta ) {
+    ObjectNode out = Json.MAPPER.createObjectNode();
+    out.put( "kind", "olap" ).put( "catalog", Json.text( meta, "catalog", "" ) ).put( "cube", Json.text( meta, "cube", "" ) );
+    com.fasterxml.jackson.databind.node.ArrayNode levels = out.putArray( "levels" );
+    for ( JsonNode d : meta.path( "dimensions" ) ) {
+      if ( "MEASURE".equals( Json.text( d, "type", "" ) ) || "[Measures]".equals( Json.text( d, "uniqueName", "" ) ) ) {
+        continue;
+      }
+      for ( JsonNode h : d.path( "hierarchies" ) ) {
+        boolean noAll = h.has( "hasAll" ) && !h.path( "hasAll" ).asBoolean( true );
+        for ( JsonNode l : h.path( "levels" ) ) {
+          if ( l.path( "depth" ).asInt( 0 ) == 0 && !noAll ) {
+            continue;
+          }
+          boolean prefix = h.path( "levels" ).size() > 1 || d.path( "hierarchies" ).size() > 1;
+          ObjectNode lv = levels.addObject();
+          lv.put( "u", Json.text( l, "uniqueName", "" ) );
+          lv.put( "caption", prefix ? Json.text( d, "caption", "" ) + " › " + Json.text( l, "caption", "" ) : Json.text( l, "caption", "" ) );
+          lv.put( "hierarchy", Json.text( h, "uniqueName", "" ) );
+          String df = Json.text( l, "dateFormat", null );
+          if ( df != null ) {
+            lv.put( "dateFormat", df );
+          }
+        }
+      }
+    }
+    com.fasterxml.jackson.databind.node.ArrayNode measures = out.putArray( "measures" );
+    for ( JsonNode m : meta.path( "measures" ) ) {
+      measures.addObject().put( "u", Json.text( m, "uniqueName", "" ) ).put( "caption", Json.text( m, "caption", "" ) );
+    }
+    return out;
+  }
+
+  /** What the model sees of a reporting model: its columns' ids, categories, names and types. Mirrors modelCatalog. */
+  static JsonNode modelCatalog( JsonNode model ) {
+    ObjectNode out = Json.MAPPER.createObjectNode();
+    out.put( "kind", "meta" ).put( "domain", Json.text( model, "domain", "" ) ).put( "model", Json.text( model, "model", "" ) );
+    com.fasterxml.jackson.databind.node.ArrayNode cols = out.putArray( "columns" );
+    for ( JsonNode c : model.path( "categories" ) ) {
+      for ( JsonNode col : c.path( "columns" ) ) {
+        cols.addObject().put( "id", Json.text( col, "id", "" ) ).put( "category", Json.text( c, "id", "" ) )
+          .put( "caption", Json.text( col, "name", "" ) ).put( "dataType", Json.text( col, "dataType", "STRING" ) );
+      }
+    }
+    return out;
+  }
+
+  /** Text for one log line: line breaks and other control characters escaped, so a request can't forge log lines. */
+  static String oneLine( String s ) {
+    if ( s == null ) {
+      return "";
+    }
+    StringBuilder b = new StringBuilder( s.length() );
+    for ( char c : s.toCharArray() ) {
+      if ( c == '\n' ) {
+        b.append( "\\n" );
+      } else if ( c == '\r' ) {
+        b.append( "\\r" );
+      } else if ( c < 0x20 || c == 0x7f || c == '\u2028' || c == '\u2029' ) {
+        b.append( String.format( "\\u%04x", (int) c ) );
+      } else {
+        b.append( c );
+      }
+    }
+    return b.toString();
   }
 }
