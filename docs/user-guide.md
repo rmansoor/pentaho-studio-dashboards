@@ -268,6 +268,25 @@ Choose **⋮ → Settings…** to set:
 - Deleting a page moves its widgets to the page beside it.
 - Removing a container moves its widgets back onto the page.
 
+### Parameters
+
+Filters set **parameters**, and widgets listen to them. A parameter is created when a filter control, a widget's
+**Interactions** or its click setting names it. **Parameters** in the toolbar lists them all.
+
+![The Parameters dialog](images/dashboard-parameters.png)
+
+For each parameter you can:
+- see where it's used: the filter that sets it, the widgets it filters, and where its value is shown;
+- set its **label**, which the "Filtered by" bar and schedules show;
+- set its **default**, the value viewers start with. **Use current value** takes what you have chosen in the
+  dashboard now; **Clear (All)** starts on everything. A link that carries filters, and a viewer's own default saved
+  view, still come first;
+- **rename** it. The new name is used everywhere the dashboard names it, including `{name}` in text. What-if values
+  keep their name, because analyses' formulas use it;
+- **remove** it when nothing uses it, or remove all unused parameters at once.
+
+Changes apply when you choose **Apply**, and **Undo** reverses them.
+
 ### Layouts for tablets and phones
 
 Tablet and phone layouts are made automatically from the desktop layout, in reading order. To change one, choose
