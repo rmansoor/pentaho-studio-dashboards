@@ -263,4 +263,22 @@ class LoadTimeQueriesTest {
     assertFalse( LoadTimeQueries.isAdminOnly( locked, "Admins" ), "another admin role name" );
     assertFalse( LoadTimeQueries.isAdminOnly( null, "Administrator" ) );
   }
+
+  @Test
+  void pentahosStoredAdministratorOnlyAclCounts() {
+    // CWBA-205: Pentaho stores an administrators-only ACL with no entries (administrators get in implicitly)
+    org.pentaho.platform.api.repository2.unified.RepositoryFileAcl stored = new org.pentaho.platform.api.repository2.unified.RepositoryFileAcl.Builder( "f1", "admin", org.pentaho.platform.api.repository2.unified.RepositoryFileSid.Type.USER )
+      .entriesInheriting( false ).build();
+    assertTrue( stored.getAces().isEmpty() );
+    assertTrue( LoadTimeQueries.isAdminOnly( stored, "Administrator" ) );
+    assertEquals( "own", LoadTimeQueries.describe( stored ) );
+    // inheriting, or anyone else listed, still doesn't count
+    org.pentaho.platform.api.repository2.unified.RepositoryFileAcl inheriting = new org.pentaho.platform.api.repository2.unified.RepositoryFileAcl.Builder( stored ).entriesInheriting( true ).build();
+    assertFalse( LoadTimeQueries.isAdminOnly( inheriting, "Administrator" ) );
+    org.pentaho.platform.api.repository2.unified.RepositoryFileAcl shared = new org.pentaho.platform.api.repository2.unified.RepositoryFileAcl.Builder( stored )
+      .ace( "suzy", org.pentaho.platform.api.repository2.unified.RepositoryFileSid.Type.USER, org.pentaho.platform.api.repository2.unified.RepositoryFilePermission.WRITE ).build();
+    assertFalse( LoadTimeQueries.isAdminOnly( shared, "Administrator" ) );
+    assertEquals( "own, USER suzy", LoadTimeQueries.describe( shared ) );
+    assertEquals( "none", LoadTimeQueries.describe( null ) );
+  }
 }
