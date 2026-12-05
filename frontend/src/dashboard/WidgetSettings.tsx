@@ -8,6 +8,7 @@ import { metaApi, olapApi } from '@studio/common/lib/api';
 import { CHART_TYPES } from '@studio/common/lib/chart';
 import type { AnalysisSpec, BindingTarget, ContentParamMapping, KpiConfig, WidgetLink, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
 import { narrowingProblem, paramSources, wouldCycle } from './cascade';
+import { isReport } from './links';
 import { isValueControl, normalizeRange, rangeProblem } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { hasParameterDefinition, loadContentParams } from './contentParams';
@@ -428,30 +429,47 @@ function ContentParamSettings({ w, patch, paramNames, dashboard }: { w: Dashboar
   );
 }
 
-/** Linked dashboards (CWBA-155): which dashboard a click on a member or a row opens, filtered to it. */
+/** A report's prompts as link targets: by filter id, or a query report's parameters by name (CWBA-201). */
+function reportPrompts(spec: ReportSpec): { name: string; label?: string }[] {
+  const source = (spec as { source?: { params?: { name: string; label?: string }[] } }).source;
+  if (source) return (source.params ?? []).map((p) => ({ name: p.name, label: p.label }));
+  return (spec.filters ?? []).filter((f) => f.prompt).map((f) => ({ name: f.id, label: f.prompt?.label }));
+}
+
+/**
+ * Linked dashboards (CWBA-155): which dashboard a click on a member or a row opens, filtered to it. A Studio report
+ * can be the target too (CWBA-201): the clicked value then sets one of its prompts.
+ */
 function LinkSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (p: Partial<DashboardWidget>) => void; paramNames: string[] }) {
   const [pick, setPick] = useState(false);
   const link = w.clickOpen;
-  const target = useSpecFile<DashboardSpec>(link?.path);
-  const targetParams = (target.data?.parameters ?? []).map((p) => p.name);
+  const report = !!link?.path && isReport(link.path);
+  const target = useSpecFile<DashboardSpec | ReportSpec>(link?.path);
+  // a dashboard's parameters, or a report's prompts (a query report's are its query parameters, CWBA-104)
+  const choices: { name: string; label?: string }[] = !target.data
+    ? []
+    : report
+      ? reportPrompts(target.data as ReportSpec)
+      : ((target.data as DashboardSpec).parameters ?? []).map((p) => ({ name: p.name, label: p.label }));
+  const targetParams = choices.map((p) => p.name);
   const set = (l: Partial<WidgetLink>) => patch({ clickOpen: { path: '', parameter: '', ...link, ...l } });
   const carry = link?.carry ?? [];
   return (
     <div className="mb-3 rounded-lg border border-line p-3">
-      <div className="mb-1 text-sm font-medium">Open a dashboard on click</div>
-      <p className="mb-2 text-xs text-ink-soft">Clicking a {w.type === 'report' ? 'row' : 'member or point'} offers to open another dashboard filtered to it.</p>
+      <div className="mb-1 text-sm font-medium">Open a dashboard or report on click</div>
+      <p className="mb-2 text-xs text-ink-soft">Clicking a {w.type === 'report' ? 'row' : 'member or point'} offers to open another dashboard, or a report, filtered to it.</p>
       <div className="mb-2 flex gap-2">
-        <input className={cx(inputCls, 'font-mono text-xs')} readOnly aria-label="Linked dashboard" value={link?.path ?? ''} placeholder="No linked dashboard" />
+        <input className={cx(inputCls, 'font-mono text-xs')} readOnly aria-label="Linked dashboard or report" value={link?.path ?? ''} placeholder="No linked dashboard or report" />
         <Button onClick={() => setPick(true)}>Browse…</Button>
         {link && <Button variant="ghost" onClick={() => patch({ clickOpen: undefined })}>Clear</Button>}
       </div>
       {link?.path && (
         <div className="grid grid-cols-2 gap-2">
-          <Field label="The clicked value sets its" hint={target.isError ? 'Its parameters couldn’t be read.' : targetParams.length ? undefined : 'It has no parameters yet.'}>
+          <Field label={report ? 'The clicked value sets its prompt' : 'The clicked value sets its'} hint={target.isError ? `Its ${report ? 'prompts' : 'parameters'} couldn’t be read.` : targetParams.length ? undefined : `It has no ${report ? 'prompts' : 'parameters'} yet.`}>
             {targetParams.length ? (
               <select className={inputCls} aria-label="Target parameter" value={link.parameter} onChange={(e) => set({ parameter: e.target.value })}>
                 {!targetParams.includes(link.parameter) && <option value={link.parameter}>{link.parameter || 'Choose…'}</option>}
-                {target.data!.parameters.map((p) => <option key={p.name} value={p.name}>{p.label && p.label !== p.name ? `${p.label} (${p.name})` : p.name}</option>)}
+                {choices.map((p) => <option key={p.name} value={p.name}>{report ? p.label || p.name : p.label && p.label !== p.name ? `${p.label} (${p.name})` : p.name}</option>)}
               </select>
             ) : (
               <input className={cx(inputCls, 'font-mono text-xs')} aria-label="Target parameter" value={link.parameter} onChange={(e) => set({ parameter: e.target.value.replace(/[^\w-]/g, '') })} />
@@ -462,7 +480,7 @@ function LinkSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (p:
           </Field>
           {paramNames.length > 0 && (
             <div className="col-span-2 text-xs">
-              <span className="mr-2 text-ink-soft">Also pass this dashboard’s</span>
+              <span className="mr-2 text-ink-soft" title={report ? 'Each sets the report prompt named like it (its label in lower case, spaces as dashes)' : undefined}>Also pass this dashboard’s</span>
               {paramNames.map((n) => (
                 <label key={n} className="mr-3 inline-flex items-center gap-1">
                   <input type="checkbox" checked={carry.includes(n)} onChange={(e) => set({ carry: e.target.checked ? [...carry, n] : carry.filter((x) => x !== n) })} /> {n}
@@ -472,7 +490,7 @@ function LinkSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (p:
           )}
         </div>
       )}
-      <FileDialog open={pick} onOpenChange={setPick} mode="open" extensions={['xboard']} title="Choose a dashboard" onChoose={(p) => { setPick(false); set({ path: p }); }} />
+      <FileDialog open={pick} onOpenChange={setPick} mode="open" extensions={['xboard', 'xtable']} title="Choose a dashboard or report" onChoose={(p) => { setPick(false); set({ path: p }); }} />
     </div>
   );
 }

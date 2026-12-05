@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
-import { backLink, dashboardUrl, fileTitle, go, linkLabel, linkUrl } from './links';
+import { backLink, dashboardUrl, fileTitle, go, isReport, linkLabel, linkUrl, reportValue } from './links';
 import { readUrlParams } from './urlState';
 
 const EMEA = { u: '[Markets].[EMEA]', c: 'EMEA' };
@@ -48,5 +48,27 @@ describe('linked dashboards (CWBA-155)', () => {
     expect(loc.reload).toHaveBeenCalledTimes(1);
     go(`${window.location.origin}/pentaho/api/repos/:x.xboard/xboard.view#f.a=1`, loc);
     expect(loc.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a Studio report with plain prompt values (CWBA-201)', () => {
+    expect(isReport('/public/Orders.xtable')).toBe(true);
+    expect(isReport('/public/Detail.xboard')).toBe(false);
+    expect(dashboardUrl('/public/Orders.xtable', '#f.f1=EMEA', PUC)).toMatch(/\/api\/repos\/:public:Orders\.xtable\/xtable\.view#f\.f1=EMEA$/);
+    expect(dashboardUrl('/public/Orders.xtable', '', DEV)).toBe('http://localhost:5179/#type=report&mode=view&path=%2Fpublic%2FOrders.xtable');
+    // member names become their key or caption; typed values drop their prefix; a relative period has no plain value
+    expect(reportValue(EMEA)).toBe('EMEA');
+    expect(reportValue({ u: '[Customers].[Euro+ Shopping]', c: 'Euro+ Shopping', key: '141' })).toBe('141');
+    expect(reportValue({ u: 'd:2004-03-01', c: 'Mar 1, 2004' })).toBe('2004-03-01');
+    expect(reportValue({ u: 'n:12', c: '12' })).toBe('12');
+    expect(reportValue({ u: 'rel:3:month:1', c: 'Last 3 months' })).toBeNull();
+    expect(reportValue({ u: 'Classic Cars', c: 'Classic Cars' })).toBe('Classic Cars');
+    const link = { path: '/public/Orders.xtable', parameter: 'f1', carry: ['years'] };
+    const from = { href: `${window.location.origin}/pentaho/x.xboard`, title: 'Sales summary' };
+    const url = new URL(linkUrl(link, EMEA, { years: [Y2004, { u: 'rel:1:year:0', c: 'This year' }] }, from));
+    const hs = new URLSearchParams(url.hash.slice(1));
+    expect(hs.getAll('f.f1')).toEqual(['EMEA']);
+    expect(hs.getAll('f.years')).toEqual(['2004']);
+    // the report shows the way back too
+    expect(backLink(url.hash)).toEqual(from);
   });
 });

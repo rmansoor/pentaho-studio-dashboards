@@ -1,22 +1,49 @@
 import { studioUrl } from '@studio/common/lib/route';
 import type { ParamValue, WidgetLink } from '@studio/common/lib/types';
 import type { ParamState } from './params';
+import { isMemberName } from './cascade';
 import { writeUrlParams } from './urlState';
 
 /**
  * Linked dashboards (CWBA-155): a click on a member or a row opens another dashboard with the clicked value as one
  * of its filters, plus any of this dashboard's filters the link carries. Opened in this tab, the target gets a link
  * back to this dashboard as it was (filters included).
+ *
+ * The target can also be a Studio report (.xtable, CWBA-201): the value sets one of its prompts, named by the
+ * prompt's id, and carried filters set the prompts named like them. Reports read plain values (studio-reporting
+ * promptUrl.ts), so member names become their key or caption and typed values lose their d:/n: prefix.
  */
 
 const BACK = 'back';
 const BACK_TITLE = 'backTitle';
 
-/** A dashboard's address with a hash: the plugin's view perspective, or the dev page's own form when run there. */
+/** Whether a link opens a Studio report rather than a dashboard. */
+export const isReport = (path: string) => /\.xtable$/i.test(path);
+
+/** A dashboard's or report's address with a hash: its view perspective, or the dev page's own form when run there. */
 export function dashboardUrl(path: string, hash: string, here: Pick<Location, 'origin' | 'pathname'> = window.location): string {
   const extra = hash.replace(/^#/, '');
-  if (/\/api\/repos\//.test(here.pathname)) return `${here.origin}${studioUrl('dashboard', path, 'view')}${extra ? `#${extra}` : ''}`;
-  return `${here.origin}${here.pathname}#type=dashboard&mode=view&path=${encodeURIComponent(path)}${extra ? `&${extra}` : ''}`;
+  if (/\/api\/repos\//.test(here.pathname)) return `${here.origin}${studioUrl(isReport(path) ? 'report' : 'dashboard', path, 'view')}${extra ? `#${extra}` : ''}`;
+  return `${here.origin}${here.pathname}#type=${isReport(path) ? 'report' : 'dashboard'}&mode=view&path=${encodeURIComponent(path)}${extra ? `&${extra}` : ''}`;
+}
+
+/** The plain value a report prompt takes for a dashboard value; null when it has none (a relative period). */
+export function reportValue(v: ParamValue): string | null {
+  if (v.key !== undefined) return v.key;
+  if (isMemberName(v.u)) return v.c;
+  if (v.u.startsWith('rel:')) return null;
+  if (/^[dn]:/.test(v.u)) return v.u.slice(2);
+  return v.u;
+}
+
+/** Report prompt values as a hash: "f.<prompt>=<value>", repeated for several. */
+function reportHash(pass: ParamState): string {
+  const hs = new URLSearchParams();
+  for (const [name, vals] of Object.entries(pass)) {
+    const plain = vals.map(reportValue).filter((x): x is string => x !== null);
+    for (const v of plain) hs.append(`f.${name}`, v);
+  }
+  return hs.toString().replace(/%3A/gi, ':');
 }
 
 /** Where a click opens: the target with the clicked value (and carried filters), and a way back when in this tab. */
@@ -24,7 +51,7 @@ export function linkUrl(link: WidgetLink, value: ParamValue, params: ParamState,
   const pass: ParamState = {};
   for (const n of link.carry ?? []) if (n !== link.parameter && params[n]?.length) pass[n] = params[n];
   pass[link.parameter] = [value];
-  let hash = writeUrlParams('', pass, {}).replace(/^#/, '');
+  let hash = isReport(link.path) ? reportHash(pass) : writeUrlParams('', pass, {}).replace(/^#/, '');
   if (from && (link.open ?? 'same') === 'same') {
     const b = new URLSearchParams();
     b.set(BACK, from.href);
