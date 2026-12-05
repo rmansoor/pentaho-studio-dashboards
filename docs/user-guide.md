@@ -293,6 +293,23 @@ Changes apply when you choose **Apply**, and **Undo** reverses them.
   widgets once. This suits heavy dashboards. A bar shows how many changes are waiting, with **Apply** and
   **Reset**. Clicking a chart, clearing a chip, choosing a saved view and the period control still apply at once.
 
+### Filters in embedded Pentaho content
+
+A **Pentaho content** widget can pass the dashboard's filters to the report or file it shows. In its settings,
+**Pass filters to this content** maps each dashboard parameter to one of the content's own parameters. For a
+Pentaho report (`.prpt`), the list offers the report's parameters by name.
+
+![Passing Territory and Years to a report's Region and Year parameters](images/dashboard-content-filters.png)
+
+- By default, values are matched to the report's own choices by label. For example, the dashboard's "EMEA" becomes
+  whatever value the report uses for EMEA. You can send the caption, the member key or the unique name instead.
+- Dates and numbers are sent as plain values. A date range sends its start, and its end too if you name a second
+  parameter.
+- A filter set to All sends nothing, so the content uses its own default.
+- **Hide the content's own prompts** removes the report's prompt panel, since the dashboard's filters drive it.
+
+The content reloads whenever a mapped filter changes.
+
 ### Layouts for tablets and phones
 
 Tablet and phone layouts are made automatically from the desktop layout, in reading order. To change one, choose
