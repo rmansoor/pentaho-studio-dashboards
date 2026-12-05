@@ -270,8 +270,20 @@ Choose **⋮ → Settings…** to set:
 
 ### Parameters
 
-Filters set **parameters**, and widgets listen to them. A parameter is created when a filter control, a widget's
-**Interactions** or its click setting names it. **Parameters** in the toolbar lists them all.
+Filters set **parameters**, and widgets listen to them. You don't need to name them yourself:
+**Add widget → Filter for a level or column of this data…** (or **Add a filter for…** in the Parameters dialog)
+lists the levels of the cubes and the columns of the models this dashboard's widgets use.
+
+![Adding a Territory filter: it will filter both charts and the report](images/dashboard-add-filter-for.png)
+
+Pick one, for example **Markets › Territory**. Studio Dashboard then:
+- adds a Territory filter at the top of the page;
+- makes every widget whose data has that level listen to it;
+- includes report columns with the same name.
+
+You can untick any widget before choosing **Add filter**. Date and number columns get a range control.
+
+**Parameters** in the toolbar lists the dashboard's parameters.
 
 ![The Parameters dialog](images/dashboard-parameters.png)
 
