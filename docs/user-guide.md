@@ -1,10 +1,11 @@
 # Studio Dashboard: user guide
 
-Studio Dashboard replaces Dashboard Designer. A dashboard puts saved analyses, reports, KPI tiles, filters and text
-on a grid. Filters and clicks drive every widget at once, and it prints as a PDF on a schedule. Dashboards are saved
-as `.xboard` files.
+Studio Dashboard replaces Dashboard Designer. A dashboard puts saved analyses, reports, KPI tiles, filters and
+text on a grid. Filters and clicks drive every widget at once, and the dashboard prints to PDF on a schedule.
 
-The other Studio tools have their own guides:
+Analytics Studio has four parts that work together. A dataset published in Data access becomes a **reporting
+model**, which Studio Report uses, and a **cube**, which Studio Analysis uses. Studio Dashboard puts saved
+analyses and reports side by side. Each part has its own guide:
 
 | Tool | What it's for | Guide |
 | --- | --- | --- |
@@ -13,179 +14,377 @@ The other Studio tools have their own guides:
 | Studio Report | Table reports on a reporting model (`.xtable`) | `pentaho-studio-reporting/docs/user-guide.md` |
 | Studio Dashboard | Dashboards built from analyses and reports (`.xboard`) | this page |
 
-## Starting a dashboard
+> The screenshots were taken on a Pentaho Server 11.1 test server with the SteelWheels sample data and two
+> made-up demo companies: *Flowboard*, a SaaS business, and *Meridian Health*, a health system. Which buttons you
+> see depends on your permissions. If a button in this guide is missing for you, ask your administrator.
 
-There are three ways to start:
-- In the Helix console (`/pentaho/console`), choose **New → Studio Dashboard**.
-- In the classic user console, choose **File → New → Studio Dashboard**.
-- Open an existing `.xboard` file from **Files**.
+---
 
-An empty dashboard offers **Start from a cube or model**, which builds a first dashboard for you (see below).
-**Import Dashboard Designer file** in the toolbar converts an existing Dashboard Designer dashboard.
+## Getting started
 
-![The New menu in the Helix console](images/console-new-menu.png)
+### Signing in and the console
 
-## Viewing a dashboard
+1. Open `https://<your-server>/pentaho/Login` and sign in with your Pentaho user name and password.
+2. Open the console at `/pentaho/console`.
 
-![A dashboard in view mode: filters, a trend with its insight, and a breakdown](images/dashboard-insights.png)
+The left menu has:
+- **Home**
+- **Files**
+- **Schedules**
+- **Datasets**
+- **Data sources**
+- **Administration** (administrators only)
 
-In view mode:
+Home shows shortcuts, your **Favorites** (marked with the star) and **Recent** files.
 
-- **Filters** narrow every widget bound to them. Your choices are kept in the address bar, so a filtered view can be
-  bookmarked or shared. **Clear all** in the "Filtered by" bar resets them.
-- **Click to filter:** clicking a bar, point or row can set a filter for the whole dashboard. Drag across a chart to
-  select a range, or Shift-click to select several points.
-- **Drill down and details:** a point's menu can drill down to the next level, or show the rows behind a number in a
-  side drawer.
-- **Pages** appear as tabs. **Section** headings fold the widgets beneath them, and **containers** group widgets in a
-  card or a set of tabs.
-- Each widget shows when its data was fetched ("as of 07:05 PM"). It can also show a warning when the data is older than a set age, and
-  when the source was last loaded.
-- **Period control:** when the dashboard has one, every time-aware widget shows the same period (for example
-  "Quarter to date"), optionally compared with the previous period or the same period a year earlier.
-- **What-if sliders** change a number that calculated measures use, for example "price +5%".
+![The console home page](images/console-home.jpg)
+
+### Creating something new
+
+The blue **New** button at the top right creates any type of content:
+
+- **New folder** and **Upload files**
+- **Database connection**
+- **Studio Analysis**, **Studio Dashboard** and **Studio Report**
+
+![The New menu](images/console-new-menu.jpg)
+
+The Studio items also appear in the classic user console under **File → New**.
+
+Opening a Studio tool without a file shows the **Analytics Studio** start page. From there you can begin a new
+analysis, report or dashboard.
+
+![The Analytics Studio start page](images/studio-home.jpg)
+
+### Finding things
+
+**Search Helix** (⌘K on a Mac, Ctrl+K on Windows) finds files, datasets, connections and commands by name. Type
+a few letters, then press Enter to open the highlighted result.
+
+![Searching for "Flowboard"](images/console-search.jpg)
+
+### Opening existing files
+
+In **Files**, open any `.xview`, `.xtable` or `.xboard` file and it starts in its Studio tool. Each tool opens in
+**View** mode for reading. Switch to **Edit** with the toggle at the top right if you have permission to change
+the file.
+
+---
+
+## Reading a dashboard
+
+![A dashboard in View mode: Flowboard SaaS Metrics](images/dashboard-view.jpg)
+
+- Each widget shows when its data was fetched ("as of 05:51 AM"). Its **⋮** menu refreshes or opens it.
+- **Refresh all** (↻) reloads every widget.
+- **Copy link to this view (with filters)** (🔗) copies a link that reopens the dashboard with your current
+  filters. Your choices are also kept in the address bar, so you can bookmark a filtered view.
+
+### Filters and click-to-filter
+
+Filter controls narrow every widget that listens to them. Clicking a bar, point or row also opens a menu:
+- **Filter the dashboard by …**: sets a filter for the whole dashboard.
+- **Drill down to …**
+- **Show details**
+
+![Clicking a bar: filter the dashboard, drill down, or show details](images/dashboard-click-menu.jpg)
+
+After you filter, the **Filtered by** bar at the top lists the active filters. Remove one with ✕, or choose
+**Clear all**.
+
+![The dashboard filtered by Classic Cars](images/dashboard-click-filter.jpg)
+
+On charts you can also select several points at once: drag across the chart to select a range, use the lasso, or
+Shift-click points.
+
+### Drill down and details
+
+**Drill down to Country EMEA** replaces the chart with the next level for that member. A breadcrumb
+(*All Territory › EMEA*) takes you back up.
+
+![The drill menu on a bar](images/dashboard-drill-menu.jpg)
+
+![After drilling down: countries within EMEA, with the breadcrumb](images/dashboard-drill-down.jpg)
+
+**Show details** opens a side drawer with the rows behind the number, up to the first 500. **Download CSV**
+saves them.
+
+![Details: the rows behind a number](images/dashboard-details.jpg)
+
+### Pages, sections and containers
+
+Large dashboards are organized in three ways:
+- **Pages** appear as tabs, for example *Overview*, *Details* and *Views*.
+- **Section headings** (⌄ *Detail by year*) fold the widgets beneath them.
+- **Containers** group widgets in a card, or in tabs of their own (*By line*, *Trend*).
+
+![A folding section on the Details page](images/dashboard-pages-details.jpg)
+
+![A container with its own tabs on the Views page](images/dashboard-pages-views.jpg)
+
+### Time periods and comparisons
+
+When a dashboard has a **period control**, every time-aware widget shows the same period.
+
+The period can be:
+- Last 7, 30 or 90 days;
+- Month, Quarter or Year to date;
+- a custom range.
+
+It can be compared with:
+- **vs previous period**;
+- **vs same period last year**.
+
+An **As of** date lets you look at the dashboard as it was on an earlier day. The bar shows the exact dates being
+compared.
+
+![A dashboard showing Quarter to date vs the same period last year](images/dashboard-period.jpg)
+
+### KPI tiles
+
+A KPI tile shows one number for the latest period. It can show:
+- a comparison: previous period, a year earlier, or a target;
+- the change in % and in units;
+- a sparkline;
+- status colors.
+
+![KPI tiles beside a chart and a grouped report](images/dashboard-kpi.jpg)
+
+![One KPI tile: sales vs a year earlier](images/dashboard-kpi-tile.jpg)
+
+### What-if sliders
+
+A **what-if** slider changes a number that calculated measures use, for example *Price change % = +5*. Projected
+figures update as you drag. The slider's value appears in the **Filtered by** bar like any filter.
+
+![A what-if slider driving projected sales](images/dashboard-what-if.jpg)
+
+### Insights under charts
+
+An analysis widget can show a one-line **insight** under the chart, worked out from the chart's own data. It
+follows the dashboard's filters and prints in the PDF.
+- **For a trend**, it gives:
+  - the latest change;
+  - the change on a year earlier;
+  - what drove the change;
+  - a turn after a run;
+  - the peak;
+  - unusual points.
+- **For a breakdown**, it gives the leader and the last, with their shares.
+
+> *Sales rose 25.6% in the latest month (May: 484,036, against 385,529 in Apr), up 77.0% on a year earlier. It
+> peaked 6 months ago at 1,089,048 (Nov). Nov (1,086,720) stands out above the usual range.*
+
+![A trend with its insight underneath](images/dashboard-insight.jpg)
+
+### Data freshness
+
+Widgets can warn you when their data is older than a set age. A dashboard can also show when the source was last
+loaded, from a time an administrator configures.
 
 ### Saved views
 
 The bookmark button in the header keeps your own named sets of filters for a dashboard.
 
-![The saved views menu, with a view's own menu open](images/dashboard-saved-views.png)
+![The saved views menu, with a view's own menu open](images/dashboard-saved-views.jpg)
 
 - **Save the current filters as a view…** saves the filters you have chosen, and the page you are on, under a name.
 - Each view has its own menu:
-    - **Show this view** applies its filters;
-    - **Open the dashboard with this view** makes it your default, so the dashboard opens with those filters;
-    - **Copy link** copies the dashboard's address with the view's filters;
-    - **Rename…** and **Delete**.
+  - **Show this view** applies its filters;
+  - **Open the dashboard with this view** makes it your default, so the dashboard opens with those filters;
+  - **Copy link** copies the dashboard's address with the view's filters;
+  - **Rename…** and **Delete**.
 - Views are stored in your own user settings. Other people don't see your views or your default, and each person
   can have a different default on the same dashboard.
 - A link that already carries filters (for example one a colleague shared) opens with those filters, not your
   default.
 
-On a phone, widgets stack in one column and the filters move into a **Filters** sheet.
+### On a phone or tablet
 
-![The same dashboard on a phone](images/dashboard-phone.png)
+On a phone, widgets stack in one column and the filters move into a **Filters** sheet. Choose **Show results** to
+apply them.
 
-## Editing a dashboard
+<p align="center"><img src="images/dashboard-phone.jpg" width="300" alt="A dashboard on a phone">&nbsp;&nbsp;<img src="images/dashboard-phone-filters.jpg" width="300" alt="The Filters sheet on a phone"></p>
 
-Switch to **Edit**. Drag a widget by its title bar and resize it from its corner. The toolbar offers:
-- new, open, save and save as;
-- undo and redo;
-- **Add widget**;
-- refresh and data-freshness settings;
-- the **Desktop / Tablet / Phone** layout switch;
-- a period control;
-- import;
-- the theme.
+## Building a dashboard
 
-![Editing a dashboard](images/dashboard-edit.png)
+Choose **New → Studio Dashboard**, or switch an existing dashboard to **Edit**.
+
+![A dashboard in Edit mode](images/dashboard-edit.jpg)
+
+In Edit mode:
+- Drag a widget by its title bar (⋮⋮) and resize it from its corner.
+- Each widget's **⋮** menu has **Settings…**, **Open in editor**, **Refresh**, **Duplicate** and **Remove**.
+
+The edit toolbar, left to right:
+
+| Button | Purpose |
+| --- | --- |
+| New, Open…, Save, Save as…, Undo, Redo | File and history |
+| **+ Add widget** | Adds a widget (see below) |
+| **Auto refresh** | Reloads the whole dashboard every 30 s to 1 h |
+| **Data freshness** | Warns when data is older than 5 min to 1 day; **Source load time…** shows when the source was last loaded |
+| **Desktop / Tablet / Phone layout** | Switches which device's layout you are arranging |
+| **Add a period control** | Adds the shared period bar for time-aware widgets |
+| **Import Dashboard Designer file** | Converts an old Dashboard Designer dashboard |
+| **Theme** | Light, Dark, Slate or Ocean |
 
 ### Widgets
 
-![The Add widget menu](images/dashboard-add-menu.png)
+Choose **+ Add widget**:
 
-| Widget | Shows |
+![The Add widget menu](images/dashboard-add-menu.jpg)
+
+| Widget | What it shows |
 | --- | --- |
-| Analysis | A saved analysis as a chart or pivot table. "Show as" can override its chart type. |
-| Report | A saved report as a table. |
-| KPI tiles | One measure, with a comparison (previous period, a year earlier, or a target), a sparkline and status colors. |
-| Filter control | A drop-down, list, radio buttons, buttons, check boxes, text, date, date range, relative period, number range or what-if slider. |
-| Text | Formatted text. `{parameter}` shows a filter's current value. |
-| Pentaho content or web page | Another Pentaho report or an allowed web page. |
-| Section heading | A heading that can fold the widgets below it. |
-| Container | A card or set of tabs holding its own grid of widgets. |
+| **Ask for a widget (describe it in words)…** | The assistant builds a widget from a sentence (see 5.4). |
+| **Start from a cube or model (a first dashboard)…** | A whole starter dashboard in one click (see 5.3). |
+| **Analysis (chart or pivot)** | A saved analysis. **Show as** can override its chart type. |
+| **Report (table)** | A saved report. |
+| **KPI tiles** | One measure with a comparison, a sparkline and status colors. |
+| **Filter control** | A drop-down, list, radio buttons, buttons, check boxes, text, date, date range, relative period, number range or what-if slider. |
+| **Text** | Formatted text. `{parameter}` shows a filter's current value. |
+| **Pentaho content or web page** | Another Pentaho report, or an allowed web page. |
+| **Section heading** | A heading that folds the widgets below it. It can start folded. |
+| **Container** | A card, or a set of tabs, holding its own grid of widgets. |
 
-Open a widget's **Settings** from its menu to set:
-- its title and source file;
-- which filters it listens to (**Interactions**);
-- which filter a click on it sets;
-- its own auto-refresh.
+### Widget settings
 
-For analyses, settings also have **Show as** and the insight switch.
+Choose **⋮ → Settings…** to set:
+- the **Title**, and whether it shows;
+- the **Source file**, with **Browse…** to choose it;
+- **Show as**, to override the chart type;
+- **Show an insight under the chart**;
+- **Interactions**: **Listen to a parameter** for filters this widget obeys, and **On click, set** for the filter
+  a click on this widget sets;
+- the widget's own **Auto refresh**.
 
-![Widget settings for an analysis, with its insight turned on](images/dashboard-widget-settings.png)
+![Widget settings](images/dashboard-widget-settings.jpg)
+
+### Pages, sections and containers
+
+- **Add page** (beside the page tabs) creates a page. The page menu renames, reorders or deletes it.
+  Double-click a tab, or press F2, to rename it.
+- Deleting a page moves its widgets to the page beside it.
+- Removing a container moves its widgets back onto the page.
 
 ### Layouts for tablets and phones
 
 Tablet and phone layouts are made automatically from the desktop layout, in reading order. To change one, choose
-**Tablet** or **Phone** in the toolbar and drag or resize there. From then on that device keeps its own layout, until
-you choose **Back to automatic**.
+**Tablet** or **Phone** in the toolbar and drag or resize there. From then on that device keeps its own layout,
+until you choose **Back to automatic**.
 
-### Pages, sections and containers
+![Arranging the tablet layout](images/dashboard-tablet.jpg)
 
-- **Add page** creates a page, and the page menu renames, reorders or deletes it. Double-click a tab, or press F2,
-  to rename it. Deleting a page moves its widgets to the page beside it.
-- A **section heading** folds the widgets below it when viewing. It can start folded.
-- A **container** holds widgets in its own grid, as one card or as tabs. Removing a container moves its widgets back
-  onto the page.
+### Period control and freshness
 
-### Start from a cube or model
+**Add a period control** puts the period bar at the top. It has:
+- the period;
+- the comparison;
+- the **As of** date;
+- **Remove period**.
 
-**Add widget → Start from a cube or model** builds a first dashboard in one click.
+![The period control in Edit mode](images/dashboard-period-edit.jpg)
 
-![Starting a dashboard from the SteelWheels cube](images/dashboard-starter-dialog.png)
+![Data freshness settings](images/dashboard-freshness.jpg)
 
-- **From a cube** you get:
-    - filters for small levels (for example Years, Territory and Product Line);
-    - KPI tiles compared with a year earlier;
-    - a monthly trend;
-    - a breakdown by the main dimension;
-    - a top 10.
-- **From a reporting model** you get:
-    - filters for short lists (for example Territory, Status and Product Line);
-    - totals by the main text columns;
-    - a top 10;
-    - the latest rows.
+## Start from a cube or model
 
-The analyses and reports are saved as normal files beside the dashboard (or in your home folder if the dashboard
-isn't saved yet). If the dashboard already has widgets, the starter goes on a new page.
+**Add widget → Start from a cube or model…** builds a first dashboard for you.
+1. Choose a cube or reporting model.
+2. Choose **Create dashboard**.
 
-### Ask for a widget
+![Starting a dashboard from the SaaS Revenue cube](images/dashboard-starter.jpg)
 
-**Add widget → Ask for a widget** builds a widget from a description such as "Sales by territory for the last 4
-quarters as a stacked column".
+**From a cube**, you get:
+- filters for small levels;
+- KPI tiles compared with a year earlier;
+- a monthly trend;
+- a breakdown by the main dimension;
+- a top 10.
+
+**From a reporting model**, you get:
+- filters for short lists;
+- totals by the main text columns;
+- a top 10;
+- the latest rows.
+
+The analyses and reports are saved as normal files beside the dashboard, or in your home folder if the dashboard
+isn't saved yet. If the dashboard already has widgets, the starter goes on a new page.
+
+## Ask for a widget
+
+**Add widget → Ask for a widget…** builds a widget from a sentence, such as *"Sales by territory for the last 4
+quarters as a stacked column"*.
 1. Pick the cube or reporting model.
 2. Describe the widget.
 3. Choose **Build widget**.
 
-The widget is saved as a normal analysis or report and opens with its settings, so you can check it.
+The result is a normal analysis or report, opened with its settings so you can check it.
 
-![The assistant's settings, which administrators see](images/dashboard-assistant.png)
+![The assistant settings an administrator sees](images/dashboard-assistant-admin.jpg)
 
 What to know about the assistant:
 
-- **Who turns it on:** an administrator turns it on in the same dialog. They choose Anthropic (Claude) or OpenAI,
-  the model, and the API key. The key is never shown again after saving.
-- **What it sends:** the assistant sees only the source's names, captions and data types, never its data. The server
-  reads them itself, with your permissions, so it only works on sources you can open.
-- **What it can't do:** it never writes MDX or SQL. Your widget's query runs as you.
-- **Limits:** each person can make 30 assistant requests an hour, and every request is logged.
+- **Turning it on.** Until an administrator turns it on, administrators see the setup shown above and other people
+  see that it is off. The administrator chooses:
+  - **Let users ask for widgets**;
+  - the service: Anthropic (Claude) or OpenAI;
+  - the model;
+  - the API key, which is never shown again after saving.
+- **Privacy.** The assistant sees only the source's names, captions and data types, never its data. The server
+  reads them with your permissions, so the assistant only works on sources you can open.
+- **Safety.** The assistant never writes MDX or SQL. Your widget's query runs as you.
+- **Limits.** Each person can make 30 requests an hour, and every request is logged.
+- **Worded insights.** If an administrator also turns on **Let the assistant word insights under charts**, captions
+  can be worded by the AI. That sends aggregated chart values and their labels to the provider, so it is off by
+  default. A worded caption that contains any number not in the computed facts is replaced by the standard wording.
 
-### Insights under charts
+---
 
-Turn on **Show an insight under the chart** in an analysis widget's settings. A caption appears under the chart and
-follows the dashboard's filters.
-- **For a trend**, it gives the latest change, the change on a year earlier, what drove the change, a turn after a
-  run, the peak, and unusual points.
-- **For a breakdown**, it gives the leader and the last, with their shares.
+## Scheduling
 
-For example:
+Choose the calendar icon (**Schedule…**) in the toolbar.
 
-> Sales fell 58.2% in the latest month (Dec: 210,167, against 503,082 in Nov). That is the first fall after 6 rises.
+![Scheduling a dashboard: the period is set for this schedule](images/dashboard-schedule.jpg)
 
-These numbers are computed directly from the chart's data, and the same caption prints in the PDF. If an administrator also turns on
-**Let the assistant word insights under charts**, the assistant can word the caption instead. That sends the chart's
-computed facts (aggregated values and their labels) to the AI provider, so it is off by default. A worded caption that
-contains any number not in the facts is replaced by the standard wording.
+1. Set the **Schedule name**.
+2. Set **Repeat**: Once, Daily, Weekly (pick the days) or Monthly. Then set the starting date and the time.
+3. Choose **Save output to folder** and the **Format**: PDF.
+4. Under **Values for this schedule**, set filter and period values for this schedule only. **Reset to saved** goes
+   back to the file's own values.
+5. Tick **Also email the result** to send it to a list of addresses.
+6. Choose **Create schedule**.
 
-## Scheduling and PDFs
+The schedule runs the saved version of the file, so save first. Manage all schedules in the console under
+**Schedules**.
 
-The schedule button runs the dashboard on a timetable and saves a PDF. Schedules can set their own filter values,
-and each page prints under its title with sections and containers laid out. **Run in background** does the same once.
-Scheduled runs appear in the console under **Schedules**.
+The PDF prints each page under its title, with sections and containers laid out.
+
+---
 
 ## What to expect
 
-- Widgets show only data your permissions allow. A widget whose file you can't open shows an error instead.
-- Analysis widgets need Studio Analysis installed, and report widgets need Studio Report.
-- Screenshots were taken on a Pentaho Server 11.1 test server with the SteelWheels sample data.
+- **You see only what you may see.** Every widget queries as you, under your server permissions and each
+  dataset's row-level security.
+- **Widgets you can't open.** A widget whose file you can't open shows an error instead of data.
+- **Plugins needed.** Analysis widgets need Studio Analysis installed, and report widgets need Studio Report.
+- **Buttons depend on your role.** Setting up the assistant is limited to administrators.
+- **Old content.** Dashboard Designer dashboards can be imported (**Import Dashboard Designer file**).
+
+---
+
+## Quick reference
+
+| Task | Where |
+| --- | --- |
+| Find anything | ⌘K / Ctrl+K |
+| New analysis, report or dashboard | **New** button → Studio Analysis / Report / Dashboard |
+| Shared filter across widgets | Dashboard → **Add widget → Filter control**, then each widget's **Interactions** |
+| Same period on every widget | Dashboard → **Add a period control** |
+| Phone layout | Dashboard Edit → **Phone layout** |
+| Share a filtered view | Dashboard → 🔗 **Copy link to this view** |
+| Open a dashboard with my filters | Dashboard → bookmark button → **Open the dashboard with this view** |
+| PDF every Monday | **Schedule…** → Weekly, Mon |
+| Undo / Redo | Ctrl+Z / Ctrl+Shift+Z |
+| Save | Ctrl+S |
