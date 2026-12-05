@@ -14,6 +14,7 @@ import { REFRESH_CHOICES, refreshLabel } from './refresh';
 import { kpiProblem, timeLevels } from './kpi';
 import { bindingWarnings } from './params';
 import { useSpecFile } from './widgets';
+import { newContainer, setTabs } from './pages';
 
 /** All levels of a cube or all columns of a model, as binding targets. */
 function useTargets(widget: DashboardWidget) {
@@ -81,6 +82,13 @@ export function WidgetSettings({
         </Field>
       )}
       {w.type === 'text' && <Field label="Text" hint="Supports # headings, **bold**, *italic*, - lists, and {parameter} values."><textarea className={cx(inputCls, 'h-40 py-2')} value={w.text ?? ''} onChange={(e) => patch({ text: e.target.value })} /></Field>}
+      {w.type === 'section' && (
+        <>
+          <p className="mb-2 text-xs text-ink-soft">A heading across the page. Viewers can fold it to hide the widgets below it, down to the next section.</p>
+          <Toggle checked={!!w.collapsed} onChange={(collapsed) => patch({ collapsed: collapsed || undefined })} label="Start folded" />
+        </>
+      )}
+      {w.type === 'container' && <ContainerSettings w={w} patch={patch} />}
       {w.type === 'prompt' && <PromptSettings w={w} patch={patch} paramNames={paramNames} />}
       {w.type === 'kpi' && w.path && <KpiSettings w={w} patch={patch} />}
       {w.type === 'prompt' && w.prompt && <NarrowedBy w={w} dashboard={dashboard} deps={deps} setDeps={setDeps} />}
@@ -309,5 +317,24 @@ function KpiSettings({ w, patch }: { w: DashboardWidget; patch: (p: Partial<Dash
       )}
       {problem && <p className="mt-1 text-xs text-danger">{problem}</p>}
     </div>
+  );
+}
+
+/** A container's look and its tabs (CWBA-150). Widgets go in from their own menu (Move into…). */
+function ContainerSettings({ w, patch }: { w: DashboardWidget; patch: (p: Partial<DashboardWidget>) => void }) {
+  const c = w.container ?? newContainer();
+  const [text, setText] = useState(() => c.tabs.map((t) => t.title).join('\n'));
+  return (
+    <>
+      <Field label="Show as">
+        <Select value={c.style} onChange={(style) => patch({ container: { ...c, style: style as 'card' | 'tabs' } })} options={[{ value: 'card', label: 'A card (one set of widgets)' }, { value: 'tabs', label: 'Tabs' }]} />
+      </Field>
+      {c.style === 'tabs' && (
+        <Field label="Tabs (one per line)" hint="Renaming keeps each tab's widgets. Widgets on a removed tab move to the first tab.">
+          <textarea className={cx(inputCls, 'h-24 py-2')} value={text} onChange={(e) => { setText(e.target.value); patch({ container: setTabs(c, e.target.value.split('\n')) }); }} />
+        </Field>
+      )}
+      <p className="text-xs text-ink-soft">Put widgets in it from their menu: <b>Move into {w.title}</b>.</p>
+    </>
   );
 }

@@ -54,6 +54,55 @@ public final class DashboardLayout {
     }
   }
 
+  /** One tab of a container widget: its title and its widgets in reading order. */
+  public static final class Tab {
+    public final String title;
+    public final List<Placed> widgets;
+
+    Tab( String title, List<Placed> widgets ) {
+      this.title = title;
+      this.widgets = widgets;
+    }
+  }
+
+  /**
+   * A container widget's tabs with their widgets (CWBA-150), in each tab's 12-column layout. Mirrors repair() in
+   * spec.ts: a widget is held once, by the first container that lists it, and never a container or section.
+   */
+  public static List<Tab> tabs( JsonNode dash, JsonNode container ) {
+    Map<String, JsonNode> byId = new HashMap<>();
+    dash.path( "widgets" ).forEach( w -> byId.putIfAbsent( Json.text( w, "id", "" ), w ) );
+    Set<String> claimed = new HashSet<>();
+    for ( JsonNode w : dash.path( "widgets" ) ) {
+      if ( w == container || Json.text( w, "id", "" ).equals( Json.text( container, "id", "" ) ) ) {
+        break;
+      }
+      tabs( w, byId, claimed );
+    }
+    return tabs( container, byId, claimed );
+  }
+
+  private static List<Tab> tabs( JsonNode w, Map<String, JsonNode> byId, Set<String> claimed ) {
+    List<Tab> out = new ArrayList<>();
+    if ( w == null || !"container".equals( Json.text( w, "type", "" ) ) ) {
+      return out;
+    }
+    for ( JsonNode t : w.path( "container" ).path( "tabs" ) ) {
+      List<Placed> placed = new ArrayList<>();
+      for ( JsonNode it : t.path( "layout" ) ) {
+        JsonNode child = byId.get( Json.text( it, "i", "" ) );
+        String type = child == null ? "" : Json.text( child, "type", "" );
+        if ( child == null || "container".equals( type ) || "section".equals( type ) || !claimed.add( Json.text( it, "i", "" ) ) ) {
+          continue;
+        }
+        placed.add( new Placed( child, it.path( "x" ).asInt( 0 ), it.path( "y" ).asInt( 0 ), it.path( "w" ).asInt( 6 ), it.path( "h" ).asInt( 6 ) ) );
+      }
+      placed.sort( READING_ORDER );
+      out.add( new Tab( Json.text( t, "title", "" ), placed ) );
+    }
+    return out;
+  }
+
   private static final Comparator<Placed> READING_ORDER =
     Comparator.<Placed>comparingInt( p -> p.y ).thenComparingInt( p -> p.x );
 
@@ -93,6 +142,12 @@ public final class DashboardLayout {
       }
     } );
     Set<String> placedIds = new HashSet<>();
+    // widgets held by containers (CWBA-150) are drawn inside them, not on a page
+    for ( String id : order ) {
+      for ( Tab t : tabs( byId.get( id ), byId, new HashSet<>() ) ) {
+        t.widgets.forEach( p -> placedIds.add( Json.text( p.widget, "id", "" ) ) );
+      }
+    }
     List<String> titles = new ArrayList<>();
     List<List<Placed>> lists = new ArrayList<>();
     dash.path( "pages" ).forEach( p -> {
