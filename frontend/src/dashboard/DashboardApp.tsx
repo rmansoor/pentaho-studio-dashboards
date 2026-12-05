@@ -64,6 +64,7 @@ import { FreshnessBadge } from './FreshnessBadge';
 import { FreshnessContext, STALE_CHOICES, createFreshnessStore, sourceLoadLabel, staleLabel, useSourceLoad, withStaleAfter } from './freshness';
 import { SourceLoadDialog } from './SourceLoadDialog';
 import { ParametersDialog } from './ParametersDialog';
+import { AddFilterDialog } from './FilterPicker';
 import { appliesOnButton, changed, drop, hold, shown } from './pending';
 import { backLink, go } from './links';
 import { ensureParam, initialParams, interpolateTitle, setParamType, type ParamState } from './params';
@@ -136,6 +137,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [starterOpen, setStarterOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
+  const [filterForOpen, setFilterForOpen] = useState(false);
   // opened from a linked dashboard in this tab (CWBA-155): the way back, read once
   const [back] = useState(() => backLink(window.location.hash));
   const qc = useQueryClient();
@@ -408,7 +410,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             <IconButton label="Undo" disabled={!file.doc.canUndo} onClick={file.doc.undo}><Undo2 size={17} /></IconButton>
             <IconButton label="Redo" disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
-            <Menu items={[{ label: 'Ask for a widget (describe it in words)…', icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { label: 'Start from a cube or model (a first dashboard)…', icon: <LayoutTemplate size={15} />, onSelect: () => setStarterOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
+            <Menu items={[{ label: 'Ask for a widget (describe it in words)…', icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { label: 'Start from a cube or model (a first dashboard)…', icon: <LayoutTemplate size={15} />, onSelect: () => setStarterOpen(true) }, { label: 'Filter for a level or column of this data…', icon: <ListFilter size={15} />, onSelect: () => setFilterForOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
             <Menu
               items={[
                 { label: 'Auto refresh whole dashboard', disabled: true },
@@ -609,7 +611,9 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           if (note) toast(note);
         }}
       />
+      <AddFilterDialog open={filterForOpen} onClose={() => setFilterForOpen(false)} spec={spec} pageId={pageId} onAdded={(next) => set(() => next)} />
       <ParametersDialog
+        pageId={pageId}
         open={paramsOpen}
         onClose={() => setParamsOpen(false)}
         spec={spec}

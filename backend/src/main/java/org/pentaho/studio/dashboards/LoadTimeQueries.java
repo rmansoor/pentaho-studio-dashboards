@@ -44,6 +44,8 @@ import java.util.regex.Pattern;
  * one row, with a timeout.</p>
  */
 final class LoadTimeQueries {
+  private static final org.apache.commons.logging.Log LOG = org.apache.commons.logging.LogFactory.getLog( LoadTimeQueries.class );
+
   static final String FOLDER = "/etc/studio-dashboards";
   static final String PATH = FOLDER + "/load-time-queries.json";
   /** Seconds a load-time query may run. */
@@ -245,9 +247,13 @@ final class LoadTimeQueries {
       .ace( new RepositoryFileSid( role, RepositoryFileSid.Type.ROLE ), RepositoryFilePermission.ALL ).build();
   }
 
-  /** Whether an ACL lets only the administrator role in: no inherited entries, and only that role's. */
+  /**
+   * Whether an ACL lets only administrators in: no inherited entries, and no entries but the administrator role's.
+   * No entries at all counts (CWBA-205): that is how Pentaho stores an administrators-only ACL. Administrators get in
+   * implicitly, the stored ACL drops their role's entry, and the REST view adds it back for show.
+   */
   static boolean isAdminOnly( RepositoryFileAcl acl, String role ) {
-    if ( acl == null || acl.isEntriesInheriting() || acl.getAces().isEmpty() ) {
+    if ( acl == null || acl.isEntriesInheriting() ) {
       return false;
     }
     for ( RepositoryFileAce ace : acl.getAces() ) {
@@ -293,7 +299,18 @@ final class LoadTimeQueries {
           RepositoryFile f = repo.getFile( path );
           RepositoryFile folder = repo.getFile( FOLDER );
           String role = adminRole();
-          return f == null || folder != null && isAdminOnly( repo.getAcl( f.getId() ), role ) && isAdminOnly( repo.getAcl( folder.getId() ), role );
+          if ( f == null ) {
+            return true;
+          }
+          RepositoryFileAcl fileAcl = repo.getAcl( f.getId() );
+          RepositoryFileAcl folderAcl = folder == null ? null : repo.getAcl( folder.getId() );
+          boolean ok = isAdminOnly( fileAcl, role ) && isAdminOnly( folderAcl, role );
+          if ( !ok ) {
+            // an untrusted settings file is ignored: say why, so it never fails silently (CWBA-205)
+            LOG.warn( path + " is not administrators-only, so it is ignored until an administrator saves it again (file: " + describe( fileAcl )
+              + "; folder: " + describe( folderAcl ) + "; administrator role: " + role + ")" );
+          }
+          return ok;
         } );
       }
 
@@ -321,6 +338,18 @@ final class LoadTimeQueries {
         } );
       }
     };
+  }
+
+  /** An ACL in a log line: whether it inherits, and its entries' recipients; nothing else. */
+  static String describe( RepositoryFileAcl acl ) {
+    if ( acl == null ) {
+      return "none";
+    }
+    StringBuilder b = new StringBuilder( acl.isEntriesInheriting() ? "inherits" : "own" );
+    for ( RepositoryFileAce ace : acl.getAces() ) {
+      b.append( ", " ).append( ace.getSid().getType() ).append( ' ' ).append( ace.getSid().getName() );
+    }
+    return b.toString();
   }
 
   private static void lockDown( IUnifiedRepository repo, RepositoryFile f, String role ) {

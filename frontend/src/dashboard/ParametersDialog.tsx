@@ -1,9 +1,11 @@
-import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, ListFilter, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button, IconButton, Modal, cx, inputCls } from '@studio/common/components/ui';
 import type { DashboardParamType, DashboardSpec } from '@studio/common/lib/types';
 import { addParam, isUnused, nameProblem, paramUsage, removeParams, renameParam, renameProblem, sameValues, setParamDefaults, setParamLabel, unusedParams, usageText } from './paramAdmin';
 import { valueText, type ParamState } from './params';
+import { addFilterFor } from './filterFor';
+import { FilterPicker } from './FilterPicker';
 
 const TYPE: Record<DashboardParamType, string> = {
   members: 'List',
@@ -19,7 +21,7 @@ const TYPE: Record<DashboardParamType, string> = {
  * filter chips, the Filters sheet and schedules show) and the value viewers start with. Parameters can be renamed
  * (everywhere the dashboard names them), added, and removed when nothing uses them. Changes apply together.
  */
-export function ParametersDialog({ open, onClose, spec, params, onApply }: {
+export function ParametersDialog({ open, onClose, spec, params, onApply, pageId }: {
   open: boolean;
   onClose: () => void;
   spec: DashboardSpec;
@@ -27,18 +29,23 @@ export function ParametersDialog({ open, onClose, spec, params, onApply }: {
   params: ParamState;
   /** The edited dashboard, and the parameters renamed (old name → new name). */
   onApply: (next: DashboardSpec, renamed: Record<string, string>) => void;
+  /** The page a new filter control goes on (CWBA-203). */
+  pageId?: string;
 }) {
   const [draft, setDraft] = useState(spec);
   // original name → current name, for parameters renamed in this dialog
   const [renamed, setRenamed] = useState<Record<string, string>>({});
   const [renaming, setRenaming] = useState<{ name: string; to: string } | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
+  // "Add a filter for…" (CWBA-203): pick from the dashboard's data instead of typing a name
+  const [picking, setPicking] = useState(false);
   useEffect(() => {
     if (!open) return;
     setDraft(spec);
     setRenamed({});
     setRenaming(null);
     setAdding(null);
+    setPicking(false);
   }, [open, spec]);
 
   // the editor's current value of a parameter, under the name it had when the dialog opened
@@ -77,8 +84,9 @@ export function ParametersDialog({ open, onClose, spec, params, onApply }: {
       footer={
         <>
           <div className="mr-auto flex items-center gap-2">
+            {!picking && <Button size="sm" onClick={() => setPicking(true)}><ListFilter size={14} /> Add a filter for…</Button>}
             {adding === null ? (
-              <Button size="sm" variant="ghost" onClick={() => setAdding('')}><Plus size={14} /> Add parameter</Button>
+              !picking && <Button size="sm" variant="ghost" title="A parameter with no filter control: set by clicks, or used in text" onClick={() => setAdding('')}><Plus size={14} /> Empty parameter</Button>
             ) : (
               <NameInput value={adding} label="New parameter name" problem={adding ? nameProblem(draft, adding) : null} onChange={setAdding} onCommit={commitAdd} onCancel={() => setAdding(null)} />
             )}
@@ -108,8 +116,17 @@ export function ParametersDialog({ open, onClose, spec, params, onApply }: {
         </select>
         <span className="text-xs text-ink-soft">Apply suits heavy dashboards: change several filters, then run the widgets once.</span>
       </label>
-      {draft.parameters.length === 0 ? (
-        <p className="text-sm text-ink-soft">No parameters yet. Add a filter control, or a widget that listens to a parameter, and it appears here.</p>
+      {picking ? (
+        <FilterPicker
+          spec={draft}
+          onCancel={() => setPicking(false)}
+          onAdd={(c, binds) => {
+            setDraft(addFilterFor(draft, c, binds, pageId ?? draft.pages[0]?.id).spec);
+            setPicking(false);
+          }}
+        />
+      ) : draft.parameters.length === 0 ? (
+        <p className="text-sm text-ink-soft">No parameters yet. Choose <b>Add a filter for…</b> to filter by a level or column of this dashboard’s data.</p>
       ) : (
         <ul className="divide-y divide-line" aria-label="Parameters">
           {draft.parameters.map((p) => {
