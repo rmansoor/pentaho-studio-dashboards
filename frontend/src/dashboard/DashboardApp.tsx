@@ -35,18 +35,20 @@ import {
   PanelsTopLeft,
   FilePlus,
   ArrowRightLeft,
+  Sparkles,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
 import { AppHeader } from '@studio/common/components/AppHeader';
 import { FileDialog } from '@studio/common/components/FileDialog';
-import { Button, Divider, Empty, ErrorBox, IconButton, Menu, Spinner, cx, type MenuItem } from '@studio/common/components/ui';
+import { Button, Divider, Empty, ErrorBox, IconButton, Menu, Spinner, cx, toast, type MenuItem } from '@studio/common/components/ui';
 import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { DashboardBreakpoint, DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
 import { COLS, DEVICE_LABEL, DEVICE_WIDTH, breakpointFor, isCustomLayout, isSheetWidget, resetLayout } from './responsive';
 import { addPage, deletePage, hiddenBySections, homeOf, movePage, moveToContainer, moveToPage, newContainer, pageFromHash, renamePage, setTabLayout, withPageInHash } from './pages';
 import { ContainerBody, INNER_HANDLE } from './Container';
+import { AssistantDialog } from './AssistantDialog';
 import { paramTypeFor } from './dates';
 import { readUrlParams, writeUrlParams } from './urlState';
 import { FilterBar } from './FilterBar';
@@ -123,6 +125,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const [settings, setSettings] = useState<DashboardWidget | null>(null);
   const [openDlg, setOpenDlg] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const qc = useQueryClient();
   const { width, containerRef, mounted } = useContainerWidth();
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -363,7 +366,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             <IconButton label="Undo" disabled={!file.doc.canUndo} onClick={file.doc.undo}><Undo2 size={17} /></IconButton>
             <IconButton label="Redo" disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
-            <Menu items={ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
+            <Menu items={[{ label: 'Ask for a widget (describe it in words)…', icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
             <Menu
               items={[
                 { label: 'Auto refresh whole dashboard', disabled: true },
@@ -534,6 +537,17 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       )}
 
       <WidgetSettings open={!!settings} onClose={() => setSettings(null)} widget={settings} dashboard={spec} onSave={saveWidget} />
+      <AssistantDialog
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+        folder={file.path ? file.path.slice(0, file.path.lastIndexOf('/')) || null : null}
+        onCreated={(made, note) => {
+          const { spec: next, widget } = addToSpec(spec, { type: made.type, title: made.title, showTitle: true, path: made.path }, { w: 6, h: 8 }, pageId);
+          set(() => next);
+          setSettings(widget);
+          if (note) toast(note);
+        }}
+      />
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onOpenDashboard={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title="Open" initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <SourceLoadDialog open={sourceLoadOpen} onClose={() => setSourceLoadOpen(false)} freshness={spec.freshness} onSave={(freshness) => set((s) => ({ ...s, freshness }))} />

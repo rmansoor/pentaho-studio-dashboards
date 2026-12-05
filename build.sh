@@ -28,6 +28,8 @@ OUT="$ROOT/dist/studio-dashboards"
 rm -rf "$OUT" && mkdir -p "$OUT/lib" "$OUT/resources/web"
 cp "$ROOT/plugin/plugin.xml" "$ROOT/plugin/plugin.spring.xml" "$ROOT/plugin/settings.xml" "$OUT/"
 cp "$ROOT/backend/target/studio-dashboards-backend.jar" "$COMMON_JAR" "$OUT/lib/"
+# the widget assistant's Anthropic SDK and what it needs (CWBA-151)
+cp "$ROOT/backend/target/lib/"*.jar "$OUT/lib/"
 cp -R "$ROOT/frontend/dist/." "$OUT/resources/web/"
 (cd "$ROOT/dist" && rm -f studio-dashboards.zip && zip -qr studio-dashboards.zip studio-dashboards)
 echo "Assembled $OUT and dist/studio-dashboards.zip"
