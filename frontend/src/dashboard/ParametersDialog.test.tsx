@@ -1,0 +1,75 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DashboardSpec } from '@studio/common/lib/types';
+import { TERRITORY, dashboard, widget } from './testFixtures';
+
+// Radix's dialog loads its own React copy under the test runner; a plain stand-in suffices here
+vi.mock('@studio/common/components/ui', async (orig) => {
+  const real = await orig<Record<string, unknown>>();
+  return {
+    ...real,
+    Modal: ({ open, children, footer }: { open: boolean; children: React.ReactNode; footer: React.ReactNode }) => (open ? <div role="dialog">{children}{footer}</div> : null),
+  };
+});
+const { ParametersDialog } = await import('./ParametersDialog');
+
+afterEach(cleanup);
+
+const EMEA = { u: '[Markets].[EMEA]', c: 'EMEA' };
+const spec: DashboardSpec = dashboard(
+  [
+    widget({ id: 'f', type: 'prompt', title: 'Territory', prompt: { parameter: 'territory', control: 'dropdown', multi: false, source: { type: 'static', values: [] } } }),
+    widget({ id: 'a', type: 'analysis', title: 'Sales', bindings: [{ parameter: 'territory', target: TERRITORY }] }),
+  ],
+  [
+    { name: 'territory', label: 'territory', type: 'members', defaults: [] },
+    { name: 'leftover', label: 'leftover', type: 'members', defaults: [] },
+  ],
+);
+
+function show() {
+  const onApply = vi.fn();
+  render(<ParametersDialog open onClose={vi.fn()} spec={spec} params={{ territory: [EMEA] }} onApply={onApply} />);
+  return onApply;
+}
+const row = (name: string) => document.querySelector(`[data-param="${name}"]`) as HTMLElement;
+
+describe('ParametersDialog (CWBA-198)', () => {
+  it('lists parameters with their use, and applies a label, a default and a rename together', () => {
+    const onApply = show();
+    expect(within(row('territory')).getByText(/set by “Territory”; filters “Sales”/)).toBeTruthy();
+    expect(within(row('leftover')).getByText('Not used')).toBeTruthy();
+    expect(within(row('territory')).getByRole('button', { name: 'territory is in use' })).toHaveProperty('disabled', true);
+
+    const label = screen.getByLabelText('Label for territory');
+    fireEvent.change(label, { target: { value: '  Sales  territory ' } });
+    fireEvent.blur(label);
+    fireEvent.click(within(row('territory')).getByRole('button', { name: /Use current value \(EMEA\)/ }));
+    expect(within(row('territory')).getByText('EMEA', { selector: '[data-default]' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename territory' }));
+    const name = screen.getByLabelText('New name for territory');
+    fireEvent.change(name, { target: { value: 'leftover' } });
+    expect(screen.getByRole('alert').textContent).toMatch(/Another parameter/);
+    fireEvent.change(name, { target: { value: 'region' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    const [next, renamed] = onApply.mock.calls[0];
+    expect(renamed).toEqual({ territory: 'region' });
+    expect(next.parameters[0]).toMatchObject({ name: 'region', label: 'Sales territory', defaults: [EMEA] });
+    expect(next.widgets.map((w: { prompt?: { parameter: string }; bindings?: { parameter: string }[] }) => w.prompt?.parameter ?? w.bindings?.[0].parameter)).toEqual(['region', 'region']);
+  });
+
+  it('removes unused parameters and adds new ones', () => {
+    const onApply = show();
+    fireEvent.click(screen.getByRole('button', { name: /Remove 1 unused/ }));
+    expect(row('leftover')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Add parameter/ }));
+    fireEvent.change(screen.getByLabelText('New parameter name'), { target: { value: 'channel' } });
+    fireEvent.keyDown(screen.getByLabelText('New parameter name'), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(onApply.mock.calls[0][0].parameters.map((p: { name: string }) => p.name)).toEqual(['territory', 'channel']);
+    expect(onApply.mock.calls[0][1]).toEqual({});
+  });
+});

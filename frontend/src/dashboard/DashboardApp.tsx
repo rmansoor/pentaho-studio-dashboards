@@ -22,6 +22,7 @@ import {
   SquareArrowOutUpRight,
   Type,
   Undo2,
+  Variable,
   CalendarRange,
   Monitor,
   RotateCcw,
@@ -62,6 +63,7 @@ import { withScenarioDefaults } from './scenario';
 import { FreshnessBadge } from './FreshnessBadge';
 import { FreshnessContext, STALE_CHOICES, createFreshnessStore, sourceLoadLabel, staleLabel, useSourceLoad, withStaleAfter } from './freshness';
 import { SourceLoadDialog } from './SourceLoadDialog';
+import { ParametersDialog } from './ParametersDialog';
 import { ensureParam, initialParams, interpolateTitle, setParamType, type ParamState } from './params';
 import { ImportDialog } from './importer/ImportDialog';
 import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
@@ -131,6 +133,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const [importOpen, setImportOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [starterOpen, setStarterOpen] = useState(false);
+  const [paramsOpen, setParamsOpen] = useState(false);
   const qc = useQueryClient();
   const { width, containerRef, mounted } = useContainerWidth();
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -409,6 +412,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                 </button>
               ))}
             </div>
+            <IconButton label="Parameters (labels, defaults, names)" onClick={() => setParamsOpen(true)}><Variable size={17} /></IconButton>
             {!spec.time && <IconButton label="Add a period control (applies to every time-aware widget)" onClick={addPeriod}><CalendarRange size={17} /></IconButton>}
             <IconButton label="Import Dashboard Designer file" onClick={() => setImportOpen(true)}><FileInput size={17} /></IconButton>
             <Menu items={(['light', 'dark', 'slate', 'ocean'] as const).map((t) => ({ label: t[0].toUpperCase() + t.slice(1), checked: spec.theme === t, onSelect: () => set((s) => ({ ...s, theme: t })) }))} trigger={<IconButton label="Theme"><Palette size={17} /></IconButton>} />
@@ -560,6 +564,20 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           set(() => next);
           setSettings(widget);
           if (note) toast(note);
+        }}
+      />
+      <ParametersDialog
+        open={paramsOpen}
+        onClose={() => setParamsOpen(false)}
+        spec={spec}
+        params={params}
+        onApply={(next, renamed) => {
+          set(() => next);
+          if (!Object.keys(renamed).length) return;
+          // the editor's current filters follow their parameters' new names
+          const move = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [renamed[k] ?? k, v]));
+          setParams((p) => move(p));
+          setSources((s) => move(s));
         }}
       />
       <StarterDialog
