@@ -44,7 +44,7 @@ export function AssistantDialog({ open, onClose, folder, onCreated }: {
           ? { kind: 'olap' as const, meta: await qc.fetchQuery({ queryKey: ['cube', a, b], queryFn: () => olapApi.cube(a, b), staleTime: 600_000 }) }
           : { kind: 'meta' as const, model: await qc.fetchQuery({ queryKey: ['metaModel', a, b], queryFn: () => metaApi.model(a, b), staleTime: 600_000 }) };
       const built = await buildWidget(request, target, {
-        ask: async (body) => (await assistantApi.widget(body)).answer,
+        ask: async (body) => (await assistantApi.widget({ ...body, source: kind === 'olap' ? { kind: 'olap', catalog: a, cube: b } : { kind: 'meta', domain: a, model: b } })).answer,
         members: async (level) => (await olapApi.members(a, b, level, undefined, 1000)).members,
         runMdx: async (mdx) => {
           const cs = await olapApi.query(a, mdx);

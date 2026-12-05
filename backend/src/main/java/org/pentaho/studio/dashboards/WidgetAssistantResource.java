@@ -1,6 +1,7 @@
 package org.pentaho.studio.dashboards;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -13,6 +14,7 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
+import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.util.Json;
 
 import java.util.Map;
@@ -26,8 +28,12 @@ import java.util.function.Supplier;
  * <li>{@code GET status}: whether the assistant is on (administrators also see the model and whether a key is saved).</li>
  * <li>{@code PUT settings}: administrators turn it on or off, choose the service (Anthropic or OpenAI) and model and
  * save its API key, kept in an administrator-only file under /etc.</li>
- * <li>{@code POST widget}: {@code {request, catalog, previous?, error?}} to a widget description. The catalog is the
- * source's metadata only (names, captions, types, date formats; no data). Every request and answer is logged.</li>
+ * <li>{@code POST widget}: {@code {request, source, previous?, error?}} to a widget description. {@code source} only
+ * names the cube ({@code {kind: "olap", catalog, cube}}) or reporting model ({@code {kind: "meta", domain, model}});
+ * the server describes it itself, as the user, through the owning plugin, so the model gets metadata only (names,
+ * captions, types, date formats; no data) and only for sources the user can open. Requests are capped in length,
+ * sources in size, and each user to {@value #HOURLY_LIMIT} calls an hour. Every request, answer and refusal is
+ * logged, on one line.</li>
  * </ul>
  */
 @Path( "/studio-dashboards/api/assistant" )
@@ -39,16 +45,77 @@ public class WidgetAssistantResource {
   private final BooleanSupplier admin;
   private final Function<WidgetAssistant.Settings, WidgetAssistant.Model> models;
   private final Supplier<String> user;
+  private final Describer describer;
+  private final Quota quota;
+
+  /** Calls one user may make in an hour (widget and insight requests together). */
+  static final int HOURLY_LIMIT = 30;
+  /** One quota for the server: it outlives the per-request resource instances. */
+  static final Quota QUOTA = new Quota( HOURLY_LIMIT, System::currentTimeMillis );
+
+  /** A source's metadata, for the user: what the owning plugin's {@code GET cube} or {@code GET model} answers. */
+  interface Describer {
+    JsonNode describe( String kind, JsonNode source ) throws PluginQueries.Failure;
+  }
 
   public WidgetAssistantResource() {
-    this( SETTINGS, LoadTimeQueries::isAdmin, WidgetAssistantResource::model, WidgetAssistantResource::sessionUser );
+    this( SETTINGS, LoadTimeQueries::isAdmin, WidgetAssistantResource::model, WidgetAssistantResource::sessionUser, WidgetAssistantResource::describeInPlugin, QUOTA );
   }
 
   WidgetAssistantResource( LoadTimeQueries.Store store, BooleanSupplier admin, Function<WidgetAssistant.Settings, WidgetAssistant.Model> models, Supplier<String> user ) {
+    this( store, admin, models, user, ( k, s ) -> {
+      throw new PluginQueries.Failure( 501, "no describer" );
+    }, new Quota( HOURLY_LIMIT, System::currentTimeMillis ) );
+  }
+
+  WidgetAssistantResource( LoadTimeQueries.Store store, BooleanSupplier admin, Function<WidgetAssistant.Settings, WidgetAssistant.Model> models, Supplier<String> user,
+                           Describer describer, Quota quota ) {
     this.store = store;
     this.admin = admin;
     this.models = models;
     this.user = user;
+    this.describer = describer;
+    this.quota = quota;
+  }
+
+  /** Through {@code xview.query} or {@code xtable.query}, in this request's session: the plugin's own checks apply. */
+  static JsonNode describeInPlugin( String kind, JsonNode source ) throws PluginQueries.Failure {
+    ObjectNode req = Json.MAPPER.createObjectNode();
+    ObjectNode d = req.putObject( "describe" );
+    if ( "olap".equals( kind ) ) {
+      d.put( "catalog", Json.text( source, "catalog", "" ) ).put( "cube", Json.text( source, "cube", "" ) );
+      return Json.parse( PluginQueries.run( "xview", req.toString() ) );
+    }
+    d.put( "domain", Json.text( source, "domain", "" ) ).put( "model", Json.text( source, "model", "" ) );
+    return Json.parse( PluginQueries.run( "xtable", req.toString() ) );
+  }
+
+  /** Calls per user in the last hour; a sliding window kept in memory (a restart forgets it). */
+  static final class Quota {
+    private final int limit;
+    private final java.util.function.LongSupplier clock;
+    private final Map<String, java.util.ArrayDeque<Long>> calls = new java.util.concurrent.ConcurrentHashMap<>();
+
+    Quota( int limit, java.util.function.LongSupplier clock ) {
+      this.limit = limit;
+      this.clock = clock;
+    }
+
+    /** Counts a call for the user, or answers false when they've had their calls this hour. */
+    boolean take( String who ) {
+      long now = clock.getAsLong();
+      java.util.ArrayDeque<Long> q = calls.computeIfAbsent( who, k -> new java.util.ArrayDeque<>() );
+      synchronized ( q ) {
+        while ( !q.isEmpty() && q.peekFirst() <= now - 3_600_000L ) {
+          q.pollFirst();
+        }
+        if ( q.size() >= limit ) {
+          return false;
+        }
+        q.addLast( now );
+        return true;
+      }
+    }
   }
 
   /** The chosen service's model, with its key. */
@@ -129,18 +196,43 @@ public class WidgetAssistantResource {
       return LoadTimeQueryResource.Reply.error( 400, "Couldn't read the request" );
     }
     String request = Json.text( in, "request", "" );
-    JsonNode catalog = in.path( "catalog" );
+    JsonNode source = in.path( "source" );
+    String kind = Json.text( source, "kind", "" );
     String who = user.get();
+    String named = WidgetAssistant.oneLine( "olap".equals( kind ) ? Json.text( source, "catalog", "" ) + " / " + Json.text( source, "cube", "" )
+      : Json.text( source, "domain", "" ) + " / " + Json.text( source, "model", "" ) );
+    if ( !"olap".equals( kind ) && !"meta".equals( kind ) ) {
+      return LoadTimeQueryResource.Reply.error( 400, "Name the cube or reporting model to build from" );
+    }
+    if ( request.length() > WidgetAssistant.MAX_REQUEST ) {
+      LOG.info( "Widget assistant: refused " + who + " on " + named + ": request of " + request.length() + " characters" );
+      return LoadTimeQueryResource.Reply.error( 422, "That request is too long (at most " + WidgetAssistant.MAX_REQUEST + " characters)." );
+    }
+    if ( !quota.take( who ) ) {
+      LOG.info( "Widget assistant: refused " + who + " on " + named + ": over " + HOURLY_LIMIT + " calls an hour" );
+      return LoadTimeQueryResource.Reply.error( 429, "You've used the assistant " + HOURLY_LIMIT + " times in the last hour. Try again later." );
+    }
+    JsonNode catalog;
+    try {
+      JsonNode meta = describer.describe( kind, source );
+      catalog = "olap".equals( kind ) ? WidgetAssistant.cubeCatalog( meta ) : WidgetAssistant.modelCatalog( meta );
+    } catch ( PluginQueries.Failure e ) {
+      LOG.info( "Widget assistant: refused " + who + " on " + named + ": the source couldn't be described (" + e.status + " " + WidgetAssistant.oneLine( e.getMessage() ) + ")" );
+      return e.status == 400 || e.status == 403 || e.status == 404
+        ? LoadTimeQueryResource.Reply.error( 403, "You can't open that source." )
+        : LoadTimeQueryResource.Reply.error( 502, "The source couldn't be read just now" + ( isAdmin ? ": " + e.getMessage() : "." ) );
+    }
+    String asked = WidgetAssistant.oneLine( request.trim() );
     try {
       JsonNode answer = WidgetAssistant.build( models.apply( s ), request, catalog, in.path( "previous" ).isMissingNode() ? null : in.path( "previous" ),
         Json.text( in, "error", null ) );
-      LOG.info( "Widget assistant: " + who + " on " + WidgetAssistant.source( catalog ) + " asked \"" + request.trim() + "\" -> " + answer );
+      LOG.info( "Widget assistant: " + who + " on " + named + " asked \"" + asked + "\" -> " + WidgetAssistant.oneLine( answer.toString() ) );
       return new LoadTimeQueryResource.Reply( 200, Map.of( "answer", answer ) );
     } catch ( WidgetAssistant.Unusable e ) {
-      LOG.info( "Widget assistant: " + who + " on " + WidgetAssistant.source( catalog ) + " asked \"" + request.trim() + "\" -> " + e.getMessage() );
+      LOG.info( "Widget assistant: " + who + " on " + named + " asked \"" + asked + "\" -> " + WidgetAssistant.oneLine( e.getMessage() ) );
       return LoadTimeQueryResource.Reply.error( 422, e.getMessage() );
     } catch ( Exception e ) {
-      LOG.warn( "Widget assistant: " + who + " on " + WidgetAssistant.source( catalog ) + " asked \"" + request.trim() + "\" and it failed", e );
+      LOG.warn( "Widget assistant: " + who + " on " + named + " asked \"" + asked + "\" and it failed", e );
       return LoadTimeQueryResource.Reply.error( 502, "The assistant couldn't answer just now" + ( isAdmin ? ": " + e.getMessage() : ". Try again in a moment." ) );
     }
   }
