@@ -16,6 +16,10 @@ import type { AnalysisSpec, ChartType, CubeMeta, MetaModel, MetaOp, OlapFilter, 
 export interface AssistantStatus {
   /** Users can ask for widgets. */
   enabled: boolean;
+  /** Insights may be worded by the assistant (CWBA-153): sends aggregated values, so it has its own switch. */
+  insights?: boolean;
+  /** Administrators only: that switch as set. */
+  insightsSendData?: boolean;
   /** Administrators only: the switch, the service and model, whether the service's key (and each service's) is saved. */
   on?: boolean;
   provider?: Provider;
@@ -36,7 +40,7 @@ const base = () => `${pluginApi('dashboard')}/assistant`;
 
 export const assistantApi = {
   status: () => getJson<AssistantStatus>(`${base()}/status`),
-  async save(settings: { enabled: boolean; provider: Provider; model: string; apiKey?: string; clearKey?: boolean }): Promise<AssistantStatus> {
+  async save(settings: { enabled: boolean; provider: Provider; model: string; insightsSendData: boolean; apiKey?: string; clearKey?: boolean }): Promise<AssistantStatus> {
     const res = await send('PUT', `${base()}/settings`, { body: JSON.stringify(settings), headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new ApiError(res.status, (json as { error?: string }).error ?? `${res.status} ${res.statusText}`);
@@ -45,6 +49,11 @@ export const assistantApi = {
   /** The server describes `source` itself, as the user: the browser never says what the model sees. */
   widget: (body: { request: string; source: SourceRef; previous?: unknown; error?: string }, signal?: AbortSignal) =>
     postJson<{ answer: Answer }>(`${base()}/widget`, body, signal),
+  /**
+   * Narrative insights (CWBA-153): the computed facts worded by the model. The server checks they are facts, rebuilds
+   * the template from them and checks the wording's numbers; `worded: false` means the template came back.
+   */
+  insight: (body: { measure: string; unit: string | null; facts: unknown[] }) => postJson<{ text: string; worded: boolean }>(`${base()}/insight`, body),
 };
 
 // ------------------------------------------------------------------ the source

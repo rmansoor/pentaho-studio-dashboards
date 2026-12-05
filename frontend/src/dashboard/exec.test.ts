@@ -6,7 +6,7 @@ const io = vi.hoisted(() => ({ read: vi.fn(), cube: vi.fn() }));
 vi.mock('@studio/common/lib/repo', () => ({ readJsonFile: io.read }));
 vi.mock('@studio/common/lib/api', async (orig) => ({ ...(await orig<object>()), olapApi: { cube: io.cube } }));
 
-const { dashboardExec } = await import('./exec');
+const { dashboardExec, withInsightUnits } = await import('./exec');
 
 const WHATIF = { ...ANALYSIS, measures: [...ANALYSIS.measures, { id: 'proj', kind: 'calc' as const, caption: 'Projected sales', expression: '[Measures].[Sales] * (1 + Param("price", 0) / 100)' }] };
 const FILES: Record<string, unknown> = { '/a.xview': ANALYSIS, '/r.xtable': REPORT, '/w.xview': WHATIF };
@@ -148,5 +148,31 @@ describe('dashboardExec (snapshots the server runs scheduled dashboards with)', 
     expect(snap.params).toEqual([{ name: 'price', label: 'Price change %', type: 'number', values: [{ u: 'n:5', c: '5' }], min: -20, max: 20 }]);
     // an analysis that doesn't use it needs no snapshot
     expect(widgets.plain).toBeUndefined();
+  });
+});
+
+describe('withInsightUnits (CWBA-153: the period an insight widget’s rows run over, for the PDF)', () => {
+  it('records months for a trend and null for a breakdown, and leaves other widgets alone', async () => {
+    const TREND = { ...ANALYSIS, rows: [{ level: '[Time].[Months]', hierarchy: '[Time]', caption: 'Months' }] };
+    FILES['/t.xview'] = TREND;
+    const spec = dashboard([
+      widget({ id: 't', type: 'analysis', path: '/t.xview', insight: { show: true } }),
+      widget({ id: 'a', type: 'analysis', path: '/a.xview', insight: { show: true, unit: 'year' } }),
+      widget({ id: 'off', type: 'analysis', path: '/t.xview', insight: { show: false } }),
+      widget({ id: 'gone', type: 'analysis', path: '/missing.xview', insight: { show: true, unit: 'month' } }),
+      widget({ id: 'r', type: 'report', path: '/r.xtable', insight: { show: true } }),
+    ]);
+    const next = await withInsightUnits(spec, new QueryClient());
+    const unit = (id: string) => next.widgets.find((w) => w.id === id)?.insight;
+    expect(unit('t')).toEqual({ show: true, unit: 'month' });
+    expect(unit('a')).toEqual({ show: true, unit: null });
+    expect(unit('off')).toEqual({ show: false });
+    // a document that can't be read keeps what it had; reports have no insights
+    expect(unit('gone')).toEqual({ show: true, unit: 'month' });
+    expect(unit('r')).toEqual({ show: true });
+    // an analysis setting that turns out to be a report isn't changed
+    FILES['/x.xview'] = REPORT;
+    const odd = await withInsightUnits(dashboard([widget({ id: 'x', type: 'analysis', path: '/x.xview', insight: { show: true } })]), new QueryClient());
+    expect(odd.widgets[0].insight).toEqual({ show: true });
   });
 });

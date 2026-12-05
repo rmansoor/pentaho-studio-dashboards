@@ -236,4 +236,63 @@ public class WidgetAssistantResource {
       return LoadTimeQueryResource.Reply.error( 502, "The assistant couldn't answer just now" + ( isAdmin ? ": " + e.getMessage() : ". Try again in a moment." ) );
     }
   }
+
+  /**
+   * Narrative insights (CWBA-153): {@code {measure, unit, facts}} to {@code {text, worded}}. Off unless an administrator
+   * also turned on "word insights" (it sends aggregated values, not only names). The facts are checked to be facts
+   * (known kinds and fields, numbers that look like numbers, short labels, at most {@value Insights#MAX_FACTS}) and the
+   * template is rebuilt from them here, so no free text from the client reaches the model. A caption with a number
+   * the facts don't have comes back as the template ({@code worded: false}). Counts toward the user's hourly calls.
+   */
+  @POST
+  @Path( "/insight" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response insight( String body ) {
+    return insight( body, admin.getAsBoolean() ).response();
+  }
+
+  static final java.util.Set<String> UNITS = java.util.Set.of( "day", "week", "month", "quarter", "year" );
+
+  LoadTimeQueryResource.Reply insight( String body, boolean isAdmin ) {
+    WidgetAssistant.Settings s;
+    try {
+      s = settings();
+    } catch ( Exception e ) {
+      return LoadTimeQueryResource.Reply.error( 503, "The widget assistant isn't available" );
+    }
+    if ( !s.ready() || !s.insightsSendData ) {
+      return LoadTimeQueryResource.Reply.error( 403, "Worded insights are turned off. An administrator can turn them on." );
+    }
+    String who = user.get();
+    String measure;
+    String unit;
+    java.util.List<Map<String, Object>> facts;
+    try {
+      JsonNode in = Json.parse( body );
+      measure = Json.text( in, "measure", "" );
+      unit = Json.text( in, "unit", null );
+      if ( measure.length() > 100 || measure.chars().anyMatch( c -> c < 0x20 ) || ( unit != null && !UNITS.contains( unit ) ) ) {
+        throw new IllegalArgumentException( "Bad measure or unit" );
+      }
+      facts = Insights.parseFacts( in.path( "facts" ) );
+    } catch ( RuntimeException e ) {
+      LOG.info( "Widget assistant: refused an insight for " + who + ": " + WidgetAssistant.oneLine( e.getMessage() ) );
+      return LoadTimeQueryResource.Reply.error( 400, "Those aren't facts the assistant can word." );
+    }
+    String template = Insights.phrase( facts, measure, unit );
+    if ( !quota.take( who ) ) {
+      LOG.info( "Widget assistant: refused an insight for " + who + ": over " + HOURLY_LIMIT + " calls an hour" );
+      return new LoadTimeQueryResource.Reply( 200, Map.of( "text", template, "worded", false ) );
+    }
+    try {
+      String text = WidgetAssistant.insight( models.apply( s ), measure, unit, Json.MAPPER.valueToTree( facts ), template );
+      LOG.info( "Widget assistant: insight for " + who + " on " + WidgetAssistant.oneLine( measure ) + " -> "
+        + ( text == null ? "(rejected, template used)" : WidgetAssistant.oneLine( text ) ) );
+      return new LoadTimeQueryResource.Reply( 200, Map.of( "text", text == null ? template : text, "worded", text != null ) );
+    } catch ( Exception e ) {
+      LOG.warn( "Widget assistant: insight for " + who + " on " + WidgetAssistant.oneLine( measure ) + " failed", e );
+      return LoadTimeQueryResource.Reply.error( 502, "The assistant couldn't answer just now" + ( isAdmin ? ": " + e.getMessage() : "." ) );
+    }
+  }
 }

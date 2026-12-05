@@ -98,6 +98,7 @@ export function AssistantDialog({ open, onClose, folder, onCreated }: {
 /** Administrators: on or off, the service and model, and its API key (write-only: a saved key is never shown). */
 function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSaved: (s: AssistantStatus) => void }) {
   const [on, setOn] = useState(!!status.on);
+  const [insights, setInsights] = useState(!!status.insightsSendData);
   const [provider, setProvider] = useState<Provider>(status.provider ?? 'anthropic');
   const [model, setModel] = useState(status.model ?? PROVIDERS.anthropic.defaultModel);
   const [key, setKey] = useState('');
@@ -113,7 +114,7 @@ function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSav
     setBusy(true);
     setError(null);
     try {
-      onSaved(await assistantApi.save({ enabled: on, provider, model, ...(key ? { apiKey: key } : {}), ...extra }));
+      onSaved(await assistantApi.save({ enabled: on, provider, model, insightsSendData: insights, ...(key ? { apiKey: key } : {}), ...extra }));
       setKey('');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -127,6 +128,8 @@ function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSav
       <p className="mb-2 text-sm font-semibold">Widget assistant settings</p>
       <p className="mb-3 text-xs text-ink-soft">Requests and the source's metadata (names, captions, data types; never data) go to {service}. Every request and answer is written to the server log.</p>
       <Toggle checked={on} onChange={setOn} label="Let users ask for widgets" />
+      <Toggle checked={insights} onChange={setInsights} label="Let the assistant word insights under charts" />
+      <p className="mb-2 pl-6 text-xs text-ink-soft">Off by default. Worded insights send the chart's computed facts to {service}: aggregated values such as totals, changes and shares, with their labels. Without it, insights use a fixed template and nothing is sent.</p>
       <Field label="Service">
         <select className={inputCls} value={provider} onChange={(e) => pickProvider(e.target.value as Provider)}>
           {(Object.keys(PROVIDERS) as Provider[]).map((p) => <option key={p} value={p}>{PROVIDERS[p].label}</option>)}

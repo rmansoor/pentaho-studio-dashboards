@@ -343,6 +343,8 @@ public class DashboardRenderer {
             dataAsOf = new Date();
           }
           TableData t = tables.run( file, params );
+          // insights read the widget's own rows, before a period comparison adds columns
+          TableData own = t;
           List<String> totals = new ArrayList<>();
           boolean comparing = timed && period.compare != null && !( kpiTile && "target".equals( kpi.path( "compare" ).asText( "" ) ) );
           if ( comparing ) {
@@ -392,6 +394,14 @@ public class DashboardRenderer {
             p.setSpacingBefore( 4 );
             cell.addElement( p );
           }
+          if ( "analysis".equals( type ) && w.path( "insight" ).path( "show" ).asBoolean( false ) ) {
+            String caption = insight( w.path( "insight" ), file, own );
+            if ( !caption.isEmpty() ) {
+              Paragraph p = new Paragraph( caption, FontFactory.getFont( FontFactory.HELVETICA, 8, Font.NORMAL, TableRenderer.SOFT ) );
+              p.setSpacingBefore( 4 );
+              cell.addElement( p );
+            }
+          }
           return;
         }
         case "section": {
@@ -434,6 +444,37 @@ public class DashboardRenderer {
       LOG.warn( "Analytics Studio: dashboard widget '" + Json.text( w, "title", "" ) + "' failed", e );
       cell.addElement( new Paragraph( "Could not render this widget: " + ( e.getMessage() == null ? e.getClass().getSimpleName()
         : e.getMessage() ), soft ) );
+    }
+  }
+
+  /**
+   * A widget's narrative caption (CWBA-153), as the browser shows it: the facts from its rows in the template, or
+   * worded by the assistant when the widget asks for it, it's on, and its wording keeps to the facts' numbers.
+   */
+  static String insight( JsonNode cfg, JsonNode file, TableData t ) {
+    String unit = Json.text( cfg, "unit", null );
+    String measure = Json.text( file.path( "measures" ).path( 0 ), "caption", "" );
+    java.util.Set<String> captions = new java.util.HashSet<>();
+    file.path( "measures" ).forEach( m -> captions.add( Json.text( m, "caption", "" ) ) );
+    List<Map<String, Object>> facts = Insights.facts( Insights.fromTableData( t, captions ), unit, Insights.addsUp( t ) );
+    if ( facts.isEmpty() ) {
+      return "";
+    }
+    String template = Insights.phrase( facts, measure, unit );
+    if ( !"assistant".equals( Json.text( cfg, "style", "facts" ) ) ) {
+      return template;
+    }
+    try {
+      WidgetAssistant.Settings s = WidgetAssistantResource.SETTINGS.trusted()
+        ? WidgetAssistant.Settings.parse( WidgetAssistantResource.SETTINGS.read() ) : WidgetAssistant.Settings.parse( null );
+      if ( !s.ready() || !s.insightsSendData ) {
+        return template;
+      }
+      String worded = WidgetAssistant.insight( WidgetAssistantResource.model( s ), measure, unit, Json.MAPPER.valueToTree( facts ), template );
+      return worded == null ? template : worded;
+    } catch ( Exception e ) {
+      LOG.warn( "Dashboard PDF: the assistant couldn't word an insight; using the template", e );
+      return template;
     }
   }
 

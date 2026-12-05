@@ -14,6 +14,7 @@ import { REFRESH_CHOICES, refreshLabel } from './refresh';
 import { kpiProblem, timeLevels } from './kpi';
 import { bindingWarnings } from './params';
 import { useSpecFile } from './widgets';
+import { assistantApi } from './assistant';
 import { newContainer, setTabs } from './pages';
 
 /** All levels of a cube or all columns of a model, as binding targets. */
@@ -81,6 +82,7 @@ export function WidgetSettings({
           <Select value={w.viewOverride ?? ''} onChange={(v) => patch({ viewOverride: (v || null) as ChartType | null })} options={[{ value: '', label: 'As saved' }, ...CHART_TYPES.map((c) => ({ value: c.id, label: c.label }))]} />
         </Field>
       )}
+      {w.type === 'analysis' && <InsightFields insight={w.insight} onChange={(insight) => patch({ insight })} />}
       {w.type === 'text' && <Field label="Text" hint="Supports # headings, **bold**, *italic*, - lists, and {parameter} values."><textarea className={cx(inputCls, 'h-40 py-2')} value={w.text ?? ''} onChange={(e) => patch({ text: e.target.value })} /></Field>}
       {w.type === 'section' && (
         <>
@@ -336,5 +338,24 @@ function ContainerSettings({ w, patch }: { w: DashboardWidget; patch: (p: Partia
       )}
       <p className="text-xs text-ink-soft">Put widgets in it from their menu: <b>Move into {w.title}</b>.</p>
     </>
+  );
+}
+
+/**
+ * Narrative insight (CWBA-153): a caption under the chart from facts computed from its data, worded by a template or,
+ * when the widget assistant is on, by the language model (its numbers are checked against the facts).
+ */
+function InsightFields({ insight, onChange }: { insight: DashboardWidget['insight']; onChange: (i: DashboardWidget['insight']) => void }) {
+  const status = useQuery({ queryKey: ['assistant-status'], queryFn: assistantApi.status, staleTime: 60_000 });
+  const on = !!insight?.show;
+  return (
+    <div className="pb-3">
+      <Toggle checked={on} onChange={(show) => onChange(show ? { ...insight, show } : undefined)} label="Show an insight under the chart" />
+      {on && status.data?.insights && (
+        <div className="mt-1 pl-1">
+          <Toggle checked={insight?.style === 'assistant'} onChange={(v) => onChange({ ...insight!, style: v ? 'assistant' : 'facts' })} label="Word it with the assistant (its numbers are checked)" />
+        </div>
+      )}
+    </div>
   );
 }

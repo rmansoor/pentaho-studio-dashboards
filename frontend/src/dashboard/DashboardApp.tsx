@@ -70,7 +70,7 @@ import { WidgetSettings } from './WidgetSettings';
 import { safeName } from '@studio/common/lib/export';
 import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
 import type { ParamSource, ScheduleParamDef } from '@studio/common/lib/schedule';
-import { dashboardExec } from './exec';
+import { dashboardExec, withInsightUnits } from './exec';
 
 /** Widgets whose data has a fetch time (CWBA-143). */
 const DATA_WIDGETS = new Set(['analysis', 'kpi', 'report']);
@@ -138,7 +138,10 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   // Saved with the dashboard: query snapshots for parameter-bound widgets, so the server can render it.
   const { setPrepare } = file;
   useEffect(() => {
-    setPrepare(async (s: DashboardSpec) => ({ ...s, exec: await dashboardExec(s, qc) }));
+    setPrepare(async (s: DashboardSpec) => {
+      const next = await withInsightUnits(s, qc);
+      return { ...next, exec: await dashboardExec(next, qc) };
+    });
     return () => setPrepare(null);
   }, [setPrepare, qc]);
   const scheduleParams = useMemo<ScheduleParamDef[]>(

@@ -137,17 +137,17 @@ class WidgetAssistantTest {
     assertEquals( 403, r.save( "{\"enabled\":true,\"apiKey\":\"sk-test\"}", false ).status );
     LoadTimeQueryResource.Reply saved = r.save( "{\"enabled\":true,\"apiKey\":\"sk-test\",\"model\":\"claude-opus-5-5\"}", true );
     assertEquals( 200, saved.status );
-    assertEquals( Map.of( "enabled", true, "on", true, "provider", "anthropic", "model", "claude-opus-5-5", "hasKey", true,
-      "keys", Map.of( "anthropic", true, "openai", false ) ), saved.body );
+    assertEquals( Map.of( "enabled", true, "insights", false, "insightsSendData", false, "on", true, "provider", "anthropic", "model", "claude-opus-5-5",
+      "hasKey", true, "keys", Map.of( "anthropic", true, "openai", false ) ), saved.body );
     assertTrue( store.json.contains( "sk-test" ) );
     // users see only whether it's on; nobody sees the key
-    assertEquals( Map.of( "enabled", true ), r.status( false ).body );
+    assertEquals( Map.of( "enabled", true, "insights", false ), r.status( false ).body );
     assertFalse( String.valueOf( r.status( true ).body ).contains( "sk-test" ) );
     // a blank key keeps the saved one; clearKey removes it, which turns the assistant off for users
     r.save( "{\"enabled\":true,\"apiKey\":\"\"}", true );
     assertTrue( store.json.contains( "sk-test" ) );
     r.save( "{\"clearKey\":true}", true );
-    assertEquals( Map.of( "enabled", false ), r.status( false ).body );
+    assertEquals( Map.of( "enabled", false, "insights", false ), r.status( false ).body );
   }
 
   /** A cube's tree as GET olap/cube answers it: what the plugin describes for the user. */
@@ -259,15 +259,15 @@ class WidgetAssistantTest {
     assertEquals( 400, r.save( "{\"enabled\":true,\"provider\":\"openai\",\"apiKey\":\"sk-oai-test\"}", true ).status );
     LoadTimeQueryResource.Reply saved = r.save( "{\"enabled\":true,\"provider\":\"openai\",\"model\":\"some-openai-model\",\"apiKey\":\"sk-oai-test\"}", true );
     assertEquals( 200, saved.status );
-    assertEquals( Map.of( "enabled", true, "on", true, "provider", "openai", "model", "some-openai-model", "hasKey", true,
-      "keys", Map.of( "anthropic", true, "openai", true ) ), saved.body );
+    assertEquals( Map.of( "enabled", true, "insights", false, "insightsSendData", false, "on", true, "provider", "openai", "model", "some-openai-model",
+      "hasKey", true, "keys", Map.of( "anthropic", true, "openai", true ) ), saved.body );
     WidgetAssistant.Settings s = WidgetAssistant.Settings.parse( store.json );
     assertEquals( "sk-oai-test", s.key() );
     assertEquals( "sk-ant-test", s.anthropicKey );
     assertTrue( WidgetAssistantResource.model( s ) instanceof OpenAiWidgetModel );
     // removing the OpenAI key keeps the Anthropic one; switching back takes Anthropic's default model
     r.save( "{\"provider\":\"openai\",\"clearKey\":true}", true );
-    assertEquals( Map.of( "enabled", false ), r.status( false ).body );
+    assertEquals( Map.of( "enabled", false, "insights", false ), r.status( false ).body );
     r.save( "{\"provider\":\"anthropic\"}", true );
     s = WidgetAssistant.Settings.parse( store.json );
     assertEquals( WidgetAssistant.DEFAULT_MODEL, s.model );
