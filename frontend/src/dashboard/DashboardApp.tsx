@@ -36,6 +36,7 @@ import {
   FilePlus,
   ArrowRightLeft,
   Sparkles,
+  LayoutTemplate,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
@@ -49,6 +50,8 @@ import { COLS, DEVICE_LABEL, DEVICE_WIDTH, breakpointFor, isCustomLayout, isShee
 import { addPage, deletePage, hiddenBySections, homeOf, movePage, moveToContainer, moveToPage, newContainer, pageFromHash, renamePage, setTabLayout, withPageInHash } from './pages';
 import { ContainerBody, INNER_HANDLE } from './Container';
 import { AssistantDialog } from './AssistantDialog';
+import { StarterDialog } from './StarterDialog';
+import { applyStarter } from './starter';
 import { paramTypeFor } from './dates';
 import { readUrlParams, writeUrlParams } from './urlState';
 import { FilterBar } from './FilterBar';
@@ -126,6 +129,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const [openDlg, setOpenDlg] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [starterOpen, setStarterOpen] = useState(false);
   const qc = useQueryClient();
   const { width, containerRef, mounted } = useContainerWidth();
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -366,7 +370,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             <IconButton label="Undo" disabled={!file.doc.canUndo} onClick={file.doc.undo}><Undo2 size={17} /></IconButton>
             <IconButton label="Redo" disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
-            <Menu items={[{ label: 'Ask for a widget (describe it in words)…', icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
+            <Menu items={[{ label: 'Ask for a widget (describe it in words)…', icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { label: 'Start from a cube or model (a first dashboard)…', icon: <LayoutTemplate size={15} />, onSelect: () => setStarterOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
             <Menu
               items={[
                 { label: 'Auto refresh whole dashboard', disabled: true },
@@ -494,7 +498,12 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         )}
         {!placed.length ? (
           <Empty icon={<LayoutDashboard size={40} />} title="An empty dashboard">
-            {edit ? <>Use <b>Add widget</b> to place saved analyses, reports, KPI tiles, filter controls, text or other Pentaho content. Drag a widget by its title bar and resize it from the corner.</> : 'Nothing to show yet.'}
+            {edit ? (
+              <>
+                Use <b>Add widget</b> to place saved analyses, reports, KPI tiles, filter controls, text or other Pentaho content. Drag a widget by its title bar and resize it from the corner.
+                <div className="mt-3"><Button variant="primary" onClick={() => setStarterOpen(true)}><LayoutTemplate size={15} /> Start from a cube or model</Button></div>
+              </>
+            ) : 'Nothing to show yet.'}
           </Empty>
         ) : (
           mounted && (
@@ -546,6 +555,17 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           set(() => next);
           setSettings(widget);
           if (note) toast(note);
+        }}
+      />
+      <StarterDialog
+        open={starterOpen}
+        onClose={() => setStarterOpen(false)}
+        folder={file.path ? file.path.slice(0, file.path.lastIndexOf('/')) || null : null}
+        onCreated={(plan, paths) => {
+          const { spec: next, pageId: onPage } = applyStarter(spec, plan, paths, pageId);
+          set(() => next);
+          setPageChoice(onPage);
+          toast(`Added ${plan.widgets.length} widgets from ${plan.title.replace(/ overview$/, '')}. Save the dashboard to keep them.`);
         }}
       />
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onOpenDashboard={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
