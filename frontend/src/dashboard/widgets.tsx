@@ -19,6 +19,7 @@ import { canWindow, compareLabel, compareShort, dateColumnOf, periodKpiConfig, t
 import { periodKpi, reportComparison, withComparison } from './compare';
 import { narrowingFor, pruneSelection, sameValue } from './cascade';
 import { PAGE, fetchPromptValues, visibleChoices } from './values';
+import { InsightCaption } from './Insight';
 import { fmtNumber, kpiProblem, kpiResult, kpiSpec, rowsFromCellSet, type KpiResult } from './kpi';
 import { ValueControl } from './ValueControl';
 import { scenarioKey, withScenario } from './scenario';
@@ -206,6 +207,7 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
         />
         {selected && <span className="absolute left-1 top-1 max-w-[70%] truncate rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-white" title={selected}>{selected}</span>}
       </div>
+      {widget.insight?.show && res.effective && <InsightCaption widget={widget} spec={res.effective} meta={meta.data} cellSet={res.cellSet} />}
       <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
       <DetailDrawer source={details?.source ?? null} title={details?.title ?? ''} note={details?.note} onClose={() => setDetails(null)} />
     </div>
