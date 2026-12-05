@@ -74,7 +74,8 @@ export function ViewsMenu({ path, spec, params, setAll, pageId, setPage }: {
       const isDefault = store!.defaultId === v.id;
       return {
         label: `${v.name}${isDefault ? ' (default)' : ''}`,
-        checked: now?.id === v.id,
+        // a row with a submenu shows its icon, not `checked`: mark the view showing now with the check itself
+        icon: now?.id === v.id ? <Check size={14} aria-label="Showing now" /> : undefined,
         children: [
           { label: 'Show this view', icon: <Check size={14} />, onSelect: () => apply(v) },
           isDefault

@@ -13,7 +13,12 @@ vi.mock('@studio/common/components/ui', async (orig) => {
   const real = await orig<Record<string, unknown>>();
   return {
     ...real,
-    Menu: ({ trigger }: { trigger: React.ReactNode }) => <>{trigger}</>,
+    Menu: ({ trigger, items }: { trigger: React.ReactNode; items: { label?: string; icon?: React.ReactNode }[] }) => (
+      <>
+        {trigger}
+        <ul>{items.filter((it) => it.label).map((it) => <li key={it.label}>{it.icon}{it.label}</li>)}</ul>
+      </>
+    ),
     Modal: ({ open, children }: { open: boolean; children: React.ReactNode }) => (open ? <div role="dialog">{children}</div> : null),
   };
 });
@@ -50,6 +55,19 @@ describe('ViewsMenu (CWBA-154)', () => {
     await waitFor(() => expect(setAll).toHaveBeenCalledWith({ territory: [{ u: '[Markets].[EMEA]', c: 'EMEA' }] }));
     expect(setPage).toHaveBeenCalledWith('p2');
     expect(io.load).toHaveBeenCalledWith(PATH);
+  });
+
+  it('marks the view showing now in the menu', async () => {
+    show('#f.territory=[Markets].[EMEA]&page=p2');
+    const row = await screen.findByText('EMEA (default)');
+    expect(row.querySelector('[aria-label="Showing now"]')).toBeNull(); // the page differs: p1 is showing
+    cleanup();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ViewsMenu path={PATH} spec={spec} params={{ territory: [{ u: '[Markets].[EMEA]', c: 'EMEA' }] }} setAll={vi.fn()} pageId="p2" setPage={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByText('EMEA (default)')).querySelector('[aria-label="Showing now"]')).not.toBeNull();
   });
 
   it('leaves a shared link’s filters alone', async () => {
