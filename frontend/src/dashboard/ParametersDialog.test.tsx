@@ -65,7 +65,7 @@ describe('ParametersDialog (CWBA-198)', () => {
     const onApply = show();
     fireEvent.click(screen.getByRole('button', { name: /Remove 1 unused/ }));
     expect(row('leftover')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Add parameter/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Empty parameter/ }));
     fireEvent.change(screen.getByLabelText('New parameter name'), { target: { value: 'channel' } });
     fireEvent.keyDown(screen.getByLabelText('New parameter name'), { key: 'Enter' });
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
