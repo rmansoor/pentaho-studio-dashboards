@@ -260,62 +260,68 @@ final class LoadTimeQueries {
   }
 
   /** The list in the repository, read as the system so every user's dashboards can use it. */
-  static final Store REPOSITORY = new Store() {
-    @Override
-    public String read() throws Exception {
-      return SecurityHelper.getInstance().runAsSystem( () -> {
-        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
-        RepositoryFile f = repo.getFile( PATH );
-        if ( f == null ) {
+  static final Store REPOSITORY = adminFile( "load-time-queries.json", "Studio Dashboards load-time queries" );
+
+  /**
+   * A settings file in {@link #FOLDER}, read as the system so every user's dashboards can use it, and written with
+   * its own administrator-only permissions (on the file and the folder) instead of what it would inherit from /etc:
+   * whoever can write it decides what every user's dashboards do. Also used for the widget assistant (CWBA-151).
+   */
+  static Store adminFile( String name, String comment ) {
+    String path = FOLDER + "/" + name;
+    return new Store() {
+      @Override
+      public String read() throws Exception {
+        return SecurityHelper.getInstance().runAsSystem( () -> {
+          IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+          RepositoryFile f = repo.getFile( path );
+          if ( f == null ) {
+            return null;
+          }
+          SimpleRepositoryFileData data = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class );
+          try ( InputStream in = data.getInputStream() ) {
+            return new String( in.readAllBytes(), StandardCharsets.UTF_8 );
+          }
+        } );
+      }
+
+      /** The file and its folder have the administrator-only permissions the editor's Save gives them. */
+      @Override
+      public boolean trusted() throws Exception {
+        return SecurityHelper.getInstance().runAsSystem( () -> {
+          IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+          RepositoryFile f = repo.getFile( path );
+          RepositoryFile folder = repo.getFile( FOLDER );
+          String role = adminRole();
+          return f == null || folder != null && isAdminOnly( repo.getAcl( f.getId() ), role ) && isAdminOnly( repo.getAcl( folder.getId() ), role );
+        } );
+      }
+
+      @Override
+      public void write( String json ) throws Exception {
+        SecurityHelper.getInstance().runAsSystem( () -> {
+          IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+          SimpleRepositoryFileData data = new SimpleRepositoryFileData(
+            new ByteArrayInputStream( json.getBytes( StandardCharsets.UTF_8 ) ), "UTF-8", "application/json" );
+          String role = adminRole();
+          RepositoryFile folder = repo.getFile( FOLDER );
+          if ( folder == null ) {
+            RepositoryFile etc = repo.getFile( "/etc" );
+            folder = repo.createFolder( etc.getId(), new RepositoryFile.Builder( "studio-dashboards" ).folder( true ).build(), "Studio Dashboards settings" );
+          }
+          lockDown( repo, folder, role );
+          RepositoryFile f = repo.getFile( path );
+          if ( f != null ) {
+            repo.updateFile( f, data, comment );
+          } else {
+            f = repo.createFile( folder.getId(), new RepositoryFile.Builder( name ).build(), data, comment );
+          }
+          lockDown( repo, f, role );
           return null;
-        }
-        SimpleRepositoryFileData data = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class );
-        try ( InputStream in = data.getInputStream() ) {
-          return new String( in.readAllBytes(), StandardCharsets.UTF_8 );
-        }
-      } );
-    }
-
-    /** The file and its folder have the administrator-only permissions the editor's Save gives them. */
-    @Override
-    public boolean trusted() throws Exception {
-      return SecurityHelper.getInstance().runAsSystem( () -> {
-        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
-        RepositoryFile f = repo.getFile( PATH );
-        RepositoryFile folder = repo.getFile( FOLDER );
-        String role = adminRole();
-        return f == null || folder != null && isAdminOnly( repo.getAcl( f.getId() ), role ) && isAdminOnly( repo.getAcl( folder.getId() ), role );
-      } );
-    }
-
-    /**
-     * Saves the list, and gives the file and its folder their own administrator-only permissions instead of what
-     * they would inherit from /etc: whoever can write the file decides what SQL every user's dashboards run.
-     */
-    @Override
-    public void write( String json ) throws Exception {
-      SecurityHelper.getInstance().runAsSystem( () -> {
-        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
-        SimpleRepositoryFileData data = new SimpleRepositoryFileData(
-          new ByteArrayInputStream( json.getBytes( StandardCharsets.UTF_8 ) ), "UTF-8", "application/json" );
-        String role = adminRole();
-        RepositoryFile folder = repo.getFile( FOLDER );
-        if ( folder == null ) {
-          RepositoryFile etc = repo.getFile( "/etc" );
-          folder = repo.createFolder( etc.getId(), new RepositoryFile.Builder( "studio-dashboards" ).folder( true ).build(), "Studio Dashboards settings" );
-        }
-        lockDown( repo, folder, role );
-        RepositoryFile f = repo.getFile( PATH );
-        if ( f != null ) {
-          repo.updateFile( f, data, "Studio Dashboards load-time queries" );
-        } else {
-          f = repo.createFile( folder.getId(), new RepositoryFile.Builder( "load-time-queries.json" ).build(), data, "Studio Dashboards load-time queries" );
-        }
-        lockDown( repo, f, role );
-        return null;
-      } );
-    }
-  };
+        } );
+      }
+    };
+  }
 
   private static void lockDown( IUnifiedRepository repo, RepositoryFile f, String role ) {
     RepositoryFileAcl acl = repo.getAcl( f.getId() );
