@@ -145,8 +145,10 @@ describe('layout helpers', () => {
     expect(moved.pages[0].layouts.lg[0].h).toBe(5);
   });
 
-  it('lists placed widgets in layout order, falling back to lg for a missing breakpoint', () => {
+  it('lists placed widgets; a phone without its own layout gets one worked out from desktop, without filters', () => {
     const s = base();
-    expect(placedWidgets(s, 'p1', 'sm').map(({ widget }) => widget.id)).toEqual(['w-kpi', 'w-chart', 'w-prompt']);
+    expect(placedWidgets(s, 'p1').map(({ widget }) => widget.id)).toEqual(['w-kpi', 'w-chart', 'w-prompt']);
+    expect(placedWidgets(s, 'p1', 'sm').map(({ widget }) => widget.id).sort()).toEqual(['w-chart', 'w-kpi']);
+    expect(placedWidgets(s, 'p1', 'sm').every(({ item }) => item.x === 0 && item.w === 2)).toBe(true);
   });
 });
