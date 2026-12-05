@@ -1,5 +1,5 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
-import { ChevronRight, ChevronsDown, Filter, Rows3 } from 'lucide-react';
+import { ChevronRight, ChevronsDown, ExternalLink, Filter, Rows3 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
@@ -26,6 +26,8 @@ import { scenarioKey, withScenario } from './scenario';
 import { isValueControl } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { contentQuery, contentUrl, hasParameterDefinition, loadContentParams } from './contentParams';
+import { linkLabel } from './links';
+import { useLinkOpener } from './LinkPanel';
 import { useRefetchOn } from './refresh';
 
 export function useSpecFile<T>(path?: string) {
@@ -42,7 +44,7 @@ interface WidgetProps {
   /** Changes when this widget should re-query (its own timer, the dashboard timer, or a manual refresh). */
   refreshKey: number;
   /** Parameters and widgets of the dashboard, for filters that depend on other filters. */
-  spec?: Pick<DashboardSpec, 'parameters' | 'widgets'>;
+  spec?: Pick<DashboardSpec, 'parameters' | 'widgets'> & { title?: string };
   /**
    * The dashboard period (CWBA-147): time-aware widgets follow `time.parameter` (already resolved to a date range in
    * `params`); with a comparison, `compareParams` hold the comparison window instead.
@@ -106,8 +108,9 @@ function useOlapWidget(own: DashboardWidget, params: ParamState, time?: Dashboar
   return { file, meta, extra, compareExtra, membersReady, dateFormatOf, timeHierarchy: timed ? timeTarget?.hierarchy ?? null : null };
 }
 
-export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kpi, time, compareParams }: WidgetProps & { kpi?: boolean }) {
+export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kpi, time, compareParams, spec }: WidgetProps & { kpi?: boolean }) {
   const { file, meta, extra, compareExtra, membersReady, dateFormatOf, timeHierarchy } = useOlapWidget(widget, params, time, compareParams);
+  const linked$ = useLinkOpener(spec?.title, params);
   // drill path (CWBA-146): for this session only, never saved
   const [steps, setSteps] = useState<DrillStep[]>([]);
   const drilled = useMemo(() => (file.data && steps.length ? applyDrill(file.data, steps) : file.data), [file.data, steps]);
@@ -159,6 +162,8 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
   const clicked = (cell: PivotHeaderCell | null, at: { x: number; y: number }, ref?: { rowIndex: number | null; columnIndex: number | null }) => {
     const items: MenuItem[] = [];
     const m = cell?.member;
+    // a linked dashboard first (CWBA-155): the click's main purpose when the widget has one
+    if (m && widget.clickOpen?.path) items.push({ label: linkLabel(widget.clickOpen, m.c), icon: <ExternalLink size={14} />, onSelect: () => linked$.open(widget.clickOpen!, memberValue(m)) });
     if (m && link) {
       const on = linked.length === 1 && sameValue(linked[0], memberValue(m));
       items.push({ label: on ? `Clear the filter on ${m.c}` : `Filter the dashboard by ${m.c}`, icon: <Filter size={14} />, onSelect: () => linkToggle(widget, params, setParam, memberValue(m)) });
@@ -211,6 +216,7 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
       {widget.insight?.show && res.effective && <InsightCaption widget={widget} spec={res.effective} meta={meta.data} cellSet={res.cellSet} />}
       <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
       <DetailDrawer source={details?.source ?? null} title={details?.title ?? ''} note={details?.note} onClose={() => setDetails(null)} />
+      {linked$.panel}
     </div>
   );
 }
@@ -309,8 +315,9 @@ function Sparkline({ values, className }: { values: number[]; className?: string
   );
 }
 
-export function ReportWidget({ widget: own, params, setParam, refreshKey, time, compareParams }: WidgetProps) {
+export function ReportWidget({ widget: own, params, setParam, refreshKey, time, compareParams, spec }: WidgetProps) {
   const file = useSpecFile<ReportSpec>(own.path);
+  const linked$ = useLinkOpener(spec?.title, params);
   // the dashboard period goes on the report's first date column, unless the widget is bound to it already
   const widget = useMemo(() => withTimeBinding(own, time, time ? dateColumnOf(file.data) : null), [own, time, file.data]);
   const timed = !!time && (widget.bindings ?? []).some((b) => b.parameter === time.parameter);
@@ -333,9 +340,12 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
         spec={{ ...file.data, options: { ...file.data.options, pageSize: 0 } }}
         lines={res.lines}
         onCell={
-          widget.linkParameter || aggregated
+          widget.linkParameter || aggregated || widget.clickOpen?.path
             ? (c, v, e, line) => {
                 const items: MenuItem[] = [];
+                // a linked dashboard first (CWBA-155), with the clicked cell's value
+                const lv = widget.clickOpen?.path ? clickValue(c, v) : null;
+                if (lv) items.push({ label: linkLabel(widget.clickOpen!, lv.c), icon: <ExternalLink size={14} />, onSelect: () => linked$.open(widget.clickOpen!, lv) });
                 const pv = widget.linkParameter ? clickValue(c, v) : null;
                 if (pv) items.push({ label: `Filter the dashboard by ${pv.c}`, icon: <Filter size={14} />, onSelect: () => linkToggle(widget, params, setParam, pv) });
                 const raw = line.rawIndex !== undefined ? res.data?.rows[line.rawIndex] : undefined;
@@ -352,6 +362,7 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
       {compareExtra && time?.compare && cmp.data && <ComparisonFooter spec={file.data} current={res.data} previous={cmp.data} label={compareLabel(time.compare)} />}
       <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
       <DetailDrawer source={details ? { kind: 'report', spec: details.spec } : null} title={details?.title ?? ''} note={details?.note} onClose={() => setDetails(null)} />
+      {linked$.panel}
     </div>
   );
 }

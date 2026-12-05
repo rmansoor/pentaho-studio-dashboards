@@ -12,7 +12,7 @@ export interface ParamUsage {
   listens: DashboardWidget[];
   /** Widgets whose clicks set it. */
   clicks: DashboardWidget[];
-  /** Pentaho content widgets it is passed to (CWBA-200). */
+  /** Widgets that pass it on: to Pentaho content (CWBA-200) or a linked dashboard (CWBA-155). */
   passes: DashboardWidget[];
   /** Text widgets and titles that show it with {name}. */
   shows: DashboardWidget[];
@@ -30,7 +30,7 @@ export function paramUsage(spec: DashboardSpec, name: string): ParamUsage {
     setBy: ws.filter((w) => w.type === 'prompt' && w.prompt?.parameter === name),
     listens: ws.filter((w) => (w.bindings ?? []).some((b) => b.parameter === name)),
     clicks: ws.filter((w) => w.linkParameter === name),
-    passes: ws.filter((w) => (w.contentParams ?? []).some((m) => m.parameter === name)),
+    passes: ws.filter((w) => (w.contentParams ?? []).some((m) => m.parameter === name) || !!w.clickOpen?.carry?.includes(name)),
     shows: ws.filter((w) => mentions(w.text, name) || mentions(w.title, name)),
     narrows: spec.parameters.filter((p) => p.dependsOn?.includes(name)).map((p) => p.name),
     period: spec.time?.parameter === name,
@@ -47,7 +47,7 @@ export function usageText(u: ParamUsage): string {
     u.setBy.length && `set by ${titles(u.setBy)}`,
     u.clicks.length && `set by clicking ${titles(u.clicks)}`,
     u.listens.length && `filters ${titles(u.listens)}`,
-    u.passes.length && `passed to ${titles(u.passes)}`,
+    u.passes.length && `passed on by ${titles(u.passes)}`,
     u.shows.length && `shown in ${titles(u.shows)}`,
     u.narrows.length && `narrows ${u.narrows.join(', ')}`,
   ].filter(Boolean);
@@ -89,6 +89,7 @@ export function renameParam(spec: DashboardSpec, from: string, to: string): Dash
       if (w.bindings) next.bindings = w.bindings.map((b) => ({ ...b, parameter: n(b.parameter) }));
       if (w.linkParameter) next.linkParameter = n(w.linkParameter);
       if (w.contentParams) next.contentParams = w.contentParams.map((m) => ({ ...m, parameter: n(m.parameter) }));
+      if (w.clickOpen?.carry) next.clickOpen = { ...w.clickOpen, carry: w.clickOpen.carry.map(n) };
       return next;
     }),
     ...(spec.time ? { time: { ...spec.time, parameter: n(spec.time.parameter) } } : {}),
