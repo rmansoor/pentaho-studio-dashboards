@@ -16,6 +16,10 @@ import type { AnalysisSpec, ChartType, CubeMeta, MetaModel, MetaOp, OlapFilter, 
 export interface AssistantStatus {
   /** Users can ask for widgets. */
   enabled: boolean;
+  /** Insights may be worded by the assistant (CWBA-153): sends aggregated values, so it has its own switch. */
+  insights?: boolean;
+  /** Administrators only: that switch as set. */
+  insightsSendData?: boolean;
   /** Administrators only: the switch, the service and model, whether the service's key (and each service's) is saved. */
   on?: boolean;
   provider?: Provider;
@@ -36,36 +40,26 @@ const base = () => `${pluginApi('dashboard')}/assistant`;
 
 export const assistantApi = {
   status: () => getJson<AssistantStatus>(`${base()}/status`),
-  async save(settings: { enabled: boolean; provider: Provider; model: string; apiKey?: string; clearKey?: boolean }): Promise<AssistantStatus> {
+  async save(settings: { enabled: boolean; provider: Provider; model: string; insightsSendData: boolean; apiKey?: string; clearKey?: boolean }): Promise<AssistantStatus> {
     const res = await send('PUT', `${base()}/settings`, { body: JSON.stringify(settings), headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new ApiError(res.status, (json as { error?: string }).error ?? `${res.status} ${res.statusText}`);
     return json as AssistantStatus;
   },
-  widget: (body: { request: string; catalog: Catalog; previous?: unknown; error?: string }, signal?: AbortSignal) =>
+  /** The server describes `source` itself, as the user: the browser never says what the model sees. */
+  widget: (body: { request: string; source: SourceRef; previous?: unknown; error?: string }, signal?: AbortSignal) =>
     postJson<{ answer: Answer }>(`${base()}/widget`, body, signal),
-  /** Narrative insights (CWBA-153): the computed facts worded by the model; the server checks its numbers. */
-  insight: (body: { measure: string; unit: string | null; facts: unknown[]; template: string }) => postJson<{ text: string }>(`${base()}/insight`, body),
+  /**
+   * Narrative insights (CWBA-153): the computed facts worded by the model. The server checks they are facts, rebuilds
+   * the template from them and checks the wording's numbers; `worded: false` means the template came back.
+   */
+  insight: (body: { measure: string; unit: string | null; facts: unknown[] }) => postJson<{ text: string; worded: boolean }>(`${base()}/insight`, body),
 };
 
-// ------------------------------------------------------------------ what the model sees
+// ------------------------------------------------------------------ the source
 
-export type Catalog =
-  | { kind: 'olap'; catalog: string; cube: string; levels: { u: string; caption: string; hierarchy: string; dateFormat?: string }[]; measures: { u: string; caption: string }[] }
-  | { kind: 'meta'; domain: string; model: string; columns: { id: string; category: string; caption: string; dataType: string }[] };
-
-/** A cube's levels and measures (names, captions, date formats): no members, no data. */
-export function cubeCatalog(meta: CubeMeta): Catalog {
-  const levels = meta.dimensions
-    .filter((d) => d.type !== 'MEASURE' && d.uniqueName !== '[Measures]')
-    .flatMap((d) => d.hierarchies.flatMap((h) => h.levels.filter((l) => l.depth > 0 || h.hasAll === false).map((l) => ({ u: l.uniqueName, caption: h.levels.length > 1 || d.hierarchies.length > 1 ? `${d.caption} › ${l.caption}` : l.caption, hierarchy: h.uniqueName, ...(l.dateFormat ? { dateFormat: l.dateFormat } : {}) }))));
-  return { kind: 'olap', catalog: meta.catalog, cube: meta.cube, levels, measures: meta.measures.map((m) => ({ u: m.uniqueName, caption: m.caption })) };
-}
-
-/** A reporting model's columns: no values, no data. */
-export function modelCatalog(model: MetaModel): Catalog {
-  return { kind: 'meta', domain: model.domain, model: model.model, columns: model.categories.flatMap((c) => c.columns.map((col) => ({ id: col.id, category: c.id, caption: col.name, dataType: col.dataType }))) };
-}
+/** The cube or reporting model a widget is built from; the server reads its names and captions, as the user. */
+export type SourceRef = { kind: 'olap'; catalog: string; cube: string } | { kind: 'meta'; domain: string; model: string };
 
 // ------------------------------------------------------------------ what it answers
 
@@ -176,7 +170,7 @@ export function toReport(a: MetaAnswer, model: MetaModel): ReportSpec {
 export type Built = { kind: 'analysis'; spec: AnalysisSpec; problem: string | null; rows: number } | { kind: 'report'; spec: ReportSpec; problem: string | null; rows: number };
 
 export interface BuildDeps {
-  ask: (body: { request: string; catalog: Catalog; previous?: unknown; error?: string }) => Promise<Answer>;
+  ask: (body: { request: string; previous?: unknown; error?: string }) => Promise<Answer>;
   members: (level: string) => Promise<OlapMember[]>;
   runMdx: (mdx: string) => Promise<{ rows: unknown[] }>;
   runReport: (body: unknown) => Promise<{ rows: unknown[] }>;
@@ -190,12 +184,11 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * the error and one more try; a second failure is thrown with the error, for the user to see.
  */
 export async function buildWidget(request: string, source: { kind: 'olap'; meta: CubeMeta } | { kind: 'meta'; model: MetaModel }, deps: BuildDeps): Promise<Built> {
-  const catalog = source.kind === 'olap' ? cubeCatalog(source.meta) : modelCatalog(source.model);
   let previous: Answer | undefined;
   let error: string | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     deps.onStep?.(attempt ? 'Fixing it' : 'Asking the assistant');
-    const answer = await deps.ask({ request, catalog, ...(previous ? { previous, error } : {}) });
+    const answer = await deps.ask({ request, ...(previous ? { previous, error } : {}) });
     try {
       deps.onStep?.('Running the query');
       if (source.kind === 'olap') {

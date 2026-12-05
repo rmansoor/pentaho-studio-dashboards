@@ -108,3 +108,12 @@ describe('pages, sections and containers (CWBA-150)', () => {
     expect(withPageInHash('#page=p2', 'p1', 'p1')).toBe('');
   });
 });
+
+describe('a page link to a page that no longer exists (review of #26)', () => {
+  it('falls back to the first page, and the address loses the stale id', () => {
+    const spec = { pages: [{ id: 'p1', title: 'One', layouts: { lg: [] } }, { id: 'p2', title: 'Two', layouts: { lg: [] } }] };
+    expect(pageFromHash('#page=gone&f.territory=[Markets].[EMEA]', spec)).toBeNull();
+    // the dashboard then shows p1, and the URL is rewritten from that choice
+    expect(withPageInHash('#page=gone&f.territory=[Markets].[EMEA]', 'p1', 'p1')).toBe('#f.territory=[Markets].[EMEA]');
+  });
+});

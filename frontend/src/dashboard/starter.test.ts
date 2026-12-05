@@ -4,7 +4,7 @@ import { buildMdx } from '@studio/common/lib/mdx';
 import { depthLookup } from '@studio/common/analyzer/useAnalysis';
 import { META, dashboard, widget } from './testFixtures';
 import { newDashboard } from './spec';
-import { PROMPT_MAX, applyStarter, levelCounts, levelsToCount, cubeStarter, modelStarter, textCardinality, textColumns, trendLevel } from './starter';
+import { PROMPT_MAX, TEXT_CAP, applyStarter, levelCounts, levelsToCount, cubeStarter, modelStarter, textCardinality, textColumns, trendLevel } from './starter';
 
 const level = (h: string, name: string, depth: number, cardinality: number) => ({ uniqueName: `[${h}].[${name}]`, name, caption: name, depth, levelType: 'Regular', cardinality });
 const dim = (h: string, levels: ReturnType<typeof level>[]) => ({
@@ -130,13 +130,15 @@ describe('a reporting model starter', () => {
 
   it('counts values with one distinct query per text column, skipping columns it can’t read', async () => {
     const asked: unknown[] = [];
+    const progress: number[][] = [];
     const counts = await textCardinality(ORDERS, textColumns(ORDERS), async (body) => {
       asked.push(body);
       if (JSON.stringify(body).includes('COUNTRY')) throw new Error('no access');
       return { rows: JSON.stringify(body).includes('TERRITORY') ? [[1], [2], [3], [4]] : [] };
-    });
+    }, (done, of) => progress.push([done, of]));
     // codes, phone numbers and free text aren't asked about
     expect(asked).toHaveLength(10);
+    expect(progress.at(-1)).toEqual([10, 10]);
     expect(asked[0]).toMatchObject({ distinct: true });
     expect(counts.get('TERRITORY')).toBe(4);
     expect(counts.has('COUNTRY')).toBe(false);
@@ -166,5 +168,17 @@ describe('putting a starter on the dashboard', () => {
     const yearsPrompt = spec.widgets.find((w) => w.prompt?.source.type === 'olap' && w.title === 'Years')!;
     expect(yearsPrompt.prompt?.parameter).toBe('years_2');
     expect(spec.widgets.find((w) => w.type === 'analysis')?.bindings?.[0].parameter).toBe('years_2');
+  });
+});
+
+describe('a wide reporting model (review of #28)', () => {
+  it('sizes up at most TEXT_CAP text columns, likely filter columns first', () => {
+    const wide: MetaModel = { ...ORDERS, categories: [{ id: 'W', name: 'Wide', columns: [
+      ...Array.from({ length: 40 }, (_, i) => col(`NOTE_${i}`, `Note ${i}`, 'STRING')),
+      col('REGION', 'Region', 'STRING'), col('PRODUCTLINE', 'Product Line', 'STRING'),
+    ] }] };
+    const picked = textColumns(wide);
+    expect(picked).toHaveLength(TEXT_CAP);
+    expect(picked.slice(0, 2).map((c) => c.id)).toEqual(['REGION', 'PRODUCTLINE']);
   });
 });

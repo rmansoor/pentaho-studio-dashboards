@@ -389,9 +389,19 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
               ]}
               trigger={<IconButton label="Data freshness"><Clock3 size={17} /></IconButton>}
             />
-            <div role="group" aria-label="Device" className="flex items-center rounded-lg border border-line p-0.5">
+            {/* a radio group (one device at a time): arrow keys move the choice, Tab enters and leaves the group */}
+            <div role="radiogroup" aria-label="Device layout" className="flex items-center rounded-lg border border-line p-0.5"
+              onKeyDown={(e) => {
+                const order = ['lg', 'md', 'sm'] as const;
+                const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+                if (!step) return;
+                e.preventDefault();
+                const next = order[(order.indexOf(device) + step + order.length) % order.length];
+                setDevice(next);
+                (e.currentTarget.querySelector(`[data-device-choice="${next}"]`) as HTMLElement | null)?.focus();
+              }}>
               {(['lg', 'md', 'sm'] as const).map((d) => (
-                <button key={d} aria-pressed={device === d} title={`${DEVICE_LABEL[d]} layout`} aria-label={`${DEVICE_LABEL[d]} layout`} onClick={() => setDevice(d)}
+                <button key={d} role="radio" aria-checked={device === d} tabIndex={device === d ? 0 : -1} data-device-choice={d} title={`${DEVICE_LABEL[d]} layout`} aria-label={DEVICE_LABEL[d]} onClick={() => setDevice(d)}
                   className={cx('rounded-md p-1', device === d ? 'bg-accent text-white' : 'text-ink-soft hover:bg-sunken')}>
                   {d === 'lg' ? <Monitor size={15} /> : d === 'md' ? <Tablet size={15} /> : <Smartphone size={15} />}
                 </button>
@@ -440,7 +450,9 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                   if (e.key === 'Escape') { e.currentTarget.value = p.title; e.currentTarget.blur(); }
                 }} />
             ) : (
-              <button key={p.id} role="tab" aria-selected={p.id === pageId} onClick={() => setPageChoice(p.id)} onDoubleClick={() => edit && setRenaming(p.id)} title={edit ? 'Double-click to rename' : undefined}
+              <button key={p.id} role="tab" aria-selected={p.id === pageId} onClick={() => setPageChoice(p.id)} onDoubleClick={() => edit && setRenaming(p.id)}
+                onKeyDown={(e) => { if (edit && e.key === 'F2') { e.preventDefault(); setPageChoice(p.id); setRenaming(p.id); } }}
+                title={edit ? 'Double-click or press F2 to rename' : undefined}
                 className={cx('-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', p.id === pageId ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
                 {p.title}
               </button>

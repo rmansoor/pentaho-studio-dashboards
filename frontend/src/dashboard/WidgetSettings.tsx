@@ -351,7 +351,7 @@ function InsightFields({ insight, onChange }: { insight: DashboardWidget['insigh
   return (
     <div className="pb-3">
       <Toggle checked={on} onChange={(show) => onChange(show ? { ...insight, show } : undefined)} label="Show an insight under the chart" />
-      {on && status.data?.enabled && (
+      {on && status.data?.insights && (
         <div className="mt-1 pl-1">
           <Toggle checked={insight?.style === 'assistant'} onChange={(v) => onChange({ ...insight!, style: v ? 'assistant' : 'facts' })} label="Word it with the assistant (its numbers are checked)" />
         </div>

@@ -272,8 +272,15 @@ function reportColumn(c: Col, i: number, aggregation = 'NONE'): ReportColumn {
 }
 
 /** How many distinct values a text column has, up to PROMPT_MAX + 1 (one query each, run as the user). */
-export async function textCardinality(model: MetaModel, cols: Col[], run: (body: unknown) => Promise<{ rows: unknown[] }>): Promise<Map<string, number>> {
+export async function textCardinality(
+  model: MetaModel,
+  cols: Col[],
+  run: (body: unknown) => Promise<{ rows: unknown[] }>,
+  onProgress?: (done: number, of: number) => void,
+): Promise<Map<string, number>> {
   const out = new Map<string, number>();
+  let done = 0;
+  onProgress?.(0, cols.length);
   await Promise.all(
     cols.map(async (c) => {
       const base = newReport(model.domain, model.model, model.name);
@@ -283,13 +290,23 @@ export async function textCardinality(model: MetaModel, cols: Col[], run: (body:
       } catch {
         // a column the user can't query is left out of the starter's filters
       }
+      onProgress?.(++done, cols.length);
     }),
   );
   return out;
 }
 
-/** The text columns worth sizing up for a model's starter: the first dozen. */
-export const textColumns = (model: MetaModel): Col[] => columnsOf(model).filter(isText).slice(0, 16);
+/** Names that usually make good filters and breakdowns; such columns are sized up first. */
+const LIKELY = /name|type|status|line|categor|class|group|segment|region|territor|country|state|channel|brand|vendor|department/i;
+/**
+ * The text columns worth sizing up for a model's starter, at most TEXT_CAP of them (one distinct query each, so a wide
+ * model doesn't cost a hundred queries): likely filter columns first, in model order.
+ */
+export const TEXT_CAP = 16;
+export const textColumns = (model: MetaModel): Col[] => {
+  const texts = columnsOf(model).filter(isText);
+  return [...texts.filter((c) => LIKELY.test(c.name)), ...texts.filter((c) => !LIKELY.test(c.name))].slice(0, TEXT_CAP);
+};
 
 /** The starter for a reporting model, given how many values its text columns have (see {@link textCardinality}). */
 export function modelStarter(model: MetaModel, cardinality: Map<string, number>): StarterPlan {

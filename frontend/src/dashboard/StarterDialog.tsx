@@ -42,7 +42,7 @@ export function StarterDialog({ open, onClose, folder, onCreated }: {
       } else {
         const model = await qc.fetchQuery({ queryKey: ['metaModel', a, b], queryFn: () => metaApi.model(a, b), staleTime: 600_000 });
         setStep('Looking at its values');
-        plan = modelStarter(model, await textCardinality(model, textColumns(model), (body) => metaApi.query(body)));
+        plan = modelStarter(model, await textCardinality(model, textColumns(model), (body) => metaApi.query(body), (done, of) => setStep(`Looking at its values (${done} of ${of})`)));
       }
       setStep('Saving');
       const dir = folder ?? (await homeFolder());

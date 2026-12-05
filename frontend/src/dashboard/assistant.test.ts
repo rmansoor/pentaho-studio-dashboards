@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MetaModel, OlapMember } from '@studio/common/lib/types';
 import { META } from './testFixtures';
-import { AnswerError, buildWidget, cubeCatalog, fileStem, modelCatalog, toAnalysis, toReport, type MetaAnswer, type OlapAnswer } from './assistant';
+import { AnswerError, buildWidget, fileStem, toAnalysis, toReport, type MetaAnswer, type OlapAnswer } from './assistant';
 
 const TERRITORIES: OlapMember[] = ['APAC', 'EMEA', 'Japan', 'NA'].map((t) => ({ u: `[Markets].[${t}]`, c: t, l: '[Markets].[Territory]', h: '[Markets]', d: 1 }));
 const members = async () => TERRITORIES;
@@ -18,16 +18,6 @@ const MODEL: MetaModel = {
 };
 
 describe('natural-language widget builder (CWBA-151)', () => {
-  it('describes a cube by names only: levels below All with their date formats, and measures', () => {
-    const c = cubeCatalog(META);
-    expect(c.kind).toBe('olap');
-    if (c.kind !== 'olap') return;
-    expect(c.levels.map((l) => l.u)).toEqual(['[Markets].[Territory]', '[Time].[Years]', '[Time].[Quarters]', '[Time].[Months]']);
-    expect(c.levels.find((l) => l.u === '[Time].[Quarters]')).toMatchObject({ caption: 'Time › Quarters', dateFormat: "[yyyy].['QTR'q]" });
-    expect(c.measures).toEqual([{ u: '[Measures].[Sales]', caption: 'Sales' }, { u: '[Measures].[Quantity]', caption: 'Quantity' }]);
-    expect(modelCatalog(MODEL)).toEqual({ kind: 'meta', domain: 'steel-wheels', model: 'BV_ORDERS', columns: [{ id: 'COUNTRY', category: 'CUST', caption: 'Country', dataType: 'STRING' }, { id: 'TOTAL', category: 'FACT', caption: 'Total', dataType: 'NUMERIC' }] });
-  });
-
   it('turns "the last 4 quarters" into the latest periods with data, and "top 5" into a top filter', async () => {
     const spec = await toAnalysis(answer({ top: { level: '[Markets].[Territory]', count: 5, measure: '[Measures].[Quantity]', bottom: false } }), META, members);
     expect(spec.view).toBe('stackedColumn');

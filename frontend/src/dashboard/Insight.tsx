@@ -23,13 +23,13 @@ export function InsightCaption({ widget, spec, meta, cellSet }: { widget: Dashbo
   const status = useQuery({ queryKey: ['assistant-status'], queryFn: assistantApi.status, enabled: wantAssistant, staleTime: 60_000 });
   const worded = useQuery({
     queryKey: ['insight', measure, unit, facts],
-    queryFn: () => assistantApi.insight({ measure, unit, facts, template }),
-    enabled: wantAssistant && !!status.data?.enabled,
+    queryFn: () => assistantApi.insight({ measure, unit, facts }),
+    enabled: wantAssistant && !!status.data?.insights,
     staleTime: 10 * 60_000,
     retry: false,
   });
   if (!facts.length) return null;
-  const text = worded.data && !numbersOutside(worded.data.text, facts, measure).length ? worded.data.text : template;
+  const text = worded.data?.worded && !numbersOutside(worded.data.text, facts, measure).length ? worded.data.text : template;
   const byAssistant = text !== template;
   return (
     <p className="shrink-0 px-1 pt-1 text-xs leading-snug text-ink-soft" data-insight={byAssistant ? 'assistant' : 'facts'} title={byAssistant ? 'Worded by the assistant from computed facts' : undefined}>

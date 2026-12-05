@@ -272,7 +272,7 @@ final class Insights {
     if ( points.size() >= 3 ) {
       facts.add( ranked( "bottom", bottom, t.labels, shown, total ) );
     }
-    List<Integer> odd = outliers( points, Set.of( top.i ), 5 );
+    List<Integer> odd = outliers( points, Set.of( top.i ), 8 );
     if ( !odd.isEmpty() ) {
       facts.add( items( odd, t.labels, shown ) );
     }
@@ -371,6 +371,120 @@ final class Insights {
       out.add( 0, change + "." );
     }
     return String.join( " ", out );
+  }
+
+  // ------------------------------------------------------------------ facts sent by the browser
+
+  /** Each fact kind and its fields: "n" = a displayed number, "l" = a label, "d" = a direction, "i" = a count. */
+  private static final Map<String, Map<String, String>> SHAPES = Map.of(
+    "change", Map.of( "latest", "l", "previous", "l", "value", "n", "was", "n", "pct", "n?", "dir", "d" ),
+    "yearAgo", Map.of( "pct", "n", "dir", "d" ),
+    "driver", Map.of( "series", "l", "delta", "n", "share", "n?", "dir", "d" ),
+    "break", Map.of( "dir", "d", "run", "i" ),
+    "peak", Map.of( "label", "l", "value", "n", "ago", "i" ),
+    "outliers", Map.of( "items", "items" ),
+    "top", Map.of( "label", "l", "value", "n", "share", "n?" ),
+    "bottom", Map.of( "label", "l", "value", "n", "share", "n?" ) );
+  /** A displayed number: digits with separators, a sign, and a short currency or unit mark either side ($1,234.5 · 12% · -3). */
+  private static final Pattern SHOWN = Pattern.compile( "[-+]?[^\\d\\s]{0,3}\\s?[-+]?\\d[\\d,\\u00a0 ]*(\\.\\d+)?\\s?[^\\d\\s]{0,3}" );
+  static final int MAX_FACTS = 12;
+
+  /**
+   * The browser's facts in the server's own form, or IllegalArgumentException when they aren't facts: a known kind
+   * each, only its fields, displayed numbers that look like numbers, short plain labels, at most MAX_FACTS. So what
+   * reaches the language model is facts about a chart, not any text a client chooses.
+   */
+  static List<Map<String, Object>> parseFacts( com.fasterxml.jackson.databind.JsonNode in ) {
+    if ( in == null || !in.isArray() || in.isEmpty() || in.size() > MAX_FACTS ) {
+      throw new IllegalArgumentException( "Expected 1 to " + MAX_FACTS + " facts" );
+    }
+    List<Map<String, Object>> out = new ArrayList<>();
+    for ( com.fasterxml.jackson.databind.JsonNode f : in ) {
+      String kind = f.path( "kind" ).asText( "" );
+      Map<String, String> shape = SHAPES.get( kind );
+      if ( shape == null ) {
+        throw new IllegalArgumentException( "Unknown fact " + kind );
+      }
+      Map<String, Object> m = fact( kind );
+      java.util.Iterator<String> names = f.fieldNames();
+      while ( names.hasNext() ) {
+        String k = names.next();
+        if ( !"kind".equals( k ) && !shape.containsKey( k ) ) {
+          throw new IllegalArgumentException( "Unexpected field " + k + " in " + kind );
+        }
+      }
+      // in the order the browser and Insights.facts write them, so the template reads the same
+      for ( Map.Entry<String, String> e : orderedShape( kind ).entrySet() ) {
+        m.put( e.getKey(), field( f.path( e.getKey() ), e.getValue(), kind + "." + e.getKey() ) );
+      }
+      out.add( m );
+    }
+    return out;
+  }
+
+  private static final Map<String, List<String>> ORDER = Map.of(
+    "change", List.of( "latest", "previous", "value", "was", "pct", "dir" ),
+    "yearAgo", List.of( "pct", "dir" ),
+    "driver", List.of( "series", "delta", "share", "dir" ),
+    "break", List.of( "dir", "run" ),
+    "peak", List.of( "label", "value", "ago" ),
+    "outliers", List.of( "items" ),
+    "top", List.of( "label", "value", "share" ),
+    "bottom", List.of( "label", "value", "share" ) );
+
+  private static Map<String, String> orderedShape( String kind ) {
+    Map<String, String> m = new LinkedHashMap<>();
+    ORDER.get( kind ).forEach( k -> m.put( k, SHAPES.get( kind ).get( k ) ) );
+    return m;
+  }
+
+  private static Object field( com.fasterxml.jackson.databind.JsonNode v, String type, String where ) {
+    boolean optional = type.endsWith( "?" );
+    String t = optional ? type.substring( 0, type.length() - 1 ) : type;
+    if ( v.isMissingNode() || v.isNull() ) {
+      if ( optional ) {
+        return null;
+      }
+      throw new IllegalArgumentException( "Missing " + where );
+    }
+    switch ( t ) {
+      case "n":
+        if ( !v.isTextual() || v.asText().length() > 40 || !SHOWN.matcher( v.asText() ).matches() ) {
+          throw new IllegalArgumentException( "Not a number: " + where );
+        }
+        return v.asText();
+      case "l":
+        if ( !v.isTextual() || v.asText().length() > 200 || v.asText().chars().anyMatch( c -> c < 0x20 ) ) {
+          throw new IllegalArgumentException( "Not a label: " + where );
+        }
+        return v.asText();
+      case "d":
+        if ( !List.of( "up", "down", "flat" ).contains( v.asText() ) ) {
+          throw new IllegalArgumentException( "Not a direction: " + where );
+        }
+        return v.asText();
+      case "i":
+        if ( !v.canConvertToInt() || v.asInt() < 0 || v.asInt() > 100_000 ) {
+          throw new IllegalArgumentException( "Not a count: " + where );
+        }
+        return v.asInt();
+      default: {
+        if ( !v.isArray() || v.isEmpty() || v.size() > 3 ) {
+          throw new IllegalArgumentException( "Expected 1 to 3 items: " + where );
+        }
+        List<Map<String, Object>> items = new ArrayList<>();
+        for ( com.fasterxml.jackson.databind.JsonNode x : v ) {
+          if ( x.size() != 2 ) {
+            throw new IllegalArgumentException( "An item has a label and a value: " + where );
+          }
+          Map<String, Object> item = new LinkedHashMap<>();
+          item.put( "label", field( x.path( "label" ), "l", where + ".label" ) );
+          item.put( "value", field( x.path( "value" ), "n", where + ".value" ) );
+          items.add( item );
+        }
+        return items;
+      }
+    }
   }
 
   // ------------------------------------------------------------------ checking a model's wording

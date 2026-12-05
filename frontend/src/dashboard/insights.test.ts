@@ -76,6 +76,13 @@ describe('a breakdown', () => {
     expect(phrase(facts, 'Sales', null)).toBe('EMEA leads with 50.0% of Sales ($5,000); Japan is lowest at 5.0% ($500).');
   });
 
+  it('names no outliers on fewer than 8 bars, where the spread is mostly noise (review of #29)', () => {
+    const few = insightFacts({ table: one(['a', 'b', 'c', 'd', 'e'], [10, 11, 12, 13, 90]), measure: 'Sales', unit: null, sum: true });
+    expect(few.some((f) => f.kind === 'outliers')).toBe(false);
+    const many = insightFacts({ table: one(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'], [10, 11, 12, 13, 12, 11, 10, 95, 99]), measure: 'Sales', unit: null, sum: true });
+    expect(many).toContainEqual({ kind: 'outliers', items: [{ label: 'h', value: '95' }] });
+  });
+
   it('leaves shares out when values go below zero', () => {
     const facts = insightFacts({ table: one(['a', 'b'], [-10, 30]), measure: 'Margin', unit: null, sum: true });
     expect(phrase(facts, 'Margin', null)).toBe('b leads with 30.');

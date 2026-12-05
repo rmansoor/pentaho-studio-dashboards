@@ -467,7 +467,7 @@ public class DashboardRenderer {
     try {
       WidgetAssistant.Settings s = WidgetAssistantResource.SETTINGS.trusted()
         ? WidgetAssistant.Settings.parse( WidgetAssistantResource.SETTINGS.read() ) : WidgetAssistant.Settings.parse( null );
-      if ( !s.ready() ) {
+      if ( !s.ready() || !s.insightsSendData ) {
         return template;
       }
       String worded = WidgetAssistant.insight( WidgetAssistantResource.model( s ), measure, unit, Json.MAPPER.valueToTree( facts ), template );
