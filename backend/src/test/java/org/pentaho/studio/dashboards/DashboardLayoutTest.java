@@ -102,4 +102,51 @@ class DashboardLayoutTest {
     }
     assertEquals( 2, pages );
   }
+
+  private static final JsonNode PAGES3 = Json.parse( "{\"kind\":\"dashboard\",\"version\":2,\"title\":\"Three pages\",\"rowHeight\":40,"
+    + "\"parameters\":[],"
+    + "\"widgets\":[{\"id\":\"s\",\"type\":\"section\",\"title\":\"Regional detail\",\"showTitle\":true,\"collapsed\":true},"
+    + "{\"id\":\"c\",\"type\":\"container\",\"title\":\"By view\",\"showTitle\":true,\"container\":{\"style\":\"tabs\",\"tabs\":["
+    + "{\"id\":\"a\",\"title\":\"Notes tab\",\"layout\":[{\"i\":\"t2\",\"x\":0,\"y\":0,\"w\":12,\"h\":3},{\"i\":\"s\",\"x\":0,\"y\":3,\"w\":12,\"h\":1}]},"
+    + "{\"id\":\"b\",\"title\":\"More tab\",\"layout\":[{\"i\":\"t3\",\"x\":0,\"y\":0,\"w\":6,\"h\":3},{\"i\":\"t2\",\"x\":6,\"y\":0,\"w\":6,\"h\":3}]}]}},"
+    + "{\"id\":\"t1\",\"type\":\"text\",\"title\":\"One\",\"showTitle\":false,\"text\":\"# First page text\"},"
+    + "{\"id\":\"t2\",\"type\":\"text\",\"title\":\"Two\",\"showTitle\":false,\"text\":\"Inside the first tab\"},"
+    + "{\"id\":\"t3\",\"type\":\"text\",\"title\":\"Three\",\"showTitle\":false,\"text\":\"Inside the second tab\"}],"
+    + "\"pages\":[{\"id\":\"p1\",\"title\":\"Summary\",\"layouts\":{\"lg\":[{\"i\":\"t1\",\"x\":0,\"y\":0,\"w\":12,\"h\":3}]}},"
+    + "{\"id\":\"p2\",\"title\":\"Regions\",\"layouts\":{\"lg\":[{\"i\":\"s\",\"x\":0,\"y\":0,\"w\":12,\"h\":1},{\"i\":\"c\",\"x\":0,\"y\":1,\"w\":12,\"h\":8}]}},"
+    + "{\"id\":\"p3\",\"title\":\"Appendix\",\"layouts\":{\"lg\":[]}}]}" );
+
+  @Test
+  void containersHoldTheirWidgetsOnceAndNeverSectionsOrThemselves() {
+    List<DashboardLayout.Page> pages = DashboardLayout.pages( PAGES3 );
+    // t2 and t3 are in the container: not dropped onto the first page
+    assertEquals( "t1", ids( pages.get( 0 ) ) );
+    assertEquals( "s,c", ids( pages.get( 1 ) ) );
+    List<DashboardLayout.Tab> tabs = DashboardLayout.tabs( PAGES3, PAGES3.path( "widgets" ).get( 1 ) );
+    assertEquals( "Notes tab", tabs.get( 0 ).title );
+    // the section isn't held; t2 is held by the first tab only
+    assertEquals( List.of( "t2" ), tabs.get( 0 ).widgets.stream().map( p -> Json.text( p.widget, "id", "" ) ).collect( Collectors.toList() ) );
+    assertEquals( List.of( "t3" ), tabs.get( 1 ).widgets.stream().map( p -> Json.text( p.widget, "id", "" ) ).collect( Collectors.toList() ) );
+  }
+
+  @Test
+  void aThreePageDashboardPrintsEveryPageWithSectionsAndContainers() throws Exception {
+    // the empty third page prints nothing; give it a widget
+    JsonNode dash = Json.parse( PAGES3.toString().replace( "\"layouts\":{\"lg\":[]}", "\"layouts\":{\"lg\":[{\"i\":\"t4\",\"x\":0,\"y\":0,\"w\":12,\"h\":3}]}" )
+      .replace( "\"widgets\":[", "\"widgets\":[{\"id\":\"t4\",\"type\":\"text\",\"title\":\"Four\",\"showTitle\":false,\"text\":\"Third page text\"}," ) );
+    DashboardRenderer r = new DashboardRenderer( ( file, params ) -> new TableData(), path -> {
+      throw new Json.BadRequest( "no files in this test" );
+    } );
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    r.pdf( dash, StudioParams.none(), out );
+    com.lowagie.text.pdf.PdfReader reader = new com.lowagie.text.pdf.PdfReader( out.toByteArray() );
+    assertEquals( 3, reader.getNumberOfPages() );
+    com.lowagie.text.pdf.parser.PdfTextExtractor text = new com.lowagie.text.pdf.parser.PdfTextExtractor( reader );
+    assertTrue( text.getTextFromPage( 1 ).contains( "First page text" ) );
+    String two = text.getTextFromPage( 2 );
+    for ( String s : new String[] { "Regions", "Regional detail", "By view", "Notes tab", "Inside the first tab", "More tab", "Inside the second tab" } ) {
+      assertTrue( two.contains( s ), s + " missing from: " + two );
+    }
+    assertTrue( text.getTextFromPage( 3 ).contains( "Third page text" ) );
+  }
 }
