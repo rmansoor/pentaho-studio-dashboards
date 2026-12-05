@@ -324,11 +324,11 @@ The content reloads whenever a mapped filter changes.
 
 ### Linked dashboards
 
-An analysis or report widget can open another dashboard when someone clicks it. For example, clicking a territory on
+An analysis or report widget can open another dashboard, a Studio analysis or a Studio report when someone clicks it. For example, clicking a territory on
 a summary can open a territory detail dashboard filtered to that territory. In the widget's settings, under
 **Open a dashboard on click**, choose:
-- the dashboard to open;
-- which of its parameters the clicked value sets;
+- the dashboard, analysis (`.xview`) or report (`.xtable`) to open;
+- which of its parameters the clicked value sets: for an analysis, one of its prompts (filters marked **Ask viewers**); for a report, one of its prompts;
 - where it opens: **this tab**, with a "Back to …" link that returns to this dashboard with its filters, **a new tab**,
   or **a side panel** beside this dashboard;
 - any of this dashboard's filters to pass on as well, for example the year.
