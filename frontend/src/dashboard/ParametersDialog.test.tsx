@@ -72,4 +72,19 @@ describe('ParametersDialog (CWBA-198)', () => {
     expect(onApply.mock.calls[0][0].parameters.map((p: { name: string }) => p.name)).toEqual(['territory', 'channel']);
     expect(onApply.mock.calls[0][1]).toEqual({});
   });
+
+  it('sets when filters apply (CWBA-199)', () => {
+    const onApply = show();
+    const select = screen.getByRole('combobox');
+    expect((select as HTMLSelectElement).value).toBe('auto');
+    fireEvent.change(select, { target: { value: 'button' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(onApply.mock.calls[0][0].applyFilters).toBe('button');
+    cleanup();
+    const again = vi.fn();
+    render(<ParametersDialog open onClose={vi.fn()} spec={{ ...spec, applyFilters: 'button' }} params={{}} onApply={again} />);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'auto' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect('applyFilters' in again.mock.calls[0][0]).toBe(false);
+  });
 });

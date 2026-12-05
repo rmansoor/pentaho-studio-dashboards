@@ -93,6 +93,21 @@ export function ParametersDialog({ open, onClose, spec, params, onApply }: {
         </>
       }
     >
+      <label className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-medium">Filters apply</span>
+        <select
+          className={cx(inputCls, 'h-8 w-auto')}
+          value={draft.applyFilters ?? 'auto'}
+          onChange={(e) => {
+            const { applyFilters: _, ...rest } = draft;
+            setDraft(e.target.value === 'button' ? { ...rest, applyFilters: 'button' } : rest);
+          }}
+        >
+          <option value="auto">As viewers choose them</option>
+          <option value="button">When viewers press Apply</option>
+        </select>
+        <span className="text-xs text-ink-soft">Apply suits heavy dashboards: change several filters, then run the widgets once.</span>
+      </label>
       {draft.parameters.length === 0 ? (
         <p className="text-sm text-ink-soft">No parameters yet. Add a filter control, or a widget that listens to a parameter, and it appears here.</p>
       ) : (
