@@ -6,7 +6,7 @@ import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/anal
 import { buildMdx } from '@studio/common/lib/mdx';
 import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
 import { olapApi } from '@studio/common/lib/api';
-import { readJsonFile, viewerUrl } from '@studio/common/lib/repo';
+import { readJsonFile } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, MetaQueryResult, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import type { PivotHeaderCell } from '@studio/common/lib/pivot';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
@@ -25,6 +25,7 @@ import { ValueControl } from './ValueControl';
 import { scenarioKey, withScenario } from './scenario';
 import { isValueControl } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
+import { contentQuery, contentUrl, hasParameterDefinition, loadContentParams } from './contentParams';
 import { useRefetchOn } from './refresh';
 
 export function useSpecFile<T>(path?: string) {
@@ -394,9 +395,16 @@ export function TextWidget({ widget, params }: WidgetProps) {
   );
 }
 
-export function EmbedWidget({ widget, refreshKey }: WidgetProps) {
+export function EmbedWidget({ widget, params, refreshKey }: WidgetProps) {
   const hosts = useEmbedHosts();
-  if (widget.path) return <iframe key={refreshKey} title={widget.title} src={viewerUrl(widget.path)} className="h-full w-full border-0" />;
+  // dashboard filters passed to repository content (CWBA-200); matching by label needs the report's own choices
+  const needsDefinition = hasParameterDefinition(widget.path) && (widget.contentParams ?? []).some((m) => (m.send ?? 'match') === 'match');
+  const definition = useQuery({ queryKey: ['content-params', widget.path], queryFn: () => loadContentParams(widget.path!), enabled: needsDefinition, staleTime: 5 * 60_000, retry: false });
+  if (widget.path) {
+    if (needsDefinition && definition.isLoading) return <Centered><Spinner /></Centered>;
+    const src = contentUrl(widget.path, contentQuery(widget.contentParams, params, definition.data), widget.hideContentPrompts);
+    return <iframe key={refreshKey} title={widget.title} src={src} className="h-full w-full border-0" />;
+  }
   if (!widget.url?.trim()) return <Centered>Choose repository content or a web address in this widget’s settings.</Centered>;
   if (!hosts) return <Centered><Spinner /></Centered>;
   const d = embedDecision(widget.url, hosts, window.location.origin);

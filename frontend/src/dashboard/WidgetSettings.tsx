@@ -6,10 +6,11 @@ import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Field, Modal, Select, Toggle, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { CHART_TYPES } from '@studio/common/lib/chart';
-import type { AnalysisSpec, BindingTarget, KpiConfig, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
+import type { AnalysisSpec, BindingTarget, ContentParamMapping, KpiConfig, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
 import { narrowingProblem, paramSources, wouldCycle } from './cascade';
 import { isValueControl, normalizeRange, rangeProblem } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
+import { hasParameterDefinition, loadContentParams } from './contentParams';
 import { REFRESH_CHOICES, refreshLabel } from './refresh';
 import { kpiProblem, timeLevels } from './kpi';
 import { bindingWarnings } from './params';
@@ -58,7 +59,7 @@ export function WidgetSettings({
   if (!w) return null;
   const patch = (p: Partial<DashboardWidget>) => setW({ ...w, ...p });
   const exts = w.type === 'analysis' || w.type === 'kpi' ? ['xview'] : w.type === 'report' ? ['xtable'] : [];
-  const paramNames = [...new Set([...dashboard.parameters.map((p) => p.name), ...(w.bindings ?? []).map((b) => b.parameter), w.linkParameter ?? '', w.prompt?.parameter ?? ''].filter(Boolean))];
+  const paramNames = [...new Set([...dashboard.parameters.map((p) => p.name), ...(w.bindings ?? []).map((b) => b.parameter), w.linkParameter ?? '', w.prompt?.parameter ?? '', ...(w.contentParams ?? []).map((m) => m.parameter)].filter(Boolean))];
 
   return (
     <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Widget settings" width={620} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { onSave(w, w.type === 'prompt' ? deps : undefined); onClose(); }}>Apply</Button></>}>
@@ -77,6 +78,7 @@ export function WidgetSettings({
         </Field>
       )}
       {w.type === 'embed' && !w.path && <EmbedUrlField url={w.url ?? ''} onChange={(url) => patch({ url })} />}
+      {w.type === 'embed' && w.path && <ContentParamSettings w={w} patch={patch} paramNames={paramNames} dashboard={dashboard} />}
       {w.type === 'analysis' && (
         <Field label="Show as">
           <Select value={w.viewOverride ?? ''} onChange={(v) => patch({ viewOverride: (v || null) as ChartType | null })} options={[{ value: '', label: 'As saved' }, ...CHART_TYPES.map((c) => ({ value: c.id, label: c.label }))]} />
@@ -356,6 +358,71 @@ function InsightFields({ insight, onChange }: { insight: DashboardWidget['insigh
           <Toggle checked={insight?.style === 'assistant'} onChange={(v) => onChange({ ...insight!, style: v ? 'assistant' : 'facts' })} label="Word it with the assistant (its numbers are checked)" />
         </div>
       )}
+    </div>
+  );
+}
+
+const SEND: { value: NonNullable<ContentParamMapping['send']>; label: string }[] = [
+  { value: 'match', label: 'Match its choices by label' },
+  { value: 'caption', label: 'Caption as shown' },
+  { value: 'key', label: 'Member key' },
+  { value: 'value', label: 'Unique name' },
+];
+
+/** Pentaho content widgets (CWBA-200): which dashboard filters the content receives, under its own parameter names. */
+function ContentParamSettings({ w, patch, paramNames, dashboard }: { w: DashboardWidget; patch: (p: Partial<DashboardWidget>) => void; paramNames: string[]; dashboard: DashboardSpec }) {
+  const def = useQuery({ queryKey: ['content-params', w.path], queryFn: () => loadContentParams(w.path!), enabled: hasParameterDefinition(w.path), staleTime: 5 * 60_000, retry: false });
+  const own = def.data ?? [];
+  const maps = w.contentParams ?? [];
+  const set = (next: ContentParamMapping[]) => patch({ contentParams: next.length ? next : undefined });
+  const upd = (i: number, m: Partial<ContentParamMapping>) => set(maps.map((x, j) => (j === i ? { ...x, ...m } : x)));
+  const isRange = (param: string) => ['date', 'dateRange', 'number'].includes(dashboard.parameters.find((p) => p.name === param)?.type ?? '');
+  const add = () => {
+    const parameter = paramNames.find((n) => !maps.some((m) => m.parameter === n)) ?? paramNames[0] ?? '';
+    const name = own.find((o) => !maps.some((m) => m.name === o.name))?.name ?? '';
+    set([...maps, { parameter, name }]);
+  };
+  return (
+    <div className="mb-3 rounded-lg border border-line p-3">
+      <div className="mb-1 text-sm font-medium">Pass filters to this content</div>
+      <p className="mb-2 text-xs text-ink-soft">
+        The content reloads with the dashboard's values as its own parameters. A filter at All passes nothing, so the content uses its own default.
+        {hasParameterDefinition(w.path) && (def.isError ? ' Its parameters couldn’t be read; type their names.' : own.length ? ` It takes: ${own.map((o) => o.label === o.name ? o.name : `${o.label} (${o.name})`).join(', ')}.` : '')}
+      </p>
+      {maps.map((m, i) => (
+        <div key={i} className="mb-2 grid grid-cols-[1fr_auto_1fr_auto] items-center gap-2" data-content-param={i}>
+          <ParamInput value={m.parameter} onChange={(parameter) => upd(i, { parameter })} names={paramNames} />
+          <span className="text-xs text-ink-soft">→</span>
+          {own.length ? (
+            <select className={inputCls} aria-label="Content parameter" value={m.name} onChange={(e) => upd(i, { name: e.target.value })}>
+              {!own.some((o) => o.name === m.name) && <option value={m.name}>{m.name || 'Choose…'}</option>}
+              {own.map((o) => <option key={o.name} value={o.name}>{o.label === o.name ? o.name : `${o.label} (${o.name})`}</option>)}
+            </select>
+          ) : (
+            <input className={cx(inputCls, 'font-mono text-xs')} aria-label="Content parameter" placeholder="Its parameter name" value={m.name} onChange={(e) => upd(i, { name: e.target.value.trim() })} />
+          )}
+          <button aria-label="Remove" className="text-ink-faint hover:text-danger" onClick={() => set(maps.filter((_, j) => j !== i))}><X size={14} /></button>
+          <div className="col-span-4 flex flex-wrap items-center gap-2 pl-1 text-xs text-ink-soft">
+            {isRange(m.parameter) ? (
+              <>
+                <span>Sends the start as {m.name || 'it'}; the end as</span>
+                <input className={cx(inputCls, 'h-7 font-mono text-xs')} style={{ width: '10rem' }} aria-label="Content parameter for the end" placeholder="(not sent)" value={m.toName ?? ''} onChange={(e) => upd(i, { toName: e.target.value.trim() || undefined })} />
+              </>
+            ) : (
+              <>
+                <span>Send</span>
+                <span className="inline-block w-56"><select className={cx(inputCls, 'h-7 text-xs')} aria-label="How values are sent" value={m.send ?? 'match'} onChange={(e) => upd(i, { send: e.target.value === 'match' ? undefined : (e.target.value as ContentParamMapping['send']) })}>
+                  {SEND.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select></span>
+              </>
+            )}
+          </div>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button size="sm" variant="ghost" disabled={!paramNames.length} onClick={add}><Plus size={14} /> Pass a filter</Button>
+        <Toggle checked={!!w.hideContentPrompts} onChange={(v) => patch({ hideContentPrompts: v || undefined })} label="Hide the content's own prompts" />
+      </div>
     </div>
   );
 }
