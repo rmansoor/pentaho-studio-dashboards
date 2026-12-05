@@ -112,13 +112,29 @@ export function WidgetSettings({
   );
 }
 
+/**
+ * A parameter choice (CWBA-203): the dashboard's parameters in a list, or "New parameter…" to name one. Typing a name
+ * is the exception, so nobody has to remember what exists.
+ */
 function ParamInput({ value, onChange, names }: { value: string; onChange: (v: string) => void; names: string[] }) {
-  const id = useMemo(() => `pl-${Math.random().toString(36).slice(2)}`, []);
+  const [naming, setNaming] = useState(false);
+  const known = names.filter(Boolean);
+  if (naming || (value && !known.includes(value)) || !known.length) {
+    return (
+      <span className="flex items-center gap-1">
+        <input className={cx(inputCls, 'font-mono text-xs')} autoFocus={naming} aria-label="New parameter name" value={value} onChange={(e) => onChange(e.target.value.replace(/[^\w-]/g, ''))} placeholder="new parameter name, e.g. territory" />
+        {known.length > 0 && (
+          <button className="whitespace-nowrap text-xs text-accent hover:underline" onClick={() => { setNaming(false); onChange(known[0]); }}>Pick existing</button>
+        )}
+      </span>
+    );
+  }
   return (
-    <>
-      <input className={inputCls} list={id} value={value} onChange={(e) => onChange(e.target.value.replace(/[^\w-]/g, ''))} placeholder="e.g. territory" />
-      <datalist id={id}>{names.map((n) => <option key={n} value={n} />)}</datalist>
-    </>
+    <select className={inputCls} aria-label="Parameter" value={value} onChange={(e) => { if (e.target.value === '\u0000new') { setNaming(true); onChange(''); } else onChange(e.target.value); }}>
+      {!value && <option value="">Choose…</option>}
+      {known.map((n) => <option key={n} value={n}>{n}</option>)}
+      <option value={'\u0000new'}>New parameter…</option>
+    </select>
   );
 }
 
