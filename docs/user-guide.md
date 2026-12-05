@@ -310,6 +310,21 @@ Pentaho report (`.prpt`), the list offers the report's parameters by name.
 
 The content reloads whenever a mapped filter changes.
 
+### Linked dashboards
+
+An analysis or report widget can open another dashboard when someone clicks it. For example, clicking a territory on
+a summary can open a territory detail dashboard filtered to that territory. In the widget's settings, under
+**Open a dashboard on click**, choose:
+- the dashboard to open;
+- which of its parameters the clicked value sets;
+- where it opens: **this tab**, with a "Back to …" link that returns to this dashboard with its filters, **a new tab**,
+  or **a side panel** beside this dashboard;
+- any of this dashboard's filters to pass on as well, for example the year.
+
+Clicking a member, a point or a report row then offers **Open <dashboard> for <value>**.
+
+![A territory detail dashboard opened in a side panel from the summary](images/dashboard-linked-panel.png)
+
 ### Layouts for tablets and phones
 
 Tablet and phone layouts are made automatically from the desktop layout, in reading order. To change one, choose
