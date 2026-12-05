@@ -440,7 +440,9 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                   if (e.key === 'Escape') { e.currentTarget.value = p.title; e.currentTarget.blur(); }
                 }} />
             ) : (
-              <button key={p.id} role="tab" aria-selected={p.id === pageId} onClick={() => setPageChoice(p.id)} onDoubleClick={() => edit && setRenaming(p.id)} title={edit ? 'Double-click to rename' : undefined}
+              <button key={p.id} role="tab" aria-selected={p.id === pageId} onClick={() => setPageChoice(p.id)} onDoubleClick={() => edit && setRenaming(p.id)}
+                onKeyDown={(e) => { if (edit && e.key === 'F2') { e.preventDefault(); setPageChoice(p.id); setRenaming(p.id); } }}
+                title={edit ? 'Double-click or press F2 to rename' : undefined}
                 className={cx('-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', p.id === pageId ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
                 {p.title}
               </button>
