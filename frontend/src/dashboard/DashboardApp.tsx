@@ -39,7 +39,7 @@ import {
   Sparkles,
   LayoutTemplate,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
 import { AppHeader } from '@studio/common/components/AppHeader';
 import { FileDialog } from '@studio/common/components/FileDialog';
@@ -64,6 +64,7 @@ import { FreshnessBadge } from './FreshnessBadge';
 import { FreshnessContext, STALE_CHOICES, createFreshnessStore, sourceLoadLabel, staleLabel, useSourceLoad, withStaleAfter } from './freshness';
 import { SourceLoadDialog } from './SourceLoadDialog';
 import { ParametersDialog } from './ParametersDialog';
+import { appliesOnButton, changed, drop, hold, shown } from './pending';
 import { ensureParam, initialParams, interpolateTitle, setParamType, type ParamState } from './params';
 import { ImportDialog } from './importer/ImportDialog';
 import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
@@ -167,8 +168,20 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
 
   // which widget's click or selection set each parameter (CWBA-145), for the filter chips
   const [sources, setSources] = useState<Record<string, string>>({});
+  // filters applied with a button (CWBA-199): filter controls hold their changes here until Apply
+  const onButton = appliesOnButton(spec);
+  const [pending, setPending] = useState<ParamState>({});
+  useEffect(() => {
+    if (!onButton) setPending({});
+  }, [onButton]);
+  const paramsRef = useRef(params);
+  useEffect(() => {
+    paramsRef.current = params;
+  }, [params]);
+  const holdParam = useCallback((name: string, v: ParamValue[]) => setPending((p) => hold(p, paramsRef.current, name, v)), []);
   const setParam = useCallback((name: string, v: ParamValue[], from?: string) => {
     setParams((p) => ({ ...p, [name]: v }));
+    setPending((p) => drop(p, [name]));
     setSources((s) => {
       if (from && v.length) return s[name] === from ? s : { ...s, [name]: from };
       if (!(name in s)) return s;
@@ -177,6 +190,11 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     });
   }, []);
   const sourceOf = useCallback((name: string) => sources[name], [sources]);
+  // a saved view applies at once, dropping any held changes
+  const setAllParams = useCallback((p: ParamState) => {
+    setParams(p);
+    setPending({});
+  }, []);
   // the dashboard period (CWBA-147): viewers may switch the comparison without changing the saved one
   const [compareView, setCompareView] = useState<Compare | 'none' | null>(null);
   const time = useMemo(
@@ -187,6 +205,15 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   // widgets see the period as a date range, and the comparison window in compareParams
   // an unset what-if slider is at its default (CWBA-148)
   const widgetParams = useMemo(() => withScenarioDefaults(resolvedParams(params, time, windows?.current), spec), [params, time, windows, spec]);
+  // what filter controls show and narrow by: the applied values with any pending changes over them
+  const promptParams = useMemo(() => shown(widgetParams, pending), [widgetParams, pending]);
+  const pendingNames = useMemo(() => changed(pending, params), [pending, params]);
+  const applyPending = () => {
+    const names = pendingNames;
+    if (names.length) setParams((p) => ({ ...p, ...Object.fromEntries(names.map((n) => [n, pending[n]])) }));
+    setPending({});
+    setSources((s) => (names.some((n) => n in s) ? Object.fromEntries(Object.entries(s).filter(([k]) => !names.includes(k))) : s));
+  };
   const compareParams = useMemo(() => (windows?.compare ? withScenarioDefaults(resolvedParams(params, time, windows.compare), spec) : undefined), [params, time, windows, spec]);
   const setCompare = (c: Compare | undefined) => {
     if (edit) {
@@ -350,7 +377,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           {w.type === 'container' ? (
             <ContainerBody widget={w} edit={edit} bp={bp} rowHeight={spec.rowHeight} byId={byId} renderCard={(c) => renderCard(c, true)} onLayout={(tabId, items) => set((s) => setTabLayout(s, w.id, tabId, items))} />
           ) : (
-            <WidgetBody widget={w} params={widgetParams} setParam={setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
+            <WidgetBody widget={w} params={onButton && w.type === 'prompt' ? promptParams : widgetParams} setParam={onButton && w.type === 'prompt' ? holdParam : setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
           )}
           {!(w.showTitle || edit) && DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} floating />}
         </div>
@@ -367,7 +394,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         onSchedule={() => setScheduleOpen(true)}
         right={
           <>
-            {file.path && <ViewsMenu path={file.path} spec={spec} params={params} setAll={setParams} pageId={pageId} setPage={setPageChoice} />}
+            {file.path && <ViewsMenu path={file.path} spec={spec} params={params} setAll={setAllParams} pageId={pageId} setPage={setPageChoice} />}
             <IconButton label={copied ? 'Link copied' : 'Copy link to this view (with filters)'} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
             <IconButton label="Refresh all" onClick={refreshAll}><RefreshCw size={16} /></IconButton>
           </>
@@ -442,8 +469,10 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           // the period stays: it has its own bar
           setParams(Object.fromEntries(Object.keys(params).map((k) => [k, time && k === time.parameter ? params[k] : []])));
           setSources({});
+          setPending({});
         }}
       />
+      {onButton && pendingNames.length > 0 && <ApplyBar count={pendingNames.length} onApply={applyPending} onReset={() => setPending({})} />}
 
       {(spec.pages.length > 1 || edit) && (
         <div role="tablist" aria-label="Pages" className="no-print flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-3">
@@ -545,11 +574,17 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
               <section key={w.id} aria-label={w.title} className="mb-3 rounded-xl border border-line">
                 {w.showTitle && <div className="border-b border-line px-2 py-1.5 text-sm font-semibold">{w.title}</div>}
                 <div className="min-h-24 p-1.5">
-                  <WidgetBody widget={w} params={widgetParams} setParam={setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
+                  <WidgetBody widget={w} params={onButton && w.type === 'prompt' ? promptParams : widgetParams} setParam={onButton && w.type === 'prompt' ? holdParam : setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
                 </div>
               </section>
             ))}
-            <Button className="w-full" variant="primary" onClick={() => setSheetOpen(false)}>Show results</Button>
+            {onButton ? (
+              <Button className="w-full" variant="primary" onClick={() => { applyPending(); setSheetOpen(false); }}>
+                {pendingNames.length ? `Apply ${pendingNames.length === 1 ? '1 change' : `${pendingNames.length} changes`}` : 'Show results'}
+              </Button>
+            ) : (
+              <Button className="w-full" variant="primary" onClick={() => setSheetOpen(false)}>Show results</Button>
+            )}
           </div>
         </div>
       )}
@@ -578,6 +613,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           const move = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [renamed[k] ?? k, v]));
           setParams((p) => move(p));
           setSources((s) => move(s));
+          setPending({});
         }}
       />
       <StarterDialog
@@ -598,5 +634,16 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xboard']} title="Save dashboard as" initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
     </div>
     </FreshnessContext.Provider>
+  );
+}
+
+/** Filters applied with a button (CWBA-199): how many filter changes are waiting, with Apply and Reset. */
+function ApplyBar({ count, onApply, onReset }: { count: number; onApply: () => void; onReset: () => void }) {
+  return (
+    <div role="region" aria-label="Filter changes not applied" className="no-print flex items-center gap-2 border-b border-line bg-accent-soft px-4 py-1.5 text-xs">
+      <span className="text-accent-strong">{count === 1 ? '1 filter change' : `${count} filter changes`} not applied yet</span>
+      <Button size="sm" variant="ghost" className="ml-auto" onClick={onReset}>Reset</Button>
+      <Button size="sm" variant="primary" onClick={onApply}>Apply</Button>
+    </div>
   );
 }
