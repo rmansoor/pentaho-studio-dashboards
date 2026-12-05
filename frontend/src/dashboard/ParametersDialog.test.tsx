@@ -11,6 +11,15 @@ vi.mock('@studio/common/components/ui', async (orig) => {
     Modal: ({ open, children, footer }: { open: boolean; children: React.ReactNode; footer: React.ReactNode }) => (open ? <div role="dialog">{children}{footer}</div> : null),
   };
 });
+// the picker reads the widgets' sources over the network; a stand-in that picks Territory and reuses or adds
+vi.mock('./FilterPicker', () => ({
+  FilterPicker: ({ onAdd }: { onAdd: (c: unknown, binds: unknown[], reuse?: string) => void }) => (
+    <div>
+      <button onClick={() => onAdd({ caption: 'Country', control: 'dropdown', multi: true, source: { type: 'static', values: [] }, target: { kind: 'olapLevel', level: '[Markets].[Country]', hierarchy: '[Markets]', caption: 'Markets › Country' } }, [])}>pick a new one</button>
+      <button onClick={() => onAdd({}, [{ widgetId: 'a', target: { kind: 'olapLevel', level: '[Markets].[Territory]', hierarchy: '[Markets]', caption: 'Markets › Territory' } }], 'territory')}>reuse territory</button>
+    </div>
+  ),
+}));
 const { ParametersDialog } = await import('./ParametersDialog');
 
 afterEach(cleanup);
@@ -86,5 +95,20 @@ describe('ParametersDialog (CWBA-198)', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'auto' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect('applyFilters' in again.mock.calls[0][0]).toBe(false);
+  });
+
+  it('shows one way out while choosing a filter, and reuses an existing one (CWBA-204)', () => {
+    const onApply = show();
+    fireEvent.click(screen.getByRole('button', { name: /Add a filter for/ }));
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to parameters' }));
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Add a filter for/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'reuse territory' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    const next = onApply.mock.calls[0][0];
+    expect(next.parameters.map((p: { name: string }) => p.name)).toEqual(['territory', 'leftover']);
+    expect(next.widgets.filter((w: { type: string }) => w.type === 'prompt')).toHaveLength(1);
   });
 });

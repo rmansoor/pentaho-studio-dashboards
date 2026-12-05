@@ -5,7 +5,7 @@ import { Button, Modal, Spinner, cx, inputCls } from '@studio/common/components/
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { readJsonFile } from '@studio/common/lib/repo';
 import type { AnalysisSpec, BindingTarget, DashboardSpec, ReportSpec } from '@studio/common/lib/types';
-import { addFilterFor, filterCandidates, reachableWidgets, type FilterCandidate, type WidgetSource } from './filterFor';
+import { addFilterFor, bindToExisting, filterCandidates, reachableWidgets, type FilterCandidate, type WidgetSource } from './filterFor';
 
 const DATA = new Set(['analysis', 'kpi', 'report']);
 
@@ -42,7 +42,8 @@ export function useWidgetSources(spec: DashboardSpec, enabled: boolean) {
  */
 export function FilterPicker({ spec, onAdd, onCancel }: {
   spec: DashboardSpec;
-  onAdd: (c: FilterCandidate, binds: { widgetId: string; target: BindingTarget }[]) => void;
+  /** `reuse`: connect the widgets to this existing parameter instead of adding a filter (CWBA-204). */
+  onAdd: (c: FilterCandidate, binds: { widgetId: string; target: BindingTarget }[], reuse?: string) => void;
   onCancel?: () => void;
 }) {
   const { sources, loading, failed, dataWidgets } = useWidgetSources(spec, true);
@@ -50,6 +51,10 @@ export function FilterPicker({ spec, onAdd, onCancel }: {
   const [q, setQ] = useState('');
   const [chosen, setChosen] = useState<FilterCandidate | null>(null);
   const [off, setOff] = useState<Set<string>>(new Set());
+  // a level or column some filter already covers: reuse that filter unless the author asks for another (CWBA-204)
+  const [reuse, setReuse] = useState<string | null>(null);
+  const label = (name: string) => spec.parameters.find((p) => p.name === name)?.label || name;
+  const listens = (widgetId: string, name: string) => !!spec.widgets.find((w) => w.id === widgetId)?.bindings?.some((b) => b.parameter === name);
   const reach = useMemo(() => (chosen ? reachableWidgets(chosen, sources) : []), [chosen, sources]);
   const title = (id: string) => spec.widgets.find((w) => w.id === id)?.title ?? id;
 
@@ -61,31 +66,45 @@ export function FilterPicker({ spec, onAdd, onCancel }: {
   const groups = [...new Set(shown.map((c) => c.group))];
 
   if (chosen) {
-    const binds = reach.filter((r) => !off.has(r.widgetId));
+    const already = (id: string) => !!reuse && listens(id, reuse);
+    const binds = reach.filter((r) => !off.has(r.widgetId) && !already(r.widgetId));
     return (
       <div aria-label="New filter">
         <div className="mb-2 text-sm">
           A <span className="font-medium">{chosen.caption}</span> filter <span className="text-ink-soft">({chosen.path}, {chosen.control === 'dateRange' ? 'date range' : chosen.control === 'number' ? 'number range' : 'list'})</span>
-          {chosen.existing.length > 0 && <span className="ml-1 text-xs text-ink-soft">· already filtered by {chosen.existing.join(', ')}</span>}
         </div>
+        {chosen.existing.length > 0 && (
+          <fieldset className="mb-3 rounded-md border border-line p-2 text-sm" aria-label="This is already filtered">
+            <legend className="px-1 text-xs text-ink-soft">This dashboard already has a filter for it</legend>
+            {chosen.existing.map((n) => (
+              <label key={n} className="flex items-center gap-2">
+                <input type="radio" name="reuse" checked={reuse === n} onChange={() => setReuse(n)} /> Use the existing filter “{label(n)}”{label(n) !== n && <span className="text-xs text-ink-soft">({n})</span>}
+              </label>
+            ))}
+            <label className="flex items-center gap-2">
+              <input type="radio" name="reuse" checked={reuse === null} onChange={() => setReuse(null)} /> Add a second, separate filter
+            </label>
+          </fieldset>
+        )}
         <div className="mb-1 text-xs text-ink-soft">It filters:</div>
         <ul className="mb-3 space-y-1" aria-label="Widgets it filters">
           {reach.map((r) => (
             <li key={r.widgetId}>
               <label className="inline-flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={!off.has(r.widgetId)} onChange={(e) => setOff((s) => { const n = new Set(s); if (e.target.checked) n.delete(r.widgetId); else n.add(r.widgetId); return n; })} />
+                <input type="checkbox" disabled={already(r.widgetId)} checked={already(r.widgetId) || !off.has(r.widgetId)} onChange={(e) => setOff((s) => { const n = new Set(s); if (e.target.checked) n.delete(r.widgetId); else n.add(r.widgetId); return n; })} />
                 {title(r.widgetId)}
+                {already(r.widgetId) && <span className="text-xs text-ink-soft">(already filtered by it)</span>}
                 {r.how === 'caption' && <span className="text-xs text-ink-soft">(matched by name: {r.target.caption})</span>}
               </label>
             </li>
           ))}
         </ul>
         <div className="flex gap-2">
-          <Button onClick={() => { setChosen(null); setOff(new Set()); }}>Back</Button>
-          <Button variant="primary" disabled={!binds.length} onClick={() => onAdd(chosen, binds.map(({ widgetId, target }) => ({ widgetId, target })))}>
-            <ListFilter size={14} /> Add filter
+          <Button onClick={() => { setChosen(null); setOff(new Set()); setReuse(null); }}>Back</Button>
+          <Button variant="primary" disabled={!binds.length} onClick={() => onAdd(chosen, binds.map(({ widgetId, target }) => ({ widgetId, target })), reuse ?? undefined)}>
+            <ListFilter size={14} /> {reuse ? 'Connect to the existing filter' : 'Add filter'}
           </Button>
-          {!binds.length && <span className="self-center text-xs text-ink-soft">Choose at least one widget.</span>}
+          {!binds.length && <span className="self-center text-xs text-ink-soft">{reuse ? 'Every widget already listens to it.' : 'Choose at least one widget.'}</span>}
         </div>
       </div>
     );
@@ -103,7 +122,7 @@ export function FilterPicker({ spec, onAdd, onCancel }: {
           <section key={g} className="mb-2">
             <div className="sticky top-0 bg-surface py-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{g}</div>
             {shown.filter((c) => c.group === g).map((c) => (
-              <button key={c.key} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-sunken" onClick={() => setChosen(c)}>
+              <button key={c.key} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-sunken" onClick={() => { setChosen(c); setOff(new Set()); setReuse(c.existing[0] ?? null); }}>
                 <span className="flex-1">{c.path}</span>
                 {c.existing.length > 0 && <span className="text-xs text-ink-faint">filtered by {c.existing.join(', ')}</span>}
               </button>
@@ -125,8 +144,8 @@ export function AddFilterDialog({ open, onClose, spec, pageId, onAdded }: { open
         <FilterPicker
           spec={spec}
           onCancel={onClose}
-          onAdd={(c, binds) => {
-            onAdded(addFilterFor(spec, c, binds, pageId).spec);
+          onAdd={(c, binds, reuse) => {
+            onAdded(reuse ? bindToExisting(spec, reuse, binds) : addFilterFor(spec, c, binds, pageId).spec);
             onClose();
           }}
         />
