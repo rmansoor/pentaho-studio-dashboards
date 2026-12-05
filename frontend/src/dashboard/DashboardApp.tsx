@@ -29,8 +29,14 @@ import {
   Smartphone,
   Tablet,
   X,
+  ChevronDown,
+  ChevronRight,
+  Heading,
+  PanelsTopLeft,
+  FilePlus,
+  ArrowRightLeft,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
 import { AppHeader } from '@studio/common/components/AppHeader';
 import { FileDialog } from '@studio/common/components/FileDialog';
@@ -39,6 +45,8 @@ import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { DashboardBreakpoint, DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
 import { COLS, DEVICE_LABEL, DEVICE_WIDTH, breakpointFor, isCustomLayout, isSheetWidget, resetLayout } from './responsive';
+import { addPage, deletePage, hiddenBySections, homeOf, movePage, moveToContainer, moveToPage, newContainer, pageFromHash, renamePage, setTabLayout, withPageInHash } from './pages';
+import { ContainerBody, INNER_HANDLE } from './Container';
 import { paramTypeFor } from './dates';
 import { readUrlParams, writeUrlParams } from './urlState';
 import { FilterBar } from './FilterBar';
@@ -83,6 +91,8 @@ const ADD: { type: WidgetType; label: string; icon: React.ReactNode; w: number; 
   { type: 'prompt', label: 'Filter control', icon: <ListFilter size={15} />, w: 3, h: 3 },
   { type: 'text', label: 'Text', icon: <Type size={15} />, w: 4, h: 3 },
   { type: 'embed', label: 'Pentaho content or web page', icon: <SquareArrowOutUpRight size={15} />, w: 6, h: 8 },
+  { type: 'section', label: 'Section heading (folds the widgets below it)', icon: <Heading size={15} />, w: 12, h: 1 },
+  { type: 'container', label: 'Container (card or tabs holding widgets)', icon: <PanelsTopLeft size={15} />, w: 12, h: 8 },
 ];
 
 function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec; initialMode: 'edit' | 'view' }) {
@@ -186,34 +196,64 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     return () => window.clearTimeout(t);
   }, [flash]);
   const showWidget = (id: string) => {
+    // a widget on another page: go there first (CWBA-150)
+    const home = homeOf(spec, id);
+    const onPage = home?.kind === 'page' ? home.pageId : home?.kind === 'container' ? (homeOf(spec, home.containerId) as { pageId?: string } | null)?.pageId : undefined;
+    if (onPage && onPage !== pageId) {
+      setPageChoice(onPage);
+      window.setTimeout(() => showWidget(id), 300);
+      return;
+    }
     document.querySelector(`[data-widget-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     setFlash(id);
   };
   const { keyFor, refreshAll, refreshWidget } = useDashboardRefresh(spec);
 
-  // One page for now; page tabs arrive with CWBA-150.
-  const pageId = spec.pages[0].id;
+  // pages as tabs (CWBA-150): the one in the address bar, else the first
+  const [pageChoice, setPageChoice] = useState<string | null>(() => pageFromHash(window.location.hash, spec));
+  const pageId = (spec.pages.find((p) => p.id === pageChoice) ?? spec.pages[0]).id;
+  useEffect(() => {
+    const hash = withPageInHash(window.location.hash, pageId, spec.pages[0].id);
+    if (hash !== window.location.hash && !(hash === '' && window.location.hash === '#')) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${hash}`);
+  }, [pageId, spec.pages]);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  // folded sections, when viewing; editing shows everything
+  const [folded, setFolded] = useState<Set<string>>(() => new Set(spec.widgets.filter((w) => w.type === 'section' && w.collapsed).map((w) => w.id)));
+  const toggleFold = (id: string) => setFolded((f) => { const n = new Set(f); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const byId = useMemo(() => new Map(spec.widgets.map((w) => [w.id, w])), [spec.widgets]);
   // the device (CWBA-149): chosen with the toggle when editing, from the width when viewing
   const [device, setDevice] = useState<DashboardBreakpoint>('lg');
   const bp: DashboardBreakpoint = edit ? device : breakpointFor(width - 16);
   const gridWidth = edit && DEVICE_WIDTH[bp] ? Math.min(width - 16, DEVICE_WIDTH[bp]!) : width - 16;
-  const placed = useMemo(() => placedWidgets(spec, pageId, bp), [spec, pageId, bp]);
+  const allPlaced = useMemo(() => placedWidgets(spec, pageId, bp), [spec, pageId, bp]);
+  const placed = useMemo(() => {
+    if (edit || !folded.size) return allPlaced;
+    const hidden = hiddenBySections(allPlaced.map(({ item }) => item), spec.widgets, folded);
+    return allPlaced.filter(({ widget }) => !hidden.has(widget.id));
+  }, [allPlaced, edit, folded, spec.widgets]);
   // on a phone, filters go into a sheet instead of the grid
   const sheet = useMemo(() => (bp === 'sm' ? placedWidgets(spec, pageId, 'lg').filter(({ widget }) => isSheetWidget(widget.type)).map(({ widget }) => widget) : []), [spec, pageId, bp]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const page = spec.pages.find((p) => p.id === pageId) ?? spec.pages[0];
-  const layout: Layout = useMemo(() => placed.map(({ item }) => ({ ...item, minW: Math.min(2, COLS[bp]), minH: 2 })), [placed, bp]);
+  const layout: Layout = useMemo(() => placed.map(({ item, widget }) => ({ ...item, minW: Math.min(2, COLS[bp]), minH: widget.type === 'section' ? 1 : 2 })), [placed, bp]);
   const store = (l: Layout) => set((s) => setLayout(s, pageId, bp, l.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }))));
   // desktop keeps every change (as before); tablet and phone are stored only once the designer moves something, so
   // the automatic arrangement isn't saved by merely looking at it
-  const onLayoutChange = (l: Layout) => bp === 'lg' && store(l);
+  // only edits are stored: viewing (with folded sections, say) never rewrites the layout
+  const onLayoutChange = (l: Layout) => edit && bp === 'lg' && store(l);
   const onArranged = (l: Layout) => bp !== 'lg' && edit && store(l);
   const addWidget = (type: WidgetType) => {
     const def = ADD.find((a) => a.type === type)!;
-    const partial = { type, title: `New ${def.label.split(' (')[0].toLowerCase()}`, showTitle: type !== 'text', text: type === 'text' ? '## Heading\n\nWrite a note. Use {parameter} to show a filter value.' : undefined };
+    const partial = {
+      type,
+      title: type === 'section' ? 'New section' : `New ${def.label.split(' (')[0].toLowerCase()}`,
+      showTitle: type !== 'text',
+      text: type === 'text' ? '## Heading\n\nWrite a note. Use {parameter} to show a filter value.' : undefined,
+      ...(type === 'container' ? { container: newContainer() } : {}),
+    };
     const { spec: next, widget } = addToSpec(spec, partial, { w: def.w, h: def.h }, pageId);
     set(() => next);
-    if (type !== 'text') setSettings(widget);
+    if (type !== 'text' && type !== 'section') setSettings(widget);
   };
   const saveWidget = (w: DashboardWidget, dependsOn?: string[]) => {
     // a filter switched between member lists, dates and numbers starts empty
@@ -226,18 +266,85 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       return next;
     });
   };
+  /** Move to another page, or into (or out of) a container (CWBA-150). */
+  const moveItems = (w: DashboardWidget): MenuItem[] => {
+    const home = homeOf(spec, w.id);
+    const pages = spec.pages.filter((p) => !(home?.kind === 'page' && home.pageId === p.id));
+    const targets =
+      w.type === 'container' || w.type === 'section'
+        ? []
+        : spec.widgets.flatMap((c) => (c.container ? c.container.tabs.filter((t) => !(home?.kind === 'container' && home.tabId === t.id)).map((t) => ({ c, t })) : []));
+    if (!pages.length && !targets.length) return [];
+    return [
+      { separator: true },
+      ...pages.map((p) => ({ label: home?.kind === 'container' ? `Move out to ${p.title}` : `Move to ${p.title}`, icon: <ArrowRightLeft size={14} />, onSelect: () => { set((s) => moveToPage(s, w.id, p.id)); setPageChoice(p.id); } })),
+      ...targets.map(({ c, t }) => ({ label: `Move into ${c.title}${c.container!.tabs.length > 1 ? ` › ${t.title}` : ''}`, icon: <PanelsTopLeft size={14} />, onSelect: () => set((s) => moveToContainer(s, w.id, c.id, t.id)) })),
+    ];
+  };
   const widgetMenu = (w: DashboardWidget): MenuItem[] => [
     ...(edit ? [{ label: 'Settings…', icon: <Settings2 size={14} />, onSelect: () => setSettings(w) }] : []),
     ...(w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') ? [{ label: 'Open in editor', icon: <ExternalLink size={14} />, onSelect: () => window.open(studioUrl(null, w.path, 'edit'), '_blank') }] : []),
     { label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: () => refreshWidget(w.id) },
     ...(edit
       ? [
-          { label: 'Duplicate', icon: <Copy size={14} />, onSelect: () => set((s) => duplicateWidget(s, w.id)) },
+          ...(w.type !== 'container' ? [{ label: 'Duplicate', icon: <Copy size={14} />, onSelect: () => set((s) => duplicateWidget(s, w.id)) }] : []),
+          ...moveItems(w),
           { separator: true },
           { label: 'Remove', danger: true, onSelect: () => set((s) => removeWidget(s, w.id)) },
         ]
       : []),
   ];
+
+  /**
+   * One widget's card: title bar (drag handle and menu when editing) and body. A section is a heading bar that folds
+   * the widgets below it when viewing; a container draws its own grid of cards. `inner` is a card inside a container,
+   * dragged by its own handle.
+   */
+  const renderCard = (w: DashboardWidget, inner = false): ReactNode => {
+    const handle = inner ? INNER_HANDLE : 'widget-drag';
+    if (w.type === 'section') {
+      const isFolded = !edit && folded.has(w.id);
+      const title = <span className="truncate">{edit ? w.title : interpolateTitle(w.title, params)}</span>;
+      return (
+        <div key={w.id} data-widget-id={w.id} className={cx('flex items-center gap-1 border-b-2 border-line px-1', flash === w.id && 'ring-2 ring-accent')}>
+          {edit ? (
+            <>
+              <GripVertical size={14} className={cx(handle, 'cursor-move text-ink-faint')} />
+              <span className={cx(handle, 'flex min-w-0 flex-1 cursor-move items-center text-base font-semibold text-ink')}>{title}</span>
+              <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={`${w.title} menu`} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
+            </>
+          ) : (
+            <button aria-expanded={!isFolded} onClick={() => toggleFold(w.id)} className="flex min-w-0 flex-1 items-center gap-1 text-left text-base font-semibold text-ink">
+              {isFolded ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+              {title}
+            </button>
+          )}
+        </div>
+      );
+    }
+    return (
+      <div key={w.id} data-widget-id={w.id} className={cx('flex flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-sm transition-shadow', flash === w.id && 'ring-2 ring-accent ring-offset-2')}>
+        {(w.showTitle || edit) && (
+          <div className={cx('flex h-9 shrink-0 items-center gap-1 px-2', w.showTitle && 'border-b border-line')}>
+            {edit && <GripVertical size={14} className={cx(handle, 'cursor-move text-ink-faint')} />}
+            <span className={cx(handle, 'min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? (edit ? w.title : interpolateTitle(w.title, params)) : `${w.title} (title hidden)`}</span>
+            {DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} />}
+            <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={`${w.title} menu`} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
+          </div>
+        )}
+        <div className={cx('relative min-h-0 flex-1', w.type === 'container' ? '' : 'p-1.5')}>
+          {w.type === 'container' ? (
+            <ContainerBody widget={w} edit={edit} bp={bp} rowHeight={spec.rowHeight} byId={byId} renderCard={(c) => renderCard(c, true)} onLayout={(tabId, items) => set((s) => setTabLayout(s, w.id, tabId, items))} />
+          ) : (
+            <WidgetBody widget={w} params={widgetParams} setParam={setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
+          )}
+          {!(w.showTitle || edit) && DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} floating />}
+        </div>
+      </div>
+    );
+  };
+  const pageIndex = spec.pages.findIndex((p) => p.id === pageId);
+  const neighbour = spec.pages[pageIndex > 0 ? pageIndex - 1 : 1];
 
   return (
     <FreshnessContext.Provider value={freshnessStore}>
@@ -322,6 +429,44 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         }}
       />
 
+      {(spec.pages.length > 1 || edit) && (
+        <div role="tablist" aria-label="Pages" className="no-print flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-3">
+          {spec.pages.map((p) =>
+            renaming === p.id ? (
+              <input key={p.id} autoFocus defaultValue={p.title} aria-label="Page name" className="my-1 h-7 w-40 rounded border border-accent bg-surface px-1.5 text-sm outline-none"
+                onBlur={(e) => { set((s) => renamePage(s, p.id, e.target.value)); setRenaming(null); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                  if (e.key === 'Escape') { e.currentTarget.value = p.title; e.currentTarget.blur(); }
+                }} />
+            ) : (
+              <button key={p.id} role="tab" aria-selected={p.id === pageId} onClick={() => setPageChoice(p.id)} onDoubleClick={() => edit && setRenaming(p.id)}
+                onKeyDown={(e) => { if (edit && e.key === 'F2') { e.preventDefault(); setPageChoice(p.id); setRenaming(p.id); } }}
+                title={edit ? 'Double-click or press F2 to rename' : undefined}
+                className={cx('-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', p.id === pageId ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
+                {p.title}
+              </button>
+            ),
+          )}
+          {edit && (
+            <>
+              <Menu
+                items={[
+                  { label: 'Rename page', onSelect: () => setRenaming(pageId) },
+                  { label: 'Move page left', disabled: pageIndex <= 0, onSelect: () => set((s) => movePage(s, pageId, -1)) },
+                  { label: 'Move page right', disabled: pageIndex >= spec.pages.length - 1, onSelect: () => set((s) => movePage(s, pageId, 1)) },
+                  { separator: true },
+                  spec.pages.length < 2
+                    ? { label: 'Delete page (a dashboard keeps at least one)', disabled: true }
+                    : { label: page.layouts.lg.length ? `Delete page (its widgets move to ${neighbour.title})` : 'Delete page', danger: true, onSelect: () => { set((s) => deletePage(s, pageId)); setPageChoice(neighbour.id); } },
+                ]}
+                trigger={<IconButton label="Page options"><MoreVertical size={15} /></IconButton>}
+              />
+              <IconButton label="Add page" onClick={() => { const r = addPage(spec); set(() => r.spec); setPageChoice(r.pageId); }}><FilePlus size={15} /></IconButton>
+            </>
+          )}
+        </div>
+      )}
       <div ref={containerRef} className="min-h-0 flex-1 overflow-auto p-2">
         {edit && bp !== 'lg' && (
           <div className="mx-auto mb-2 flex items-center gap-2 text-xs text-ink-soft" style={{ width: gridWidth }}>
@@ -362,22 +507,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
               onDragStop={onArranged}
               onResizeStop={onArranged}
             >
-              {placed.map(({ widget: w }) => (
-                <div key={w.id} data-widget-id={w.id} className={cx('flex flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-sm transition-shadow', flash === w.id && 'ring-2 ring-accent ring-offset-2')}>
-                  {(w.showTitle || edit) && (
-                    <div className={cx('flex h-9 shrink-0 items-center gap-1 px-2', w.showTitle && 'border-b border-line')}>
-                      {edit && <GripVertical size={14} className="widget-drag cursor-move text-ink-faint" />}
-                      <span className={cx('widget-drag min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? (edit ? w.title : interpolateTitle(w.title, params)) : `${w.title} (title hidden)`}</span>
-                      {DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} />}
-                      <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={`${w.title} menu`} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
-                    </div>
-                  )}
-                  <div className="relative min-h-0 flex-1 p-1.5">
-                    <WidgetBody widget={w} params={widgetParams} setParam={setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
-                    {!(w.showTitle || edit) && DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} floating />}
-                  </div>
-                </div>
-              ))}
+              {placed.map(({ widget: w }) => renderCard(w))}
             </ReactGridLayout>
             </div>
           )
