@@ -51,6 +51,7 @@ import { addPage, deletePage, hiddenBySections, homeOf, movePage, moveToContaine
 import { ContainerBody, INNER_HANDLE } from './Container';
 import { AssistantDialog } from './AssistantDialog';
 import { StarterDialog } from './StarterDialog';
+import { ViewsMenu } from './ViewsMenu';
 import { applyStarter } from './starter';
 import { paramTypeFor } from './dates';
 import { readUrlParams, writeUrlParams } from './urlState';
@@ -363,6 +364,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         onSchedule={() => setScheduleOpen(true)}
         right={
           <>
+            {file.path && <ViewsMenu path={file.path} spec={spec} params={params} setAll={setParams} pageId={pageId} setPage={setPageChoice} />}
             <IconButton label={copied ? 'Link copied' : 'Copy link to this view (with filters)'} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
             <IconButton label="Refresh all" onClick={refreshAll}><RefreshCw size={16} /></IconButton>
           </>
