@@ -8,6 +8,7 @@ import type {
   DashboardSpecV1,
   DashboardWidget,
 } from '@studio/common/lib/types';
+import { layoutFor } from './responsive';
 
 /** The .xboard format this build writes. Older files are upgraded by migrateDashboard as they are opened. */
 export const DASHBOARD_VERSION = 2;
@@ -120,10 +121,13 @@ export function pageOf(spec: DashboardSpec, widgetId: string): DashboardPage | u
   return spec.pages.find((p) => p.layouts.lg.some((it) => it.i === widgetId));
 }
 
-/** The widgets on a page, each with its place in the given layout (falling back to lg). */
+/**
+ * The widgets on a page, each with its place on a device: desktop as stored, tablet and phone as arranged or worked
+ * out from desktop (CWBA-149). Filter widgets aren't placed on a phone.
+ */
 export function placedWidgets(spec: DashboardSpec, pageId: string, bp: DashboardBreakpoint = 'lg') {
   const page = spec.pages.find((p) => p.id === pageId) ?? spec.pages[0];
-  const items = page.layouts[bp] ?? page.layouts.lg;
+  const items = layoutFor(spec, page, bp);
   const byId = new Map(spec.widgets.map((w) => [w.id, w]));
   return items.flatMap((it) => {
     const widget = byId.get(it.i);

@@ -23,6 +23,12 @@ import {
   Type,
   Undo2,
   CalendarRange,
+  Monitor,
+  RotateCcw,
+  SlidersHorizontal,
+  Smartphone,
+  Tablet,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
@@ -31,7 +37,8 @@ import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Divider, Empty, ErrorBox, IconButton, Menu, Spinner, cx, type MenuItem } from '@studio/common/components/ui';
 import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
-import type { DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
+import type { DashboardBreakpoint, DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
+import { COLS, DEVICE_LABEL, DEVICE_WIDTH, breakpointFor, isCustomLayout, isSheetWidget, resetLayout } from './responsive';
 import { paramTypeFor } from './dates';
 import { readUrlParams, writeUrlParams } from './urlState';
 import { FilterBar } from './FilterBar';
@@ -186,9 +193,21 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
 
   // One page for now; page tabs arrive with CWBA-150.
   const pageId = spec.pages[0].id;
-  const placed = useMemo(() => placedWidgets(spec, pageId), [spec, pageId]);
-  const layout: Layout = useMemo(() => placed.map(({ item }) => ({ ...item, minW: 2, minH: 2 })), [placed]);
-  const onLayoutChange = (l: Layout) => set((s) => setLayout(s, pageId, 'lg', l.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }))));
+  // the device (CWBA-149): chosen with the toggle when editing, from the width when viewing
+  const [device, setDevice] = useState<DashboardBreakpoint>('lg');
+  const bp: DashboardBreakpoint = edit ? device : breakpointFor(width - 16);
+  const gridWidth = edit && DEVICE_WIDTH[bp] ? Math.min(width - 16, DEVICE_WIDTH[bp]!) : width - 16;
+  const placed = useMemo(() => placedWidgets(spec, pageId, bp), [spec, pageId, bp]);
+  // on a phone, filters go into a sheet instead of the grid
+  const sheet = useMemo(() => (bp === 'sm' ? placedWidgets(spec, pageId, 'lg').filter(({ widget }) => isSheetWidget(widget.type)).map(({ widget }) => widget) : []), [spec, pageId, bp]);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const page = spec.pages.find((p) => p.id === pageId) ?? spec.pages[0];
+  const layout: Layout = useMemo(() => placed.map(({ item }) => ({ ...item, minW: Math.min(2, COLS[bp]), minH: 2 })), [placed, bp]);
+  const store = (l: Layout) => set((s) => setLayout(s, pageId, bp, l.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }))));
+  // desktop keeps every change (as before); tablet and phone are stored only once the designer moves something, so
+  // the automatic arrangement isn't saved by merely looking at it
+  const onLayoutChange = (l: Layout) => bp === 'lg' && store(l);
+  const onArranged = (l: Layout) => bp !== 'lg' && edit && store(l);
   const addWidget = (type: WidgetType) => {
     const def = ADD.find((a) => a.type === type)!;
     const partial = { type, title: `New ${def.label.split(' (')[0].toLowerCase()}`, showTitle: type !== 'text', text: type === 'text' ? '## Heading\n\nWrite a note. Use {parameter} to show a filter value.' : undefined };
@@ -253,6 +272,24 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
               ]}
               trigger={<IconButton label="Data freshness"><Clock3 size={17} /></IconButton>}
             />
+            {/* a radio group (one device at a time): arrow keys move the choice, Tab enters and leaves the group */}
+            <div role="radiogroup" aria-label="Device layout" className="flex items-center rounded-lg border border-line p-0.5"
+              onKeyDown={(e) => {
+                const order = ['lg', 'md', 'sm'] as const;
+                const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+                if (!step) return;
+                e.preventDefault();
+                const next = order[(order.indexOf(device) + step + order.length) % order.length];
+                setDevice(next);
+                (e.currentTarget.querySelector(`[data-device-choice="${next}"]`) as HTMLElement | null)?.focus();
+              }}>
+              {(['lg', 'md', 'sm'] as const).map((d) => (
+                <button key={d} role="radio" aria-checked={device === d} tabIndex={device === d ? 0 : -1} data-device-choice={d} title={`${DEVICE_LABEL[d]} layout`} aria-label={DEVICE_LABEL[d]} onClick={() => setDevice(d)}
+                  className={cx('rounded-md p-1', device === d ? 'bg-accent text-white' : 'text-ink-soft hover:bg-sunken')}>
+                  {d === 'lg' ? <Monitor size={15} /> : d === 'md' ? <Tablet size={15} /> : <Smartphone size={15} />}
+                </button>
+              ))}
+            </div>
             {!spec.time && <IconButton label="Add a period control (applies to every time-aware widget)" onClick={addPeriod}><CalendarRange size={17} /></IconButton>}
             <IconButton label="Import Dashboard Designer file" onClick={() => setImportOpen(true)}><FileInput size={17} /></IconButton>
             <Menu items={(['light', 'dark', 'slate', 'ocean'] as const).map((t) => ({ label: t[0].toUpperCase() + t.slice(1), checked: spec.theme === t, onSelect: () => set((s) => ({ ...s, theme: t })) }))} trigger={<IconButton label="Theme"><Palette size={17} /></IconButton>} />
@@ -286,19 +323,44 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       />
 
       <div ref={containerRef} className="min-h-0 flex-1 overflow-auto p-2">
+        {edit && bp !== 'lg' && (
+          <div className="mx-auto mb-2 flex items-center gap-2 text-xs text-ink-soft" style={{ width: gridWidth }}>
+            <span>
+              {DEVICE_LABEL[bp]} layout, {isCustomLayout(page, bp) ? 'arranged by you' : 'worked out from the desktop layout; drag or resize to arrange it yourself'}.
+              {bp === 'sm' && sheet.length > 0 && ' Filters go in a Filters sheet on phones.'}
+            </span>
+            {isCustomLayout(page, bp) && (
+              <button className="ml-auto inline-flex items-center gap-1 text-accent hover:underline" onClick={() => set((s) => resetLayout(s, pageId, bp as 'md' | 'sm'))}>
+                <RotateCcw size={12} /> Back to automatic
+              </button>
+            )}
+          </div>
+        )}
+        {!edit && sheet.length > 0 && (
+          <button className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-sm font-medium" onClick={() => setSheetOpen(true)}>
+            <SlidersHorizontal size={14} /> Filters
+            {sheet.filter((w) => (params[w.prompt?.parameter ?? ''] ?? []).length).length > 0 && (
+              <span className="rounded-full bg-accent px-1.5 text-xs text-white">{sheet.filter((w) => (params[w.prompt?.parameter ?? ''] ?? []).length).length}</span>
+            )}
+          </button>
+        )}
         {!placed.length ? (
           <Empty icon={<LayoutDashboard size={40} />} title="An empty dashboard">
             {edit ? <>Use <b>Add widget</b> to place saved analyses, reports, KPI tiles, filter controls, text or other Pentaho content. Drag a widget by its title bar and resize it from the corner.</> : 'Nothing to show yet.'}
           </Empty>
         ) : (
           mounted && (
+            <div className={cx('mx-auto', edit && bp !== 'lg' && 'rounded-xl outline outline-1 outline-dashed outline-line')} style={{ width: gridWidth }} data-device={bp}>
             <ReactGridLayout
-              width={width - 16}
+              key={bp}
+              width={gridWidth}
               layout={layout}
-              gridConfig={{ cols: 12, rowHeight: spec.rowHeight, margin: [10, 10] }}
+              gridConfig={{ cols: COLS[bp], rowHeight: spec.rowHeight, margin: [10, 10] }}
               dragConfig={{ enabled: edit, handle: '.widget-drag' }}
               resizeConfig={{ enabled: edit }}
               onLayoutChange={onLayoutChange}
+              onDragStop={onArranged}
+              onResizeStop={onArranged}
             >
               {placed.map(({ widget: w }) => (
                 <div key={w.id} data-widget-id={w.id} className={cx('flex flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-sm transition-shadow', flash === w.id && 'ring-2 ring-accent ring-offset-2')}>
@@ -317,9 +379,29 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                 </div>
               ))}
             </ReactGridLayout>
+            </div>
           )
         )}
       </div>
+      {sheetOpen && !edit && sheet.length > 0 && (
+        <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/30" onClick={() => setSheetOpen(false)}>
+          <div role="dialog" aria-label="Filters" className="max-h-[80vh] overflow-auto rounded-t-2xl bg-surface p-3 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center">
+              <span className="text-sm font-semibold">Filters</span>
+              <button aria-label="Close filters" className="ml-auto rounded p-1 text-ink-soft hover:bg-sunken" onClick={() => setSheetOpen(false)}><X size={16} /></button>
+            </div>
+            {sheet.map((w) => (
+              <section key={w.id} aria-label={w.title} className="mb-3 rounded-xl border border-line">
+                {w.showTitle && <div className="border-b border-line px-2 py-1.5 text-sm font-semibold">{w.title}</div>}
+                <div className="min-h-24 p-1.5">
+                  <WidgetBody widget={w} params={widgetParams} setParam={setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
+                </div>
+              </section>
+            ))}
+            <Button className="w-full" variant="primary" onClick={() => setSheetOpen(false)}>Show results</Button>
+          </div>
+        </div>
+      )}
 
       <WidgetSettings open={!!settings} onClose={() => setSettings(null)} widget={settings} dashboard={spec} onSave={saveWidget} />
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onOpenDashboard={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
