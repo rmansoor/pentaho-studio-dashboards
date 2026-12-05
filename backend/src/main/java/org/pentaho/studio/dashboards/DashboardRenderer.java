@@ -232,12 +232,7 @@ public class DashboardRenderer {
     boolean any = false;
     for ( int pi = 0; pi < pages.size(); pi++ ) {
       DashboardLayout.Page page = pages.get( pi );
-      List<DashboardLayout.Placed> widgets = new ArrayList<>();
-      for ( DashboardLayout.Placed p : page.widgets ) {
-        if ( !"prompt".equals( Json.text( p.widget, "type", "" ) ) ) {
-          widgets.add( p );
-        }
-      }
+      List<DashboardLayout.Placed> widgets = withoutPrompts( page.widgets );
       if ( widgets.isEmpty() ) {
         continue;
       }
@@ -256,6 +251,16 @@ public class DashboardRenderer {
       doc.add( new Paragraph( "This dashboard has no widgets.", sub ) );
     }
     doc.close();
+  }
+
+  private static List<DashboardLayout.Placed> withoutPrompts( List<DashboardLayout.Placed> placed ) {
+    List<DashboardLayout.Placed> out = new ArrayList<>();
+    for ( DashboardLayout.Placed p : placed ) {
+      if ( !"prompt".equals( Json.text( p.widget, "type", "" ) ) ) {
+        out.add( p );
+      }
+    }
+    return out;
   }
 
   /** One page's widgets on a 12-column table, in reading order, wrapping to a new row when a widget does not fit. */
@@ -303,7 +308,7 @@ public class DashboardRenderer {
     String type = Json.text( w, "type", "" );
     Font head = FontFactory.getFont( FontFactory.HELVETICA_BOLD, 10, Font.NORMAL, TableRenderer.INK );
     Font soft = FontFactory.getFont( FontFactory.HELVETICA_OBLIQUE, 8, Font.NORMAL, TableRenderer.SOFT );
-    if ( w.path( "showTitle" ).asBoolean( true ) && !Json.text( w, "title", "" ).isBlank() ) {
+    if ( w.path( "showTitle" ).asBoolean( true ) && !Json.text( w, "title", "" ).isBlank() && !"section".equals( type ) ) {
       Paragraph p = new Paragraph( Json.text( w, "title", "" ), head );
       p.setSpacingAfter( 4 );
       cell.addElement( p );
@@ -338,6 +343,8 @@ public class DashboardRenderer {
             dataAsOf = new Date();
           }
           TableData t = tables.run( file, params );
+          // insights read the widget's own rows, before a period comparison adds columns
+          TableData own = t;
           List<String> totals = new ArrayList<>();
           boolean comparing = timed && period.compare != null && !( kpiTile && "target".equals( kpi.path( "compare" ).asText( "" ) ) );
           if ( comparing ) {
@@ -387,6 +394,39 @@ public class DashboardRenderer {
             p.setSpacingBefore( 4 );
             cell.addElement( p );
           }
+          if ( "analysis".equals( type ) && w.path( "insight" ).path( "show" ).asBoolean( false ) ) {
+            String caption = insight( w.path( "insight" ), file, own );
+            if ( !caption.isEmpty() ) {
+              Paragraph p = new Paragraph( caption, FontFactory.getFont( FontFactory.HELVETICA, 8, Font.NORMAL, TableRenderer.SOFT ) );
+              p.setSpacingBefore( 4 );
+              cell.addElement( p );
+            }
+          }
+          return;
+        }
+        case "section": {
+          // a heading across the page (CWBA-150); folding is for screens, so the PDF shows everything
+          Paragraph p = new Paragraph( interpolate( Json.text( w, "title", "" ), params ), FontFactory.getFont( FontFactory.HELVETICA_BOLD, 12, Font.NORMAL, TableRenderer.INK ) );
+          cell.addElement( p );
+          cell.setBorder( Rectangle.BOTTOM );
+          cell.setBorderColor( TableRenderer.LINE );
+          return;
+        }
+        case "container": {
+          // its widgets in their own grid, each tab in turn under its title (CWBA-150)
+          List<DashboardLayout.Tab> tabs = DashboardLayout.tabs( dash, w );
+          boolean titled = "tabs".equals( Json.text( w.path( "container" ), "style", "" ) ) && tabs.size() > 1;
+          for ( DashboardLayout.Tab t : tabs ) {
+            List<DashboardLayout.Placed> inner = withoutPrompts( t.widgets );
+            if ( titled ) {
+              Paragraph p = new Paragraph( t.title, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 9, Font.NORMAL, TableRenderer.SOFT ) );
+              p.setSpacingBefore( 4 );
+              cell.addElement( p );
+            }
+            if ( !inner.isEmpty() ) {
+              cell.addElement( grid( inner, dash, params, width + 12 ) );
+            }
+          }
           return;
         }
         case "text":
@@ -404,6 +444,37 @@ public class DashboardRenderer {
       LOG.warn( "Analytics Studio: dashboard widget '" + Json.text( w, "title", "" ) + "' failed", e );
       cell.addElement( new Paragraph( "Could not render this widget: " + ( e.getMessage() == null ? e.getClass().getSimpleName()
         : e.getMessage() ), soft ) );
+    }
+  }
+
+  /**
+   * A widget's narrative caption (CWBA-153), as the browser shows it: the facts from its rows in the template, or
+   * worded by the assistant when the widget asks for it, it's on, and its wording keeps to the facts' numbers.
+   */
+  static String insight( JsonNode cfg, JsonNode file, TableData t ) {
+    String unit = Json.text( cfg, "unit", null );
+    String measure = Json.text( file.path( "measures" ).path( 0 ), "caption", "" );
+    java.util.Set<String> captions = new java.util.HashSet<>();
+    file.path( "measures" ).forEach( m -> captions.add( Json.text( m, "caption", "" ) ) );
+    List<Map<String, Object>> facts = Insights.facts( Insights.fromTableData( t, captions ), unit, Insights.addsUp( t ) );
+    if ( facts.isEmpty() ) {
+      return "";
+    }
+    String template = Insights.phrase( facts, measure, unit );
+    if ( !"assistant".equals( Json.text( cfg, "style", "facts" ) ) ) {
+      return template;
+    }
+    try {
+      WidgetAssistant.Settings s = WidgetAssistantResource.SETTINGS.trusted()
+        ? WidgetAssistant.Settings.parse( WidgetAssistantResource.SETTINGS.read() ) : WidgetAssistant.Settings.parse( null );
+      if ( !s.ready() || !s.insightsSendData ) {
+        return template;
+      }
+      String worded = WidgetAssistant.insight( WidgetAssistantResource.model( s ), measure, unit, Json.MAPPER.valueToTree( facts ), template );
+      return worded == null ? template : worded;
+    } catch ( Exception e ) {
+      LOG.warn( "Dashboard PDF: the assistant couldn't word an insight; using the template", e );
+      return template;
     }
   }
 
