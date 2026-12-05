@@ -65,6 +65,7 @@ import { FreshnessContext, STALE_CHOICES, createFreshnessStore, sourceLoadLabel,
 import { SourceLoadDialog } from './SourceLoadDialog';
 import { ParametersDialog } from './ParametersDialog';
 import { appliesOnButton, changed, drop, hold, shown } from './pending';
+import { backLink, go } from './links';
 import { ensureParam, initialParams, interpolateTitle, setParamType, type ParamState } from './params';
 import { ImportDialog } from './importer/ImportDialog';
 import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
@@ -135,6 +136,8 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [starterOpen, setStarterOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
+  // opened from a linked dashboard in this tab (CWBA-155): the way back, read once
+  const [back] = useState(() => backLink(window.location.hash));
   const qc = useQueryClient();
   const { width, containerRef, mounted } = useContainerWidth();
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -457,6 +460,11 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           onAsOf={(asOf) => set((s) => (s.time ? { ...s, time: { ...s.time, asOf } } : s))}
           onRemove={() => set((s) => ({ ...s, time: undefined }))}
         />
+      )}
+      {back && !edit && (
+        <nav aria-label="Back" className="no-print border-b border-line bg-surface px-4 py-1 text-xs">
+          <a className="text-accent hover:underline" href={back.href} onClick={(e) => { e.preventDefault(); go(back.href); }}>← Back to {back.title}</a>
+        </nav>
       )}
       <FilterBar
         // a what-if value always shows, at its default when unset (CWBA-148); clearing it goes back to the default

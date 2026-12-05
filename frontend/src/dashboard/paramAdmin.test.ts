@@ -55,8 +55,12 @@ describe('editing parameters', () => {
     expect(renameParam(spec, 'period', 'when').time?.parameter).toBe('when');
     // a Pentaho content widget it is passed to (CWBA-200)
     const withContent = { ...spec, widgets: [...spec.widgets, widget({ id: 'r', type: 'embed', title: 'Report', path: '/r.prpt', contentParams: [{ parameter: 'territory', name: 'sMarket' }] })] };
-    expect(usageText(paramUsage(withContent, 'territory'))).toContain('passed to “Report”');
+    expect(usageText(paramUsage(withContent, 'territory'))).toContain('passed on by “Report”');
     expect(renameParam(withContent, 'territory', 'region').widgets.at(-1)?.contentParams).toEqual([{ parameter: 'region', name: 'sMarket' }]);
+    // carried to a linked dashboard (CWBA-155)
+    const withLink = { ...spec, widgets: [...spec.widgets, widget({ id: 'l', type: 'analysis', title: 'Map', clickOpen: { path: '/d.xboard', parameter: 'country', carry: ['territory'] } })] };
+    expect(isUnused(paramUsage({ ...withLink, parameters: [...withLink.parameters] }, 'territory'))).toBe(false);
+    expect(renameParam(withLink, 'territory', 'region').widgets.at(-1)?.clickOpen).toEqual({ path: '/d.xboard', parameter: 'country', carry: ['region'] });
   });
 
   it('refuses bad names, taken names and renaming a what-if value', () => {

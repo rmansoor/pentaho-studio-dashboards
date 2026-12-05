@@ -6,7 +6,7 @@ import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Field, Modal, Select, Toggle, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { CHART_TYPES } from '@studio/common/lib/chart';
-import type { AnalysisSpec, BindingTarget, ContentParamMapping, KpiConfig, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
+import type { AnalysisSpec, BindingTarget, ContentParamMapping, KpiConfig, WidgetLink, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
 import { narrowingProblem, paramSources, wouldCycle } from './cascade';
 import { isValueControl, normalizeRange, rangeProblem } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
@@ -97,6 +97,7 @@ export function WidgetSettings({
       {w.type === 'kpi' && w.path && <KpiSettings w={w} patch={patch} />}
       {w.type === 'prompt' && w.prompt && <NarrowedBy w={w} dashboard={dashboard} deps={deps} setDeps={setDeps} />}
       {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') && w.path && <BindingSettings w={w} patch={patch} paramNames={paramNames} dashboard={dashboard} />}
+      {(w.type === 'analysis' || w.type === 'report') && w.path && <LinkSettings w={w} patch={patch} paramNames={paramNames} />}
       {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report' || w.type === 'embed') && (
         <Field label="Auto refresh" hint="Re-runs only this widget. The whole-dashboard interval is in the toolbar.">
           <Select
@@ -423,6 +424,55 @@ function ContentParamSettings({ w, patch, paramNames, dashboard }: { w: Dashboar
         <Button size="sm" variant="ghost" disabled={!paramNames.length} onClick={add}><Plus size={14} /> Pass a filter</Button>
         <Toggle checked={!!w.hideContentPrompts} onChange={(v) => patch({ hideContentPrompts: v || undefined })} label="Hide the content's own prompts" />
       </div>
+    </div>
+  );
+}
+
+/** Linked dashboards (CWBA-155): which dashboard a click on a member or a row opens, filtered to it. */
+function LinkSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (p: Partial<DashboardWidget>) => void; paramNames: string[] }) {
+  const [pick, setPick] = useState(false);
+  const link = w.clickOpen;
+  const target = useSpecFile<DashboardSpec>(link?.path);
+  const targetParams = (target.data?.parameters ?? []).map((p) => p.name);
+  const set = (l: Partial<WidgetLink>) => patch({ clickOpen: { path: '', parameter: '', ...link, ...l } });
+  const carry = link?.carry ?? [];
+  return (
+    <div className="mb-3 rounded-lg border border-line p-3">
+      <div className="mb-1 text-sm font-medium">Open a dashboard on click</div>
+      <p className="mb-2 text-xs text-ink-soft">Clicking a {w.type === 'report' ? 'row' : 'member or point'} offers to open another dashboard filtered to it.</p>
+      <div className="mb-2 flex gap-2">
+        <input className={cx(inputCls, 'font-mono text-xs')} readOnly aria-label="Linked dashboard" value={link?.path ?? ''} placeholder="No linked dashboard" />
+        <Button onClick={() => setPick(true)}>Browse…</Button>
+        {link && <Button variant="ghost" onClick={() => patch({ clickOpen: undefined })}>Clear</Button>}
+      </div>
+      {link?.path && (
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="The clicked value sets its" hint={target.isError ? 'Its parameters couldn’t be read.' : targetParams.length ? undefined : 'It has no parameters yet.'}>
+            {targetParams.length ? (
+              <select className={inputCls} aria-label="Target parameter" value={link.parameter} onChange={(e) => set({ parameter: e.target.value })}>
+                {!targetParams.includes(link.parameter) && <option value={link.parameter}>{link.parameter || 'Choose…'}</option>}
+                {target.data!.parameters.map((p) => <option key={p.name} value={p.name}>{p.label && p.label !== p.name ? `${p.label} (${p.name})` : p.name}</option>)}
+              </select>
+            ) : (
+              <input className={cx(inputCls, 'font-mono text-xs')} aria-label="Target parameter" value={link.parameter} onChange={(e) => set({ parameter: e.target.value.replace(/[^\w-]/g, '') })} />
+            )}
+          </Field>
+          <Field label="Opens in">
+            <Select value={link.open ?? 'same'} onChange={(v) => set({ open: v === 'same' ? undefined : (v as WidgetLink['open']) })} options={[{ value: 'same', label: 'This tab, with a link back' }, { value: 'tab', label: 'A new tab' }, { value: 'panel', label: 'A side panel' }]} />
+          </Field>
+          {paramNames.length > 0 && (
+            <div className="col-span-2 text-xs">
+              <span className="mr-2 text-ink-soft">Also pass this dashboard’s</span>
+              {paramNames.map((n) => (
+                <label key={n} className="mr-3 inline-flex items-center gap-1">
+                  <input type="checkbox" checked={carry.includes(n)} onChange={(e) => set({ carry: e.target.checked ? [...carry, n] : carry.filter((x) => x !== n) })} /> {n}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <FileDialog open={pick} onOpenChange={setPick} mode="open" extensions={['xboard']} title="Choose a dashboard" onChoose={(p) => { setPick(false); set({ path: p }); }} />
     </div>
   );
 }
