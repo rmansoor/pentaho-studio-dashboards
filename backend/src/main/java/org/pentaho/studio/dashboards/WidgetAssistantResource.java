@@ -317,9 +317,23 @@ public class WidgetAssistantResource {
       LOG.info( "Ask dashboard: " + who + " on " + named + " asked " + asked + ", step " + step + " -> refused an unusable step" );
       return LoadTimeQueryResource.Reply.error( 422, e.getMessage() );
     } catch ( Exception e ) {
-      LOG.warn( "Ask dashboard: " + who + " on " + named + " asked " + asked + ", step " + step + " and it failed", e );
+      // the class and the service's status at WARN; the trace (whose messages can quote the service) only at DEBUG
+      LOG.warn( "Ask dashboard: " + who + " on " + named + " asked " + asked + ", step " + step + " and it failed (" + failure( e ) + ")" );
+      LOG.debug( "Ask dashboard: step " + step + " failed", e );
       return LoadTimeQueryResource.Reply.error( 502, "The assistant couldn't answer just now" + ( isAdmin ? ": " + e.getMessage() : ". Try again in a moment." ) );
     }
+  }
+
+  /** A failure as the WARN line shows it: its class, and the service's HTTP status when it gave one. */
+  static String failure( Exception e ) {
+    Integer status = null;
+    if ( e instanceof com.anthropic.errors.AnthropicServiceException ) {
+      status = ( (com.anthropic.errors.AnthropicServiceException) e ).statusCode();
+    } else if ( e.getMessage() != null ) {
+      java.util.regex.Matcher m = java.util.regex.Pattern.compile( "answered (\\d{3})" ).matcher( e.getMessage() );
+      status = m.find() ? Integer.valueOf( m.group( 1 ) ) : null;
+    }
+    return e.getClass().getSimpleName() + ( status != null ? ", status " + status : "" );
   }
 
   /**
