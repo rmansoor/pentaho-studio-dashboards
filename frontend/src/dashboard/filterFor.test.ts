@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CubeMeta, MetaModel } from '@studio/common/lib/types';
-import { addFilterFor, filterCandidates, paramNameFor, reachableWidgets, type WidgetSource } from './filterFor';
+import { addFilterFor, bindToExisting, filterCandidates, paramNameFor, reachableWidgets, type WidgetSource } from './filterFor';
 import { dashboard, widget } from './testFixtures';
 
 const lvl = (uniqueName: string, caption: string, depth: number) => ({ uniqueName, name: caption, caption, depth, levelType: 'Regular', cardinality: 4 });
@@ -71,5 +71,19 @@ describe('Add a filter for… (CWBA-203)', () => {
     const { spec: s2, widget: g } = addFilterFor(s1, country, [], 'p1');
     expect(s2.pages[0].layouts.lg.find((it) => it.i === g.id)).toMatchObject({ x: 4, y: 0 });
     expect(s2.pages[0].layouts.lg.find((it) => it.i === 'a')?.y).toBe(2);
+  });
+
+  it('connects widgets to the existing filter instead of adding a second one (CWBA-204)', () => {
+    const territory = filterCandidates(spec, sources)[0];
+    const reach = reachableWidgets(territory, sources);
+    const { spec: s1 } = addFilterFor({ ...spec, pages: [{ id: 'p1', title: 'P', layouts: { lg: [] } }] }, territory, reach.slice(0, 1), 'p1');
+    const again = filterCandidates(s1, sources)[0];
+    expect(again.existing).toEqual(['territory']);
+    const s2 = bindToExisting(s1, 'territory', reach);
+    expect(s2.parameters.map((p) => p.name)).toEqual(['territory']);
+    expect(s2.widgets.filter((w) => w.type === 'prompt')).toHaveLength(1);
+    expect(s2.widgets.filter((w) => (w.bindings ?? []).some((b) => b.parameter === 'territory')).map((w) => w.id)).toEqual(['a', 'r', 'k']);
+    // a widget already listening is left alone (no duplicate binding)
+    expect(s2.widgets.find((w) => w.id === 'a')?.bindings).toHaveLength(1);
   });
 });

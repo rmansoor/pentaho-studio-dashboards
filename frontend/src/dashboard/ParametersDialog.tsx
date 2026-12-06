@@ -4,7 +4,7 @@ import { Button, IconButton, Modal, cx, inputCls } from '@studio/common/componen
 import type { DashboardParamType, DashboardSpec } from '@studio/common/lib/types';
 import { addParam, isUnused, nameProblem, paramUsage, removeParams, renameParam, renameProblem, sameValues, setParamDefaults, setParamLabel, unusedParams, usageText } from './paramAdmin';
 import { valueText, type ParamState } from './params';
-import { addFilterFor } from './filterFor';
+import { addFilterFor, bindToExisting } from './filterFor';
 import { FilterPicker } from './FilterPicker';
 
 const TYPE: Record<DashboardParamType, string> = {
@@ -82,6 +82,10 @@ export function ParametersDialog({ open, onClose, spec, params, onApply, pageId 
       description="The values filters set and widgets listen to. Labels show in the filter chips and schedules; viewers start with the default."
       width={760}
       footer={
+        picking ? (
+          // choosing a filter (CWBA-204): one way out, back to the list; Apply returns there
+          <Button onClick={() => setPicking(false)}>Back to parameters</Button>
+        ) : (
         <>
           <div className="mr-auto flex items-center gap-2">
             {!picking && <Button size="sm" onClick={() => setPicking(true)}><ListFilter size={14} /> Add a filter for…</Button>}
@@ -99,8 +103,10 @@ export function ParametersDialog({ open, onClose, spec, params, onApply, pageId 
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" onClick={apply}>Apply</Button>
         </>
+        )
       }
     >
+      {!picking && (
       <label className="mb-3 flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium">Filters apply</span>
         <select
@@ -116,12 +122,12 @@ export function ParametersDialog({ open, onClose, spec, params, onApply, pageId 
         </select>
         <span className="text-xs text-ink-soft">Apply suits heavy dashboards: change several filters, then run the widgets once.</span>
       </label>
+      )}
       {picking ? (
         <FilterPicker
           spec={draft}
-          onCancel={() => setPicking(false)}
-          onAdd={(c, binds) => {
-            setDraft(addFilterFor(draft, c, binds, pageId ?? draft.pages[0]?.id).spec);
+          onAdd={(c, binds, reuse) => {
+            setDraft(reuse ? bindToExisting(draft, reuse, binds) : addFilterFor(draft, c, binds, pageId ?? draft.pages[0]?.id).spec);
             setPicking(false);
           }}
         />

@@ -104,6 +104,20 @@ export function reachableWidgets(c: FilterCandidate, sources: WidgetSource[]): {
   return out;
 }
 
+/**
+ * Connects widgets to a filter the dashboard already has (CWBA-204), instead of adding a second one for the same
+ * level or column. Widgets already listening to it are left as they are.
+ */
+export function bindToExisting(spec: DashboardSpec, parameter: string, binds: { widgetId: string; target: BindingTarget }[]): DashboardSpec {
+  const chosen = new Map(binds.map((b) => [b.widgetId, b.target]));
+  return {
+    ...spec,
+    widgets: spec.widgets.map((w) =>
+      chosen.has(w.id) && !(w.bindings ?? []).some((b) => b.parameter === parameter) ? { ...w, bindings: [...(w.bindings ?? []), { parameter, target: chosen.get(w.id)! }] } : w,
+    ),
+  };
+}
+
 /** A parameter name from a caption: "Product Line" → product_line, unique in the dashboard. */
 export function paramNameFor(spec: DashboardSpec, caption: string): string {
   const base = (caption.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'filter').replace(/^(\d)/, 'f_$1').slice(0, 40);

@@ -1,5 +1,7 @@
 package org.pentaho.studio.dashboards;
 
+import org.pentaho.platform.api.engine.IUserRoleListService;
+import java.util.function.Predicate;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.pentaho.platform.api.data.IDBDatasourceService;
 import org.pentaho.platform.api.engine.IAuthorizationPolicy;
@@ -304,7 +306,9 @@ final class LoadTimeQueries {
           }
           RepositoryFileAcl fileAcl = repo.getAcl( f.getId() );
           RepositoryFileAcl folderAcl = folder == null ? null : repo.getAcl( folder.getId() );
-          boolean ok = isAdminOnly( fileAcl, role ) && isAdminOnly( folderAcl, role );
+          Predicate<String> adminUser = name -> isAdminUser( name, role );
+          // with no entries, the owner still has full rights: it must be an administrator too (CWBA-205 review)
+          boolean ok = isAdminOnly( fileAcl, role ) && isAdminOnly( folderAcl, role ) && ownerIsAdmin( fileAcl, role, adminUser ) && ownerIsAdmin( folderAcl, role, adminUser );
           if ( !ok ) {
             // an untrusted settings file is ignored: say why, so it never fails silently (CWBA-205)
             LOG.warn( path + " is not administrators-only, so it is ignored until an administrator saves it again (file: " + describe( fileAcl )
@@ -340,12 +344,58 @@ final class LoadTimeQueries {
     };
   }
 
-  /** An ACL in a log line: whether it inherits, and its entries' recipients; nothing else. */
+  /**
+   * Whether an ACL's owner is an administrator. With no entries, the owner keeps full rights, so a file some other
+   * user created (an import, a restore) mustn't pass as administrators-only (CWBA-205 review).
+   */
+  static boolean ownerIsAdmin( RepositoryFileAcl acl, String role, Predicate<String> adminUser ) {
+    RepositoryFileSid owner = acl == null ? null : acl.getOwner();
+    if ( owner == null || owner.getName() == null ) {
+      return false;
+    }
+    return owner.getType() == RepositoryFileSid.Type.ROLE ? role.equals( owner.getName() ) : adminUser.test( owner.getName() );
+  }
+
+  /** The platform's own users (the system and the repository administrator), or a member of the administrator role. */
+  static boolean isAdminUser( String name, String role ) {
+    if ( SYSTEM_USERS.contains( name ) || name.equals( bean( "repositoryAdminUsername" ) ) ) {
+      return true;
+    }
+    try {
+      IUserRoleListService roles = PentahoSystem.get( IUserRoleListService.class );
+      List<String> of = roles == null ? null : roles.getRolesForUser( tenant(), name );
+      return of != null && of.contains( role );
+    } catch ( RuntimeException e ) {
+      LOG.warn( "Couldn't read the roles of " + name + ", so its files don't count as administrators-only", e );
+      return false;
+    }
+  }
+
+  /** This request's tenant, or the single default one. */
+  private static org.pentaho.platform.api.mt.ITenant tenant() {
+    org.pentaho.platform.api.mt.ITenant t = org.pentaho.platform.engine.core.system.TenantUtils.getCurrentTenant();
+    return t != null ? t : new org.pentaho.platform.core.mt.Tenant( org.pentaho.platform.engine.core.system.TenantUtils.getDefaultTenant(), true );
+  }
+
+  private static final Set<String> SYSTEM_USERS = Set.of( "system", "pentahoRepoAdmin" );
+
+  private static String bean( String name ) {
+    try {
+      return PentahoSystem.get( String.class, name, null );
+    } catch ( RuntimeException e ) {
+      return null;
+    }
+  }
+
+  /** An ACL in a log line: whether it inherits, its owner and its entries' recipients; nothing else. */
   static String describe( RepositoryFileAcl acl ) {
     if ( acl == null ) {
       return "none";
     }
     StringBuilder b = new StringBuilder( acl.isEntriesInheriting() ? "inherits" : "own" );
+    if ( acl.getOwner() != null ) {
+      b.append( ", owner " ).append( acl.getOwner().getName() );
+    }
     for ( RepositoryFileAce ace : acl.getAces() ) {
       b.append( ", " ).append( ace.getSid().getType() ).append( ' ' ).append( ace.getSid().getName() );
     }
