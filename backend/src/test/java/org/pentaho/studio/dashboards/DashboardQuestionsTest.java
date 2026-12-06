@@ -112,6 +112,9 @@ class DashboardQuestionsTest {
     String logged = DashboardQuestions.summary( Json.parse( answer( "1080741.27" ) ) );
     assertEquals( "answer, 1 figures", logged );
     assertFalse( logged.contains( "1080741" ) || logged.contains( "Sales fell" ) || logged.contains( "EMEA" ) );
+    // a failure at WARN is its class and status, not its message
+    assertEquals( "IllegalStateException, status 429", WidgetAssistantResource.failure( new IllegalStateException( "OpenAI answered 429: Rate limit, 1080741" ) ) );
+    assertEquals( "IllegalStateException", WidgetAssistantResource.failure( new IllegalStateException( "The assistant's answer was cut off." ) ) );
   }
 
   @Test
