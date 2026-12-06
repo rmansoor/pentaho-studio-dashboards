@@ -62,13 +62,23 @@ final class WidgetAssistant {
      * aggregated values (totals, changes, shares), not only names.
      */
     final boolean insightsSendData;
+    /**
+     * Viewers may ask a dashboard questions (CWBA-157). Off unless an administrator turns it on: answering sends the
+     * results of the queries it runs (aggregated values with their labels) to the service.
+     */
+    final boolean askSendsData;
 
     Settings( boolean enabled, String provider, String model, String anthropicKey, String openaiKey ) {
       this( enabled, provider, model, anthropicKey, openaiKey, false );
     }
 
     Settings( boolean enabled, String provider, String model, String anthropicKey, String openaiKey, boolean insightsSendData ) {
+      this( enabled, provider, model, anthropicKey, openaiKey, insightsSendData, false );
+    }
+
+    Settings( boolean enabled, String provider, String model, String anthropicKey, String openaiKey, boolean insightsSendData, boolean askSendsData ) {
       this.insightsSendData = insightsSendData;
+      this.askSendsData = askSendsData;
       this.enabled = enabled;
       this.provider = OPENAI.equals( provider ) ? OPENAI : ANTHROPIC;
       this.model = model == null || model.isBlank() ? ( ANTHROPIC.equals( this.provider ) ? DEFAULT_MODEL : "" ) : model.trim();
@@ -88,7 +98,8 @@ final class WidgetAssistant {
       JsonNode n = Json.parse( json );
       // "apiKey": the Anthropic key, as first stored
       return new Settings( n.path( "enabled" ).asBoolean( false ), Json.text( n, "provider", ANTHROPIC ), Json.text( n, "model", null ),
-        Json.text( n, "anthropicKey", Json.text( n, "apiKey", null ) ), Json.text( n, "openaiKey", null ), n.path( "insightsSendData" ).asBoolean( false ) );
+        Json.text( n, "anthropicKey", Json.text( n, "apiKey", null ) ), Json.text( n, "openaiKey", null ), n.path( "insightsSendData" ).asBoolean( false ),
+        n.path( "askSendsData" ).asBoolean( false ) );
     }
 
     /** The key of the chosen service. */
@@ -104,7 +115,7 @@ final class WidgetAssistant {
     String toJson() {
       ObjectNode o = Json.MAPPER.createObjectNode();
       o.put( "enabled", enabled ).put( "provider", provider ).put( "model", model ).put( "anthropicKey", anthropicKey ).put( "openaiKey", openaiKey )
-        .put( "insightsSendData", insightsSendData );
+        .put( "insightsSendData", insightsSendData ).put( "askSendsData", askSendsData );
       return o.toString();
     }
 
@@ -113,8 +124,10 @@ final class WidgetAssistant {
       Map<String, Object> m = new LinkedHashMap<>();
       m.put( "enabled", ready() );
       m.put( "insights", ready() && insightsSendData );
+      m.put( "ask", ready() && askSendsData );
       if ( admin ) {
         m.put( "insightsSendData", insightsSendData );
+        m.put( "askSendsData", askSendsData );
         m.put( "on", enabled );
         m.put( "provider", provider );
         m.put( "model", model );
@@ -138,7 +151,8 @@ final class WidgetAssistant {
       boolean clear = update.path( "clearKey" ).asBoolean( false );
       String a = ANTHROPIC.equals( p ) ? ( clear ? "" : key.isBlank() ? anthropicKey : key ) : anthropicKey;
       String o = OPENAI.equals( p ) ? ( clear ? "" : key.isBlank() ? openaiKey : key ) : openaiKey;
-      Settings next = new Settings( update.path( "enabled" ).asBoolean( enabled ), p, m, a, o, update.path( "insightsSendData" ).asBoolean( insightsSendData ) );
+      Settings next = new Settings( update.path( "enabled" ).asBoolean( enabled ), p, m, a, o, update.path( "insightsSendData" ).asBoolean( insightsSendData ),
+        update.path( "askSendsData" ).asBoolean( askSendsData ) );
       if ( next.enabled && next.model.isEmpty() ) {
         throw new IllegalArgumentException( "Name the OpenAI model to use" );
       }
@@ -171,19 +185,19 @@ final class WidgetAssistant {
     }
   }
 
-  private static Map<String, Object> str() {
+  static Map<String, Object> str() {
     return Map.of( "type", "string" );
   }
 
-  private static Map<String, Object> enumOf( Set<String> values ) {
+  static Map<String, Object> enumOf( Set<String> values ) {
     return values.isEmpty() || values.size() > MAX_ENUM ? str() : Map.of( "type", "string", "enum", new ArrayList<>( values ) );
   }
 
-  private static Map<String, Object> arrayOf( Map<String, Object> item ) {
+  static Map<String, Object> arrayOf( Map<String, Object> item ) {
     return Map.of( "type", "array", "items", item );
   }
 
-  private static Map<String, Object> object( Map<String, Object> props ) {
+  static Map<String, Object> object( Map<String, Object> props ) {
     Map<String, Object> o = new LinkedHashMap<>();
     o.put( "type", "object" );
     o.put( "properties", props );
@@ -192,7 +206,7 @@ final class WidgetAssistant {
     return o;
   }
 
-  private static Map<String, Object> nullable( Map<String, Object> schema ) {
+  static Map<String, Object> nullable( Map<String, Object> schema ) {
     return Map.of( "anyOf", List.of( schema, Map.of( "type", "null" ) ) );
   }
 
@@ -287,6 +301,17 @@ final class WidgetAssistant {
   static String message( String request, JsonNode catalog, JsonNode previous, String error ) {
     StringBuilder sb = new StringBuilder();
     sb.append( "Request: " ).append( request.trim() ).append( "\n\n" );
+    sb.append( catalogText( catalog ) );
+    if ( error != null && !error.isBlank() ) {
+      sb.append( "\nYour previous answer:\n" ).append( previous == null ? "(none)" : previous.toString() )
+        .append( "\nIt failed: " ).append( error.trim() ).append( '\n' );
+    }
+    return sb.toString();
+  }
+
+  /** A source's names as the model reads them: levels and measures of a cube, or a model's columns. */
+  static String catalogText( JsonNode catalog ) {
+    StringBuilder sb = new StringBuilder();
     if ( "olap".equals( Json.text( catalog, "kind", "" ) ) ) {
       sb.append( "Cube: " ).append( Json.text( catalog, "cube", "" ) ).append( "\nLevels (unique name | caption | hierarchy | date format):\n" );
       catalog.path( "levels" ).forEach( l -> sb.append( "- " ).append( Json.text( l, "u", "" ) ).append( " | " ).append( Json.text( l, "caption", "" ) )
@@ -297,10 +322,6 @@ final class WidgetAssistant {
       sb.append( "Model: " ).append( Json.text( catalog, "model", "" ) ).append( "\nColumns (category|id | caption | data type):\n" );
       catalog.path( "columns" ).forEach( c -> sb.append( "- " ).append( Json.text( c, "category", "" ) ).append( '|' ).append( Json.text( c, "id", "" ) )
         .append( " | " ).append( Json.text( c, "caption", "" ) ).append( " | " ).append( Json.text( c, "dataType", "" ) ).append( '\n' ) );
-    }
-    if ( error != null && !error.isBlank() ) {
-      sb.append( "\nYour previous answer:\n" ).append( previous == null ? "(none)" : previous.toString() )
-        .append( "\nIt failed: " ).append( error.trim() ).append( '\n' );
     }
     return sb.toString();
   }

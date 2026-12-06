@@ -20,6 +20,10 @@ export interface AssistantStatus {
   insights?: boolean;
   /** Administrators only: that switch as set. */
   insightsSendData?: boolean;
+  /** Viewers may ask dashboards questions (CWBA-157). */
+  ask?: boolean;
+  /** Administrators: the switch behind `ask` (it sends query results to the service). */
+  askSendsData?: boolean;
   /** Administrators only: the switch, the service and model, whether the service's key (and each service's) is saved. */
   on?: boolean;
   provider?: Provider;
@@ -40,7 +44,7 @@ const base = () => `${pluginApi('dashboard')}/assistant`;
 
 export const assistantApi = {
   status: () => getJson<AssistantStatus>(`${base()}/status`),
-  async save(settings: { enabled: boolean; provider: Provider; model: string; insightsSendData: boolean; apiKey?: string; clearKey?: boolean }): Promise<AssistantStatus> {
+  async save(settings: { enabled: boolean; provider: Provider; model: string; insightsSendData: boolean; askSendsData?: boolean; apiKey?: string; clearKey?: boolean }): Promise<AssistantStatus> {
     const res = await send('PUT', `${base()}/settings`, { body: JSON.stringify(settings), headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new ApiError(res.status, (json as { error?: string }).error ?? `${res.status} ${res.statusText}`);
@@ -54,6 +58,9 @@ export const assistantApi = {
    * the template from them and checks the wording's numbers; `worded: false` means the template came back.
    */
   insight: (body: { measure: string; unit: string | null; facts: unknown[] }) => postJson<{ text: string; worded: boolean }>(`${base()}/insight`, body),
+  /** Ask this dashboard (CWBA-157): the next step for a question, given the steps so far and their results. */
+  ask: (body: { question: string; source: { kind: 'olap'; catalog: string; cube: string }; context: unknown; steps: unknown[] }) =>
+    postJson<{ step: import('./askDashboard').AskStep }>(`${base()}/ask`, body),
 };
 
 // ------------------------------------------------------------------ the source
