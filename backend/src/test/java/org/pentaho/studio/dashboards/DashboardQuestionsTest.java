@@ -106,6 +106,15 @@ class DashboardQuestionsTest {
   }
 
   @Test
+  void theLogSeesOnlyWhatAStepAsksNotItsAnswer() {
+    String withFilter = QUERY_STEP.replace( "\"filters\":[]", "\"filters\":[{\"level\":\"[Markets].[Territory]\",\"members\":[\"EMEA\"],\"exclude\":false}]" );
+    assertEquals( "query, q1 on [Time].[Quarters] [Measures].[Sales] [Markets].[Territory], 0 figures", DashboardQuestions.summary( Json.parse( withFilter ) ) );
+    String logged = DashboardQuestions.summary( Json.parse( answer( "1080741.27" ) ) );
+    assertEquals( "answer, 1 figures", logged );
+    assertFalse( logged.contains( "1080741" ) || logged.contains( "Sales fell" ) || logged.contains( "EMEA" ) );
+  }
+
+  @Test
   void theEndpointIsOffUntilAnAdministratorAllowsIt() {
     WidgetAssistantTest.MemoryStore store = new WidgetAssistantTest.MemoryStore();
     store.json = new WidgetAssistant.Settings( true, "openai", "gpt-x", "", "sk-test", false, false ).toJson();

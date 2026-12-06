@@ -306,17 +306,18 @@ public class WidgetAssistantResource {
         ? LoadTimeQueryResource.Reply.error( 403, "You can't open that source." )
         : LoadTimeQueryResource.Reply.error( 502, "The source couldn't be read just now" + ( isAdmin ? ": " + e.getMessage() : "." ) );
     }
-    String asked = WidgetAssistant.oneLine( question.trim() );
+    // logged as metadata only: the question, the answer and the figures are the viewer's data and stay out of the log
+    String asked = "a " + question.trim().length() + "-character question";
     int step = steps.size() + 1;
     try {
       JsonNode next = DashboardQuestions.next( models.apply( s ), question, catalog, in.path( "context" ), steps );
-      LOG.info( "Ask dashboard: " + who + " on " + named + " asked \"" + asked + "\" step " + step + " -> " + WidgetAssistant.oneLine( next.toString() ) );
+      LOG.info( "Ask dashboard: " + who + " on " + named + " asked " + asked + ", step " + step + " -> " + DashboardQuestions.summary( next ) );
       return new LoadTimeQueryResource.Reply( 200, Map.of( "step", next ) );
     } catch ( WidgetAssistant.Unusable e ) {
-      LOG.info( "Ask dashboard: " + who + " on " + named + " asked \"" + asked + "\" step " + step + " -> " + WidgetAssistant.oneLine( e.getMessage() ) );
+      LOG.info( "Ask dashboard: " + who + " on " + named + " asked " + asked + ", step " + step + " -> refused an unusable step" );
       return LoadTimeQueryResource.Reply.error( 422, e.getMessage() );
     } catch ( Exception e ) {
-      LOG.warn( "Ask dashboard: " + who + " on " + named + " asked \"" + asked + "\" and it failed", e );
+      LOG.warn( "Ask dashboard: " + who + " on " + named + " asked " + asked + ", step " + step + " and it failed", e );
       return LoadTimeQueryResource.Reply.error( 502, "The assistant couldn't answer just now" + ( isAdmin ? ": " + e.getMessage() : ". Try again in a moment." ) );
     }
   }

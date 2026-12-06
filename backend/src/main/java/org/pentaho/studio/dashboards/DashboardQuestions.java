@@ -290,6 +290,24 @@ final class DashboardQuestions {
   }
 
   /**
+   * A step as the log shows it: its action, the fields its queries use and how many figures it gives. Never the
+   * answer's text or its values, which are the viewer's data.
+   */
+  static String summary( JsonNode step ) {
+    StringBuilder out = new StringBuilder( Json.text( step, "action", "?" ) );
+    for ( JsonNode q : step.path( "queries" ) ) {
+      Set<String> fields = new java.util.LinkedHashSet<>();
+      for ( String key : List.of( "rows", "columns", "measures" ) ) {
+        q.path( "query" ).path( key ).forEach( f -> fields.add( f.asText() ) );
+      }
+      q.path( "query" ).path( "filters" ).forEach( f -> fields.add( Json.text( f, "level", "" ) ) );
+      fields.remove( "" );
+      out.append( ", " ).append( WidgetAssistant.oneLine( Json.text( q, "id", "?" ) ) ).append( " on " ).append( WidgetAssistant.oneLine( String.join( " ", fields ) ) );
+    }
+    return out.append( ", " ).append( step.path( "figures" ).size() ).append( " figures" ).toString();
+  }
+
+  /**
    * Whether a request's steps stay within the limits: steps, queries per step, result rows and columns, cell length.
    * Null when they do; otherwise why not.
    */
