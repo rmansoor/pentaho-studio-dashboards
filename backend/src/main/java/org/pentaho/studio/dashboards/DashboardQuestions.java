@@ -320,6 +320,10 @@ final class DashboardQuestions {
         if ( whole == null ) {
           return "op share names a column that query's results don't have.";
         }
+        double part = of.get( 0 );
+        if ( whole.stream().noneMatch( v -> Math.abs( v - part ) <= 1e-9 * Math.max( 1, Math.abs( v ) ) ) ) {
+          return "op share's value isn't in the column it's a share of.";
+        }
         double total = whole.stream().mapToDouble( Double::doubleValue ).sum();
         if ( total == 0 ) {
           return "op share divides by zero.";
