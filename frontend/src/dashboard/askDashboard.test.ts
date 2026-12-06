@@ -3,7 +3,7 @@ import type { CellSetJson } from '@studio/common/lib/types';
 import { askDashboard, asWidgetSpec, cubeFilters, resultOf, MAX_ROWS, type AskStep } from './askDashboard';
 import { META, TERRITORY, dashboard, widget } from './testFixtures';
 
-const m = (u: string, c: string, l = '') => ({ u, c, l });
+const m = (u: string, c: string, l = '') => ({ u, c, l, h: '', d: 0 });
 const CELLS: CellSetJson = {
   columns: [[m('[Measures].[Sales]', 'Sales')]],
   rows: [[m('[Time].[2004].[QTR1]', 'QTR1')], [m('[Time].[2004].[QTR2]', 'QTR2')]],
