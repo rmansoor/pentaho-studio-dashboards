@@ -164,6 +164,7 @@ export function arithmetic(f: AskFigure): string {
     case 'ratio': return `${a} ÷ ${b}`;
     case 'percent': return `${a} as a % of ${b}`;
     case 'percent_change': return `% change from ${b} to ${a}`;
+    case 'share': return `${a} as a % of the ${f.column} total`;
     case 'total': return `total of ${f.column}`;
     case 'max': return `highest ${f.column}`;
     case 'min': return `lowest ${f.column}`;
@@ -181,7 +182,7 @@ function AnswerCard({ answer, onAdd }: { answer: Answer; onAdd: (q: RanQuery) =>
         <ul className="space-y-0.5 text-xs" aria-label="Figures">
           {answer.figures.map((f, i) => (
             <li key={i}>
-              <span className="font-medium tabular-nums">{fmt(f.value)}{f.op === 'percent' || f.op === 'percent_change' ? '%' : ''}</span>{' '}
+              <span className="font-medium tabular-nums">{fmt(f.value)}{f.op === 'percent' || f.op === 'percent_change' || f.op === 'share' ? '%' : ''}</span>{' '}
               <span className="text-ink-soft">{f.label}{arithmetic(f) && <> · <span className="tabular-nums">{arithmetic(f)}</span></>} · from “{titleOf(f.query)}”</span>
             </li>
           ))}
