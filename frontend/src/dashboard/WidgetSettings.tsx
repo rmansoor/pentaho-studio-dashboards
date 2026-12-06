@@ -8,7 +8,7 @@ import { metaApi, olapApi } from '@studio/common/lib/api';
 import { CHART_TYPES } from '@studio/common/lib/chart';
 import type { AnalysisSpec, BindingTarget, ContentParamMapping, KpiConfig, WidgetLink, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
 import { narrowingProblem, paramSources, wouldCycle } from './cascade';
-import { isReport } from './links';
+import { isAnalysis, isReport } from './links';
 import { isValueControl, normalizeRange, rangeProblem } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { hasParameterDefinition, loadContentParams } from './contentParams';
@@ -445,6 +445,11 @@ function ContentParamSettings({ w, patch, paramNames, dashboard }: { w: Dashboar
   );
 }
 
+/** An analysis's prompts as link targets (CWBA-202): its "Ask viewers" member filters, by filter id. */
+function analysisPrompts(spec: AnalysisSpec): { name: string; label?: string }[] {
+  return (spec.filters ?? []).flatMap((f) => (f.kind === 'members' && f.prompt ? [{ name: f.id, label: f.prompt.label }] : []));
+}
+
 /** A report's prompts as link targets: by filter id, or a query report's parameters by name (CWBA-201). */
 function reportPrompts(spec: ReportSpec): { name: string; label?: string }[] {
   const source = (spec as { source?: { params?: { name: string; label?: string }[] } }).source;
@@ -460,32 +465,35 @@ function LinkSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (p:
   const [pick, setPick] = useState(false);
   const link = w.clickOpen;
   const report = !!link?.path && isReport(link.path);
-  const target = useSpecFile<DashboardSpec | ReportSpec>(link?.path);
+  const analysis = !!link?.path && isAnalysis(link.path);
+  const target = useSpecFile<DashboardSpec | ReportSpec | AnalysisSpec>(link?.path);
   // a dashboard's parameters, or a report's prompts (a query report's are its query parameters, CWBA-104)
   const choices: { name: string; label?: string }[] = !target.data
     ? []
     : report
       ? reportPrompts(target.data as ReportSpec)
+      : analysis
+        ? analysisPrompts(target.data as AnalysisSpec)
       : ((target.data as DashboardSpec).parameters ?? []).map((p) => ({ name: p.name, label: p.label }));
   const targetParams = choices.map((p) => p.name);
   const set = (l: Partial<WidgetLink>) => patch({ clickOpen: { path: '', parameter: '', ...link, ...l } });
   const carry = link?.carry ?? [];
   return (
     <div className="mb-3 rounded-lg border border-line p-3">
-      <div className="mb-1 text-sm font-medium">Open a dashboard or report on click</div>
-      <p className="mb-2 text-xs text-ink-soft">Clicking a {w.type === 'report' ? 'row' : 'member or point'} offers to open another dashboard, or a report, filtered to it.</p>
+      <div className="mb-1 text-sm font-medium">Open a dashboard, analysis or report on click</div>
+      <p className="mb-2 text-xs text-ink-soft">Clicking a {w.type === 'report' ? 'row' : 'member or point'} offers to open another dashboard, an analysis or a report, filtered to it.</p>
       <div className="mb-2 flex gap-2">
-        <input className={cx(inputCls, 'font-mono text-xs')} readOnly aria-label="Linked dashboard or report" value={link?.path ?? ''} placeholder="No linked dashboard or report" />
+        <input className={cx(inputCls, 'font-mono text-xs')} readOnly aria-label="Linked dashboard, analysis or report" value={link?.path ?? ''} placeholder="No linked dashboard, analysis or report" />
         <Button onClick={() => setPick(true)}>Browse…</Button>
         {link && <Button variant="ghost" onClick={() => patch({ clickOpen: undefined })}>Clear</Button>}
       </div>
       {link?.path && (
         <div className="grid grid-cols-2 gap-2">
-          <Field label={report ? 'The clicked value sets its prompt' : 'The clicked value sets its'} hint={target.isError ? `Its ${report ? 'prompts' : 'parameters'} couldn’t be read.` : targetParams.length ? undefined : `It has no ${report ? 'prompts' : 'parameters'} yet.`}>
+          <Field label={report || analysis ? 'The clicked value sets its prompt' : 'The clicked value sets its'} hint={target.isError ? `Its ${report || analysis ? 'prompts' : 'parameters'} couldn’t be read.` : targetParams.length ? undefined : analysis ? 'It has no prompts yet: in the analysis, mark a filter “Ask viewers”.' : `It has no ${report ? 'prompts' : 'parameters'} yet.`}>
             {targetParams.length ? (
               <select className={inputCls} aria-label="Target parameter" value={link.parameter} onChange={(e) => set({ parameter: e.target.value })}>
                 {!targetParams.includes(link.parameter) && <option value={link.parameter}>{link.parameter || 'Choose…'}</option>}
-                {choices.map((p) => <option key={p.name} value={p.name}>{report ? p.label || p.name : p.label && p.label !== p.name ? `${p.label} (${p.name})` : p.name}</option>)}
+                {choices.map((p) => <option key={p.name} value={p.name}>{report || analysis ? p.label || p.name : p.label && p.label !== p.name ? `${p.label} (${p.name})` : p.name}</option>)}
               </select>
             ) : (
               <input className={cx(inputCls, 'font-mono text-xs')} aria-label="Target parameter" value={link.parameter} onChange={(e) => set({ parameter: e.target.value.replace(/[^\w-]/g, '') })} />
@@ -506,7 +514,7 @@ function LinkSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (p:
           )}
         </div>
       )}
-      <FileDialog open={pick} onOpenChange={setPick} mode="open" extensions={['xboard', 'xtable']} title="Choose a dashboard or report" onChoose={(p) => { setPick(false); set({ path: p }); }} />
+      <FileDialog open={pick} onOpenChange={setPick} mode="open" extensions={['xboard', 'xview', 'xtable']} title="Choose a dashboard, analysis or report" onChoose={(p) => { setPick(false); set({ path: p }); }} />
     </div>
   );
 }

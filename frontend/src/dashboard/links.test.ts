@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
-import { backLink, dashboardUrl, fileTitle, go, isReport, linkLabel, linkUrl, reportValue } from './links';
+import { backLink, dashboardUrl, fileTitle, go, isReport, linkLabel, linkUrl, reportValue, isAnalysis } from './links';
 import { readUrlParams } from './urlState';
 
 const EMEA = { u: '[Markets].[EMEA]', c: 'EMEA' };
@@ -70,5 +70,14 @@ describe('linked dashboards (CWBA-155)', () => {
     expect(hs.getAll('f.years')).toEqual(['2004']);
     // the report shows the way back too
     expect(backLink(url.hash)).toEqual(from);
+  });
+
+  it('opens an analysis in its own app with the value for its prompt (CWBA-202)', () => {
+    expect(isAnalysis('/public/Sales.xview')).toBe(true);
+    expect(dashboardUrl('/public/Sales.xview', '#f.territory=x', DEV)).toBe('http://localhost:5179/pentaho/api/repos/:public:Sales.xview/xview.view#f.territory=x');
+    const url = linkUrl({ path: '/public/Sales.xview', parameter: 'territory', carry: ['years'] }, EMEA, { years: [Y2004] });
+    expect(new URL(url).pathname).toMatch(/\/api\/repos\/:public:Sales\.xview\/xview\.view$/);
+    // member unique names, in the dashboards' form, which the analysis reads and checks
+    expect(decodeURIComponent(new URL(url).hash)).toBe('#f.years=[Time].[2004]&f.territory=[Markets].[EMEA]');
   });
 });
