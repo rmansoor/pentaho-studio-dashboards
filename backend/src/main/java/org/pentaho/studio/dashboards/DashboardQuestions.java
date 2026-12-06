@@ -30,7 +30,7 @@ final class DashboardQuestions {
   static final int MAX_FIGURES = 12;
   static final int MAX_TEXT = 3000;
   /** How a figure comes from its query: copied, worked out from named values, or from a whole column. */
-  static final List<String> OPS = List.of( "value", "difference", "sum", "ratio", "percent", "percent_change", "total", "max", "min" );
+  static final List<String> OPS = List.of( "value", "difference", "sum", "ratio", "percent", "percent_change", "share", "total", "max", "min" );
 
   static final String INSTRUCTIONS = String.join( "\n",
     "You answer a business user's question about a dashboard built on an OLAP cube. The message lists the cube's levels",
@@ -48,7 +48,9 @@ final class DashboardQuestions {
     "  - op \"value\": a number the query returned. of empty, column null.",
     "  - a number you work out from that query's values says how: op \"difference\" (of [a, b]: a - b), \"sum\" (of: two",
     "    or more values), \"ratio\" (of [a, b]: a / b), \"percent\" (of [part, whole]: 100 * part / whole, a share),",
-    "    \"percent_change\" (of [new, old]: 100 * (new - old) / old). Each value in of is exactly as the query returned it.",
+    "    \"percent_change\" (of [new, old]: 100 * (new - old) / old), \"share\" (of [part] and column: 100 * part / the",
+    "    column's total, when the results have no total row). Each value in of is exactly as the query returned it.",
+    "    Round a worked-out value to two decimals; it's checked to the decimals you give.",
     "  - op \"total\": the sum of a result column (column: its name as the results show it). of empty.",
     "  - op \"max\" / \"min\": the highest or lowest value in a result column (column: its name). of empty.",
     "  Every figure is recomputed from the results; one that doesn't match comes back to you. Leave queries empty.",
@@ -59,8 +61,9 @@ final class DashboardQuestions {
     "- Only state numbers that the query results show. If the data can't answer the question, say so in text with",
     "  action \"answer\", and put what's missing in problem.",
     "- Prefer one query that shows the comparison (for example months on the rows) to several narrow ones.",
-    "- Highest, lowest and top questions: back the claim with a figure of op \"max\" or \"min\" on the column you",
-    "  compared, or ask a query with top so the result comes ranked.",
+    "- Highest, lowest, most, least and top: any such claim needs a figure of op \"max\" or \"min\" on the column you",
+    "  compared, over a result that holds every candidate (not one already narrowed to the answer). For \"top N\", ask",
+    "  a query with top N, and back the first with op \"max\".",
     "- Row labels can repeat across periods (Jan of each year); a label then carries its path (\"2004 QTR1\").",
     "- \"Why\" questions: show what changed and where (which territory, product line or customer moved the most), and",
     "  say plainly that the data shows what happened, not the reason behind it.",
@@ -309,6 +312,21 @@ final class DashboardQuestions {
         }
         got = of.stream().mapToDouble( Double::doubleValue ).sum();
         break;
+      case "share": {
+        List<Double> whole = column( result, Json.text( figure, "column", "" ) );
+        if ( of.size() != 1 ) {
+          return "op share takes one value in of, and the column it's a share of.";
+        }
+        if ( whole == null ) {
+          return "op share names a column that query's results don't have.";
+        }
+        double total = whole.stream().mapToDouble( Double::doubleValue ).sum();
+        if ( total == 0 ) {
+          return "op share divides by zero.";
+        }
+        got = 100 * of.get( 0 ) / total;
+        break;
+      }
       case "total":
       case "max":
       case "min":

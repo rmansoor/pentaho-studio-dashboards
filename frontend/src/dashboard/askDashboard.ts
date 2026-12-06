@@ -27,7 +27,7 @@ export interface AskFigure {
   label: string;
   value: string;
   query: string;
-  op?: 'value' | 'difference' | 'sum' | 'ratio' | 'percent' | 'percent_change' | 'total' | 'max' | 'min';
+  op?: 'value' | 'difference' | 'sum' | 'ratio' | 'percent' | 'percent_change' | 'share' | 'total' | 'max' | 'min';
   of?: string[];
   column?: string | null;
 }

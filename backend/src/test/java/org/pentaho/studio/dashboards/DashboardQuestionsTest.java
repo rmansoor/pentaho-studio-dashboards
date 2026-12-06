@@ -95,6 +95,13 @@ class DashboardQuestionsTest {
     assertNull( DashboardQuestions.backed( fig( "1988679.07", "total", "[]", "Sales" ), r ) );
     assertNull( DashboardQuestions.backed( fig( "1111260.1", "max", "[]", "sales" ), r ) );
     assertNull( DashboardQuestions.backed( fig( "0.79", "ratio", "[\"877418.97\",\"1111260.1\"]", null ), r ) );
+    // a share of a column's total, when the results have no total row (Q6)
+    assertNull( DashboardQuestions.backed( fig( "44.12", "share", "[\"877418.97\"]", "Sales" ), r ) );
+    assertTrue( DashboardQuestions.backed( fig( "45.12", "share", "[\"877418.97\"]", "Sales" ), r ).contains( "gives" ) );
+    assertTrue( DashboardQuestions.backed( fig( "44.12", "share", "[\"877418.97\"]", "Units" ), r ).contains( "column" ) );
+    // a value rounded to two decimals passes where the model's long arithmetic would not (Q8)
+    assertNull( DashboardQuestions.backed( fig( "233841.13", "difference", "[\"1111260.1\",\"877418.97\"]", null ), r ) );
+    assertTrue( DashboardQuestions.backed( fig( "233841.1290000001", "difference", "[\"1111260.1\",\"877418.97\"]", null ), r ).contains( "gives" ) );
     // the same number with wrong or unreturned sources is refused
     assertTrue( DashboardQuestions.backed( fig( "233841.13", "difference", "[\"1111260.1\",\"877419\"]", null ), r ).contains( "gives" ),
       "a source rounded to whole units is still a returned value, but then the difference doesn't come out" );
