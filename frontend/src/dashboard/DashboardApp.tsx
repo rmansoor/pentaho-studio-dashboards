@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
   Copy,
@@ -27,6 +27,7 @@ import {
   Monitor,
   RotateCcw,
   SlidersHorizontal,
+  MessageCircleQuestion,
   Smartphone,
   Tablet,
   X,
@@ -65,6 +66,8 @@ import { FreshnessContext, STALE_CHOICES, createFreshnessStore, sourceLoadLabel,
 import { SourceLoadDialog } from './SourceLoadDialog';
 import { ParametersDialog } from './ParametersDialog';
 import { AddFilterDialog } from './FilterPicker';
+import { AskPanel } from './AskPanel';
+import { assistantApi } from './assistant';
 import { appliesOnButton, changed, drop, hold, shown } from './pending';
 import { backLink, go } from './links';
 import { ensureParam, initialParams, interpolateTitle, setParamType, type ParamState } from './params';
@@ -138,6 +141,9 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const [starterOpen, setStarterOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [filterForOpen, setFilterForOpen] = useState(false);
+  // ask this dashboard (CWBA-157): shown when an administrator allowed it
+  const assistantStatus = useQuery({ queryKey: ['assistant-status'], queryFn: assistantApi.status, staleTime: 60_000, retry: false });
+  const [askOpen, setAskOpen] = useState(false);
   // opened from a linked dashboard in this tab (CWBA-155): the way back, read once
   const [back] = useState(() => backLink(window.location.hash));
   const qc = useQueryClient();
@@ -401,6 +407,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           <>
             {file.path && <ViewsMenu path={file.path} spec={spec} params={params} setAll={setAllParams} pageId={pageId} setPage={setPageChoice} />}
             <IconButton label={copied ? 'Link copied' : 'Copy link to this view (with filters)'} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
+            {assistantStatus.data?.ask && <IconButton label="Ask this dashboard" active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
             <IconButton label="Refresh all" onClick={refreshAll}><RefreshCw size={16} /></IconButton>
           </>
         }
@@ -609,6 +616,19 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           set(() => next);
           setSettings(widget);
           if (note) toast(note);
+        }}
+      />
+      <AskPanel
+        open={askOpen}
+        onClose={() => setAskOpen(false)}
+        spec={spec}
+        params={widgetParams}
+        folder={file.path ? file.path.slice(0, file.path.lastIndexOf('/')) || null : null}
+        onCreated={(made) => {
+          const { spec: next } = addToSpec(spec, { type: 'analysis', title: made.title, showTitle: true, path: made.path, bindings: made.bindings }, { w: 6, h: 8 }, pageId);
+          set(() => next);
+          setMode('edit');
+          toast(`“${made.title}” added. Save the dashboard to keep it.`);
         }}
       />
       <AddFilterDialog open={filterForOpen} onClose={() => setFilterForOpen(false)} spec={spec} pageId={pageId} onAdded={(next) => set(() => next)} />

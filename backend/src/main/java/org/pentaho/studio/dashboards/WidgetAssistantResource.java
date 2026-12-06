@@ -237,6 +237,90 @@ public class WidgetAssistantResource {
     }
   }
 
+  /** Model calls one user may make in an hour asking dashboards questions (each step is a call). */
+  static final int ASK_HOURLY_LIMIT = 60;
+  static final Quota ASK_QUOTA = new Quota( ASK_HOURLY_LIMIT, System::currentTimeMillis );
+  /** A question's request, steps and results included. */
+  static final int MAX_ASK_BODY = 200_000;
+
+  /**
+   * Ask this dashboard (CWBA-157): {@code {question, source, context, steps}} to the next step, either
+   * {@code {action: "query", queries}} for the browser to run as the user, or {@code {action: "answer", text, figures}}.
+   * Off unless an administrator turned on "Let viewers ask dashboards" (it sends query results, not only names). The
+   * cube is described here, as the user; queries name only its fields, and an answer's figures must be values the
+   * queries returned. Every step is logged and counts toward the user's hourly asks.
+   */
+  @POST
+  @Path( "/ask" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response ask( String body ) {
+    return ask( body, admin.getAsBoolean(), ASK_QUOTA ).response();
+  }
+
+  LoadTimeQueryResource.Reply ask( String body, boolean isAdmin, Quota askQuota ) {
+    WidgetAssistant.Settings s;
+    try {
+      s = settings();
+    } catch ( Exception e ) {
+      return LoadTimeQueryResource.Reply.error( 503, "The assistant isn't available" );
+    }
+    if ( !s.ready() || !s.askSendsData ) {
+      return LoadTimeQueryResource.Reply.error( 403, "Asking dashboards is turned off. An administrator can turn it on." );
+    }
+    if ( body == null || body.length() > MAX_ASK_BODY ) {
+      return LoadTimeQueryResource.Reply.error( 413, "That question carries too much data." );
+    }
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return LoadTimeQueryResource.Reply.error( 400, "Couldn't read the request" );
+    }
+    String question = Json.text( in, "question", "" );
+    JsonNode source = in.path( "source" );
+    JsonNode steps = in.path( "steps" );
+    String who = user.get();
+    if ( !"olap".equals( Json.text( source, "kind", "" ) ) ) {
+      return LoadTimeQueryResource.Reply.error( 400, "Questions work on a dashboard's cube" );
+    }
+    String named = WidgetAssistant.oneLine( Json.text( source, "catalog", "" ) + " / " + Json.text( source, "cube", "" ) );
+    if ( question.length() > WidgetAssistant.MAX_REQUEST ) {
+      return LoadTimeQueryResource.Reply.error( 422, "That question is too long (at most " + WidgetAssistant.MAX_REQUEST + " characters)." );
+    }
+    String big = DashboardQuestions.tooBig( steps );
+    if ( big != null ) {
+      LOG.info( "Ask dashboard: refused " + who + " on " + named + ": " + big );
+      return LoadTimeQueryResource.Reply.error( 413, "That question went beyond the limits (" + big + ")." );
+    }
+    if ( !askQuota.take( who ) ) {
+      LOG.info( "Ask dashboard: refused " + who + " on " + named + ": over " + ASK_HOURLY_LIMIT + " steps an hour" );
+      return LoadTimeQueryResource.Reply.error( 429, "You've asked " + ASK_HOURLY_LIMIT + " times in the last hour. Try again later." );
+    }
+    JsonNode catalog;
+    try {
+      catalog = WidgetAssistant.cubeCatalog( describer.describe( "olap", source ) );
+    } catch ( PluginQueries.Failure e ) {
+      LOG.info( "Ask dashboard: refused " + who + " on " + named + ": the source couldn't be described (" + e.status + ")" );
+      return e.status == 400 || e.status == 403 || e.status == 404
+        ? LoadTimeQueryResource.Reply.error( 403, "You can't open that source." )
+        : LoadTimeQueryResource.Reply.error( 502, "The source couldn't be read just now" + ( isAdmin ? ": " + e.getMessage() : "." ) );
+    }
+    String asked = WidgetAssistant.oneLine( question.trim() );
+    int step = steps.size() + 1;
+    try {
+      JsonNode next = DashboardQuestions.next( models.apply( s ), question, catalog, in.path( "context" ), steps );
+      LOG.info( "Ask dashboard: " + who + " on " + named + " asked \"" + asked + "\" step " + step + " -> " + WidgetAssistant.oneLine( next.toString() ) );
+      return new LoadTimeQueryResource.Reply( 200, Map.of( "step", next ) );
+    } catch ( WidgetAssistant.Unusable e ) {
+      LOG.info( "Ask dashboard: " + who + " on " + named + " asked \"" + asked + "\" step " + step + " -> " + WidgetAssistant.oneLine( e.getMessage() ) );
+      return LoadTimeQueryResource.Reply.error( 422, e.getMessage() );
+    } catch ( Exception e ) {
+      LOG.warn( "Ask dashboard: " + who + " on " + named + " asked \"" + asked + "\" and it failed", e );
+      return LoadTimeQueryResource.Reply.error( 502, "The assistant couldn't answer just now" + ( isAdmin ? ": " + e.getMessage() : ". Try again in a moment." ) );
+    }
+  }
+
   /**
    * Narrative insights (CWBA-153): {@code {measure, unit, facts}} to {@code {text, worded}}. Off unless an administrator
    * also turned on "word insights" (it sends aggregated values, not only names). The facts are checked to be facts

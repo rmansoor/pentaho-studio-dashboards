@@ -99,6 +99,7 @@ export function AssistantDialog({ open, onClose, folder, onCreated }: {
 function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSaved: (s: AssistantStatus) => void }) {
   const [on, setOn] = useState(!!status.on);
   const [insights, setInsights] = useState(!!status.insightsSendData);
+  const [askOn, setAskOn] = useState(!!status.askSendsData);
   const [provider, setProvider] = useState<Provider>(status.provider ?? 'anthropic');
   const [model, setModel] = useState(status.model ?? PROVIDERS.anthropic.defaultModel);
   const [key, setKey] = useState('');
@@ -114,7 +115,7 @@ function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSav
     setBusy(true);
     setError(null);
     try {
-      onSaved(await assistantApi.save({ enabled: on, provider, model, insightsSendData: insights, ...(key ? { apiKey: key } : {}), ...extra }));
+      onSaved(await assistantApi.save({ enabled: on, provider, model, insightsSendData: insights, askSendsData: askOn, ...(key ? { apiKey: key } : {}), ...extra }));
       setKey('');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -130,6 +131,8 @@ function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSav
       <Toggle checked={on} onChange={setOn} label="Let users ask for widgets" />
       <Toggle checked={insights} onChange={setInsights} label="Let the assistant word insights under charts" />
       <p className="mb-2 pl-6 text-xs text-ink-soft">Off by default. Worded insights send the chart's computed facts to {service}: aggregated values such as totals, changes and shares, with their labels. Without it, insights use a fixed template and nothing is sent.</p>
+      <Toggle checked={askOn} onChange={setAskOn} label="Let viewers ask dashboards questions" />
+      <p className="mb-2 pl-6 text-xs text-ink-soft">Off by default. Answering runs queries as the viewer and sends their results (aggregated values with their labels) to {service}. Every question and answer is logged.</p>
       <Field label="Service">
         <select className={inputCls} value={provider} onChange={(e) => pickProvider(e.target.value as Provider)}>
           {(Object.keys(PROVIDERS) as Provider[]).map((p) => <option key={p} value={p}>{PROVIDERS[p].label}</option>)}
