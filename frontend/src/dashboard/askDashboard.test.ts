@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CellSetJson } from '@studio/common/lib/types';
 import { askDashboard, asWidgetSpec, cubeFilters, resultOf, MAX_ROWS, type AskStep } from './askDashboard';
 import { META, TERRITORY, dashboard, widget } from './testFixtures';
+import { arithmetic } from './AskPanel';
 
 const m = (u: string, c: string, l = '') => ({ u, c, l, h: '', d: 0 });
 const CELLS: CellSetJson = {
@@ -64,5 +65,11 @@ describe('ask this dashboard (CWBA-157)', () => {
     let n = 0;
     const steps = vi.fn().mockImplementation(async () => step({ queries: [{ id: `q${++n}`, query: QUERY }] }));
     await expect(askDashboard('q', META, { title: '', widgets: [], filters: [] }, [], { step: steps, members: async () => [], runMdx: async () => CELLS })).rejects.toThrow(/too many steps/);
+  });
+
+  it('shows how a worked-out figure was reached', () => {
+    expect(arithmetic({ label: 'Up', value: '233841.13', query: 'q1', op: 'difference', of: ['1111260.1', '877418.97'] })).toBe(`${(1111260.1).toLocaleString()} − ${(877418.97).toLocaleString()}`);
+    expect(arithmetic({ label: 'Top', value: '1089048.01', query: 'q1', op: 'max', of: [], column: 'Sales' })).toBe('highest Sales');
+    expect(arithmetic({ label: 'Total', value: '1', query: 'q1', op: 'value' })).toBe('');
   });
 });

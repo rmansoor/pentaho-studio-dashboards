@@ -22,11 +22,20 @@ export interface AskResult {
   truncated?: boolean;
   error?: string;
 }
+/** A figure an answer cites: a value its query returned, or worked out from such values by op (the server redoes it). */
+export interface AskFigure {
+  label: string;
+  value: string;
+  query: string;
+  op?: 'value' | 'difference' | 'sum' | 'ratio' | 'percent' | 'percent_change' | 'total' | 'max' | 'min';
+  of?: string[];
+  column?: string | null;
+}
 export interface AskStep {
   action: 'query' | 'answer';
   queries: AskQuery[];
   text: string;
-  figures: { label: string; value: string; query: string }[];
+  figures: AskFigure[];
   problem: string | null;
 }
 /** A query the answer ran, as the panel shows it. */

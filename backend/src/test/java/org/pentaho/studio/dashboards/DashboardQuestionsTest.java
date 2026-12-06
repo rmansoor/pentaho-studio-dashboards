@@ -72,30 +72,47 @@ class DashboardQuestionsTest {
     assertEquals( "answer", DashboardQuestions.next( new Script( answer( "1,080,741.27" ) ), "q", CUBE, ctx, STEPS ).path( "action" ).asText() );
     // a number the results don't have, a missing query, and words for a value are refused
     WidgetAssistant.Unusable e = assertThrows( WidgetAssistant.Unusable.class, () -> DashboardQuestions.next( new Script( answer( "1200000" ) ), "q", CUBE, ctx, STEPS ) );
-    assertTrue( e.getMessage().contains( "isn't a value query q1 returned" ) );
+    assertTrue( e.getMessage().contains( "from query q1: isn't a value that query returned" ) );
     assertThrows( WidgetAssistant.Unusable.class, () -> DashboardQuestions.next( new Script( answer( "1080741.27" ).replace( "\"query\":\"q1\"", "\"query\":\"q9\"" ) ), "q", CUBE, ctx, STEPS ) );
     assertThrows( WidgetAssistant.Unusable.class, () -> DashboardQuestions.next( new Script( answer( "about a million" ) ), "q", CUBE, ctx, STEPS ) );
     // ids are new each step
     assertThrows( WidgetAssistant.Unusable.class, () -> DashboardQuestions.next( new Script( QUERY_STEP ), "q", CUBE, ctx, STEPS ) );
   }
 
+  static JsonNode fig( String value, String op, String of, String column ) {
+    return Json.parse( "{\"label\":\"x\",\"value\":\"" + value + "\",\"query\":\"q1\",\"op\":\"" + op + "\",\"of\":" + of + ",\"column\":"
+      + ( column == null ? "null" : "\"" + column + "\"" ) + "}" );
+  }
+
   @Test
-  void aFigureWorkedOutFromOneQuerysValuesIsCheckedToo() throws Exception {
-    JsonNode r = Json.parse( "{\"rows\":[[\"QTR1 2004\",877418.97],[\"QTR1 2005\",1111260.1],[\"QTR2 2004\",null]]}" );
-    assertTrue( DashboardQuestions.derived( "233841.13000000012", r ), "a difference, with float noise" );
-    assertTrue( DashboardQuestions.derived( "233841.13", r ) );
-    assertTrue( DashboardQuestions.derived( "1988679.07", r ), "a column's total" );
-    assertTrue( DashboardQuestions.derived( "26.65", r ), "a percent change, to the figure's decimals" );
-    assertTrue( DashboardQuestions.derived( "0.7896", r ), "a ratio" );
-    assertFalse( DashboardQuestions.derived( "233841.20", r ), "a difference that's off by seven cents" );
-    assertFalse( DashboardQuestions.derived( "26.75", r ), "a percent change that is wrong" );
-    assertFalse( DashboardQuestions.derived( "1918679.07", r ), "a total added up wrong" );
-    // through the step check: the derived figure passes, a miscomputed one goes back
-    JsonNode steps = Json.parse( "[{\"queries\":[{\"id\":\"q1\",\"query\":" + QUERY + "}],\"results\":[{\"id\":\"q1\",\"rows\":" + r.path( "rows" ) + "}]}]" );
-    String ans = answer( "233841.13" );
-    assertEquals( "answer", DashboardQuestions.next( new Script( ans ), "q", CUBE, Json.parse( "{}" ), steps ).path( "action" ).asText() );
-    WidgetAssistant.Unusable e = assertThrows( WidgetAssistant.Unusable.class, () -> DashboardQuestions.next( new Script( answer( "233841.2" ) ), "q", CUBE, Json.parse( "{}" ), steps ) );
-    assertTrue( e.getMessage().contains( "nor a column's total" ) );
+  void aWorkedOutFigureStatesItsArithmeticAndTheServerRedoesIt() throws Exception {
+    JsonNode r = Json.parse( "{\"columns\":[\"Row\",\"Sales\"],\"rows\":[[\"2004 QTR1\",877418.97],[\"2005 QTR1\",1111260.1],[\"2004 QTR2\",null]]}" );
+    // correct derivations pass, to the figure's own decimals
+    assertNull( DashboardQuestions.backed( fig( "233841.13000000012", "difference", "[\"1111260.1\",\"877418.97\"]", null ), r ) );
+    assertNull( DashboardQuestions.backed( fig( "26.65", "percent_change", "[\"1111260.1\",\"877418.97\"]", null ), r ) );
+    assertTrue( DashboardQuestions.backed( fig( "44.12", "percent", "[\"877418.97\",\"1988679.07\"]", null ), r ).contains( "isn't a value" ),
+      "a source that isn't returned (a total worked out elsewhere) can't stand in for one" );
+    assertNull( DashboardQuestions.backed( fig( "1988679.07", "total", "[]", "Sales" ), r ) );
+    assertNull( DashboardQuestions.backed( fig( "1111260.1", "max", "[]", "sales" ), r ) );
+    assertNull( DashboardQuestions.backed( fig( "0.79", "ratio", "[\"877418.97\",\"1111260.1\"]", null ), r ) );
+    // the same number with wrong or unreturned sources is refused
+    assertTrue( DashboardQuestions.backed( fig( "233841.13", "difference", "[\"1111260.1\",\"877419\"]", null ), r ).contains( "gives" ),
+      "a source rounded to whole units is still a returned value, but then the difference doesn't come out" );
+    assertTrue( DashboardQuestions.backed( fig( "233841.13", "difference", "[\"1111260.1\",\"877418.96\"]", null ), r ).contains( "isn't a value" ) );
+    assertTrue( DashboardQuestions.backed( fig( "233841.13", "sum", "[\"1111260.1\",\"877418.97\"]", null ), r ).contains( "gives" ) );
+    assertTrue( DashboardQuestions.backed( fig( "26.75", "percent_change", "[\"1111260.1\",\"877418.97\"]", null ), r ).contains( "gives" ) );
+    assertTrue( DashboardQuestions.backed( fig( "1918679.07", "total", "[]", "Sales" ), r ).contains( "gives" ) );
+    assertTrue( DashboardQuestions.backed( fig( "877418.97", "max", "[]", "Sales" ), r ).contains( "gives" ), "the wrong row named highest (Q5)" );
+    assertTrue( DashboardQuestions.backed( fig( "1988679.07", "total", "[]", "Units" ), r ).contains( "column" ) );
+    // a bare plausible number with no arithmetic is refused, however small
+    assertTrue( DashboardQuestions.backed( fig( "26.65", "value", "[]", null ), r ).contains( "isn't a value" ) );
+    assertTrue( DashboardQuestions.backed( fig( "3", "value", "[]", null ), r ).contains( "isn't a value" ) );
+    // through the step check
+    JsonNode steps = Json.parse( "[{\"queries\":[{\"id\":\"q1\",\"query\":" + QUERY + "}],\"results\":[" + r.toString().replace( "{\"columns\"", "{\"id\":\"q1\",\"columns\"" ) + "]}]" );
+    String ok = "{\"action\":\"answer\",\"queries\":[],\"text\":\"Up 233841.13.\",\"figures\":[" + fig( "233841.13", "difference", "[\"1111260.1\",\"877418.97\"]", null ) + "],\"problem\":null}";
+    assertEquals( "answer", DashboardQuestions.next( new Script( ok ), "q", CUBE, Json.parse( "{}" ), steps ).path( "action" ).asText() );
+    WidgetAssistant.Unusable e = assertThrows( WidgetAssistant.Unusable.class, () -> DashboardQuestions.next( new Script( ok.replace( "\"difference\"", "\"value\"" ).replace( "[\"1111260.1\",\"877418.97\"]", "[]" ) ), "q", CUBE, Json.parse( "{}" ), steps ) );
+    assertTrue( e.getMessage().contains( "say how it's worked out" ) );
   }
 
   @Test
