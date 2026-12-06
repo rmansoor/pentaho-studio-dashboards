@@ -14,7 +14,8 @@ import java.util.Set;
  * Each step is one structured answer (the same structured output the widget assistant uses, so it works with either
  * service): either queries to run, in the widget assistant's own query form, or the answer. The browser runs the
  * queries as the user, with the dashboard's current filters applied, and sends their results back with the next step.
- * An answer names its figures, and every figure must be a value one of the queries returned.
+ * An answer names its figures, and every figure must be a value one of the queries returned, or say exactly how it is
+ * worked out from such values (its op and sources), which the server recomputes.
  */
 final class DashboardQuestions {
   private DashboardQuestions() {
@@ -28,6 +29,8 @@ final class DashboardQuestions {
   static final int MAX_CELL = 80;
   static final int MAX_FIGURES = 12;
   static final int MAX_TEXT = 3000;
+  /** How a figure comes from its query: copied, worked out from named values, or from a whole column. */
+  static final List<String> OPS = List.of( "value", "difference", "sum", "ratio", "percent", "percent_change", "total", "max", "min" );
 
   static final String INSTRUCTIONS = String.join( "\n",
     "You answer a business user's question about a dashboard built on an OLAP cube. The message lists the cube's levels",
@@ -41,9 +44,14 @@ final class DashboardQuestions {
     "  Leave text empty and figures empty.",
     "- action \"answer\": once the results hold what you need. text answers the question in two to five plain sentences.",
     "  figures lists every number from the data that the text uses: a short label, the value exactly as the query",
-    "  returned it (digits only, no thousands separators, no units), and the id of the query it came from. Numbers you",
-    "  work out yourself (a change, a share, a difference) may appear in the text, but say what they're worked out from,",
-    "  and list the values they come from as figures. Leave queries empty.",
+    "  returned it (digits only, no thousands separators, no units), the id of the query it came from, and op:",
+    "  - op \"value\": a number the query returned. of empty, column null.",
+    "  - a number you work out from that query's values says how: op \"difference\" (of [a, b]: a - b), \"sum\" (of: two",
+    "    or more values), \"ratio\" (of [a, b]: a / b), \"percent\" (of [part, whole]: 100 * part / whole, a share),",
+    "    \"percent_change\" (of [new, old]: 100 * (new - old) / old). Each value in of is exactly as the query returned it.",
+    "  - op \"total\": the sum of a result column (column: its name as the results show it). of empty.",
+    "  - op \"max\" / \"min\": the highest or lowest value in a result column (column: its name). of empty.",
+    "  Every figure is recomputed from the results; one that doesn't match comes back to you. Leave queries empty.",
     "",
     "Rules:",
     "- The viewer's filters are already applied to every query you run. Don't repeat them as filters; mention them",
@@ -51,6 +59,9 @@ final class DashboardQuestions {
     "- Only state numbers that the query results show. If the data can't answer the question, say so in text with",
     "  action \"answer\", and put what's missing in problem.",
     "- Prefer one query that shows the comparison (for example months on the rows) to several narrow ones.",
+    "- Highest, lowest and top questions: back the claim with a figure of op \"max\" or \"min\" on the column you",
+    "  compared, or ask a query with top so the result comes ranked.",
+    "- Row labels can repeat across periods (Jan of each year); a label then carries its path (\"2004 QTR1\").",
     "- \"Why\" questions: show what changed and where (which territory, product line or customer moved the most), and",
     "  say plainly that the data shows what happened, not the reason behind it.",
     "- problem: null normally; one sentence when part of the question can't be answered from this cube.",
@@ -65,6 +76,9 @@ final class DashboardQuestions {
     figure.put( "label", WidgetAssistant.str() );
     figure.put( "value", WidgetAssistant.str() );
     figure.put( "query", WidgetAssistant.str() );
+    figure.put( "op", Map.of( "type", "string", "enum", OPS ) );
+    figure.put( "of", WidgetAssistant.arrayOf( WidgetAssistant.str() ) );
+    figure.put( "column", WidgetAssistant.nullable( WidgetAssistant.str() ) );
     Map<String, Object> p = new LinkedHashMap<>();
     p.put( "action", Map.of( "type", "string", "enum", List.of( "query", "answer" ) ) );
     p.put( "queries", WidgetAssistant.arrayOf( WidgetAssistant.object( query ) ) );
@@ -217,9 +231,9 @@ final class DashboardQuestions {
       if ( r == null ) {
         throw new WidgetAssistant.Unusable( "Figure \"" + clip( Json.text( f, "label", "" ), 60 ) + "\" names query " + clip( q, 40 ) + ", which returned no results." );
       }
-      if ( !returned( value, r ) ) {
-        throw new WidgetAssistant.Unusable( "Figure \"" + clip( Json.text( f, "label", "" ), 60 ) + "\" (" + clip( value, 40 ) + ") isn't a value query " + q
-          + " returned. Give the value exactly as the results show it." );
+      String problem = backed( f, r );
+      if ( problem != null ) {
+        throw new WidgetAssistant.Unusable( "Figure \"" + clip( Json.text( f, "label", "" ), 60 ) + "\" (" + clip( value, 40 ) + ") from query " + q + ": " + problem );
       }
     }
   }
@@ -249,6 +263,97 @@ final class DashboardQuestions {
       }
     }
     return false;
+  }
+
+  /**
+   * Why a figure isn't backed by its query's result, or null when it is. A "value" is one the result holds; a worked-out
+   * figure names its op and its sources, each a value the result holds (or, for total, max and min, a column), and the
+   * op over them must give the figure to its own decimals (at most six). Nothing is matched by search: a figure is only
+   * as good as the arithmetic it states.
+   */
+  static String backed( JsonNode figure, JsonNode result ) {
+    String value = Json.text( figure, "value", "" );
+    Double want = number( value );
+    if ( want == null ) {
+      return "give the value as digits, exactly as the results show it.";
+    }
+    String op = Json.text( figure, "op", "value" );
+    List<Double> of = new java.util.ArrayList<>();
+    for ( JsonNode v : figure.path( "of" ) ) {
+      if ( !returned( v.asText( "" ), result ) ) {
+        return "its source " + clip( v.asText( "" ), 40 ) + " isn't a value that query returned.";
+      }
+      of.add( number( v.asText( "" ) ) );
+    }
+    Double got;
+    switch ( op ) {
+      case "value":
+        return of.isEmpty() && returned( value, result ) ? null : "isn't a value that query returned. Give it exactly as the results show it, or say how it's worked out (op and of).";
+      case "difference":
+      case "ratio":
+      case "percent":
+      case "percent_change":
+        if ( of.size() != 2 ) {
+          return "op " + op + " takes two values in of.";
+        }
+        double a = of.get( 0 );
+        double b = of.get( 1 );
+        if ( !"difference".equals( op ) && b == 0 ) {
+          return "op " + op + " divides by zero.";
+        }
+        got = "difference".equals( op ) ? a - b : "ratio".equals( op ) ? a / b : "percent".equals( op ) ? 100 * a / b : 100 * ( a - b ) / b;
+        break;
+      case "sum":
+        if ( of.size() < 2 ) {
+          return "op sum takes two or more values in of.";
+        }
+        got = of.stream().mapToDouble( Double::doubleValue ).sum();
+        break;
+      case "total":
+      case "max":
+      case "min":
+        List<Double> col = column( result, Json.text( figure, "column", "" ) );
+        if ( col == null ) {
+          return "op " + op + " names a column that query's results don't have.";
+        }
+        if ( col.isEmpty() ) {
+          return "that column has no numbers.";
+        }
+        java.util.DoubleSummaryStatistics st = col.stream().mapToDouble( Double::doubleValue ).summaryStatistics();
+        got = "total".equals( op ) ? st.getSum() : "max".equals( op ) ? st.getMax() : st.getMin();
+        break;
+      default:
+        return "unknown op " + clip( op, 20 ) + ".";
+    }
+    if ( !matches( value, want, got ) ) {
+      return "op " + op + " over " + ( of.isEmpty() ? "that column" : "those values" ) + " gives " + Math.round( got * 1e6 ) / 1e6 + ", not " + clip( value, 40 ) + ".";
+    }
+    return null;
+  }
+
+  /** Whether a stated figure is a computed number, to the figure's own decimals (at most six). */
+  private static boolean matches( String stated, double want, double got ) {
+    String plain = stated.trim().replace( ",", "" ).replace( " ", "" );
+    int dot = plain.indexOf( '.' );
+    int decimals = Math.min( 6, dot < 0 ? 0 : plain.length() - dot - 1 );
+    return Double.isFinite( got ) && Math.abs( got - want ) <= 0.5 * Math.pow( 10, -decimals ) + 1e-9 * Math.abs( got );
+  }
+
+  /** A result column's numbers, by its name as the results show it (case aside); null when there's no such column. */
+  private static List<Double> column( JsonNode result, String name ) {
+    JsonNode cols = result.path( "columns" );
+    for ( int j = 0; j < cols.size(); j++ ) {
+      if ( cols.get( j ).asText( "" ).trim().equalsIgnoreCase( name.trim() ) ) {
+        List<Double> out = new java.util.ArrayList<>();
+        for ( JsonNode row : result.path( "rows" ) ) {
+          if ( row.path( j ).isNumber() ) {
+            out.add( row.path( j ).asDouble() );
+          }
+        }
+        return out;
+      }
+    }
+    return null;
   }
 
   static Double number( String s ) {

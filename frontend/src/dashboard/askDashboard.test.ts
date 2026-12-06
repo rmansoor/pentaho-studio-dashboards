@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CellSetJson } from '@studio/common/lib/types';
 import { askDashboard, asWidgetSpec, cubeFilters, resultOf, MAX_ROWS, type AskStep } from './askDashboard';
 import { META, TERRITORY, dashboard, widget } from './testFixtures';
+import { arithmetic } from './AskPanel';
 
 const m = (u: string, c: string, l = '') => ({ u, c, l, h: '', d: 0 });
 const CELLS: CellSetJson = {
@@ -20,6 +21,9 @@ describe('ask this dashboard (CWBA-157)', () => {
     const big = resultOf('q2', many, () => 'Sales');
     expect(big.rows).toHaveLength(MAX_ROWS);
     expect(big.truncated).toBe(true);
+    // captions that repeat across periods carry their path, so the model can tell QTR1 2004 from QTR1 2005
+    const quarters: CellSetJson = { ...CELLS, rows: [[m('[Time].[2004].[QTR1]', 'QTR1')], [m('[Time].[2005].[QTR1]', 'QTR1')]] };
+    expect(resultOf('q3', quarters, () => 'Sales').rows?.map((r) => r[0])).toEqual(['2004 QTR1', '2005 QTR1']);
   });
 
   it('applies the filters bound to the cube, and says which', () => {
@@ -61,5 +65,11 @@ describe('ask this dashboard (CWBA-157)', () => {
     let n = 0;
     const steps = vi.fn().mockImplementation(async () => step({ queries: [{ id: `q${++n}`, query: QUERY }] }));
     await expect(askDashboard('q', META, { title: '', widgets: [], filters: [] }, [], { step: steps, members: async () => [], runMdx: async () => CELLS })).rejects.toThrow(/too many steps/);
+  });
+
+  it('shows how a worked-out figure was reached', () => {
+    expect(arithmetic({ label: 'Up', value: '233841.13', query: 'q1', op: 'difference', of: ['1111260.1', '877418.97'] })).toBe(`${(1111260.1).toLocaleString()} − ${(877418.97).toLocaleString()}`);
+    expect(arithmetic({ label: 'Top', value: '1089048.01', query: 'q1', op: 'max', of: [], column: 'Sales' })).toBe('highest Sales');
+    expect(arithmetic({ label: 'Total', value: '1', query: 'q1', op: 'value' })).toBe('');
   });
 });

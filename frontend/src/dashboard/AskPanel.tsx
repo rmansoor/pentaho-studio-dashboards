@@ -8,7 +8,7 @@ import { olapApi } from '@studio/common/lib/api';
 import { exists, homeFolder, saveFile } from '@studio/common/lib/repo';
 import type { CubeMeta, DashboardSpec, DashboardWidget } from '@studio/common/lib/types';
 import { assistantApi, fileStem } from './assistant';
-import { askDashboard, asWidgetSpec, cubeFilters, type Answer, type RanQuery } from './askDashboard';
+import { askDashboard, asWidgetSpec, cubeFilters, type Answer, type AskFigure, type RanQuery } from './askDashboard';
 import { useWidgetSources } from './FilterPicker';
 import type { ParamState } from './params';
 
@@ -155,6 +155,22 @@ const fmt = (v: string) => {
   return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : v;
 };
 
+/** How a worked-out figure was reached, as the server checked it ("1,111,260.1 − 877,418.97"); empty for a copied value. */
+export function arithmetic(f: AskFigure): string {
+  const [a, b] = (f.of ?? []).map(fmt);
+  switch (f.op) {
+    case 'difference': return `${a} − ${b}`;
+    case 'sum': return (f.of ?? []).map(fmt).join(' + ');
+    case 'ratio': return `${a} ÷ ${b}`;
+    case 'percent': return `${a} as a % of ${b}`;
+    case 'percent_change': return `% change from ${b} to ${a}`;
+    case 'total': return `total of ${f.column}`;
+    case 'max': return `highest ${f.column}`;
+    case 'min': return `lowest ${f.column}`;
+    default: return '';
+  }
+}
+
 function AnswerCard({ answer, onAdd }: { answer: Answer; onAdd: (q: RanQuery) => void }) {
   const [show, setShow] = useState(false);
   const titleOf = (id: string) => answer.queries.find((q) => q.id === id)?.title ?? id;
@@ -164,7 +180,10 @@ function AnswerCard({ answer, onAdd }: { answer: Answer; onAdd: (q: RanQuery) =>
       {answer.figures.length > 0 && (
         <ul className="space-y-0.5 text-xs" aria-label="Figures">
           {answer.figures.map((f, i) => (
-            <li key={i}><span className="font-medium tabular-nums">{fmt(f.value)}</span> <span className="text-ink-soft">{f.label} · from “{titleOf(f.query)}”</span></li>
+            <li key={i}>
+              <span className="font-medium tabular-nums">{fmt(f.value)}{f.op === 'percent' || f.op === 'percent_change' ? '%' : ''}</span>{' '}
+              <span className="text-ink-soft">{f.label}{arithmetic(f) && <> · <span className="tabular-nums">{arithmetic(f)}</span></>} · from “{titleOf(f.query)}”</span>
+            </li>
           ))}
         </ul>
       )}
