@@ -99,6 +99,9 @@ class DashboardQuestionsTest {
     assertNull( DashboardQuestions.backed( fig( "44.12", "share", "[\"877418.97\"]", "Sales" ), r ) );
     assertTrue( DashboardQuestions.backed( fig( "45.12", "share", "[\"877418.97\"]", "Sales" ), r ).contains( "gives" ) );
     assertTrue( DashboardQuestions.backed( fig( "44.12", "share", "[\"877418.97\"]", "Units" ), r ).contains( "column" ) );
+    JsonNode two = Json.parse( "{\"columns\":[\"Row\",\"Sales\",\"Units\"],\"rows\":[[\"a\",100,5],[\"b\",300,15]]}" );
+    assertNull( DashboardQuestions.backed( fig( "25", "share", "[\"5\"]", "Units" ), two ) );
+    assertTrue( DashboardQuestions.backed( fig( "1.67", "share", "[\"5\"]", "Sales" ), two ).contains( "isn't in the column" ), "a value from another column" );
     // a value rounded to two decimals passes where the model's long arithmetic would not (Q8)
     assertNull( DashboardQuestions.backed( fig( "233841.13", "difference", "[\"1111260.1\",\"877418.97\"]", null ), r ) );
     assertTrue( DashboardQuestions.backed( fig( "233841.1290000001", "difference", "[\"1111260.1\",\"877418.97\"]", null ), r ).contains( "gives" ) );
