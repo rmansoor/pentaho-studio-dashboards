@@ -76,13 +76,17 @@ export function cubeFilters(spec: DashboardSpec, widgetIds: string[], params: Pa
 /** A query the answer ran, as a saved analysis: without the dashboard's filters (a widget listens to them instead). */
 export const asWidgetSpec = (spec: AnalysisSpec): AnalysisSpec => ({ ...spec, filters: spec.filters.filter((f) => !f.id.startsWith('ask-')) });
 
-/** A cell set as the server takes it: row labels then one column per value series, at most 50 rows and 12 columns. */
+/** A member's path below its hierarchy ("2004 QTR1" for [Time].[2004].[QTR1]): a label that tells repeated captions apart. */
+const pathOf = (u: string) => (u.match(/\[(?:[^\]]|\]\])*\]/g) ?? []).slice(1).map((p) => p.slice(1, -1).replace(/\]\]/g, ']')).join(' ');
+
+/** A cell set as the server takes it: row labels then one column per value series, at most 50 rows and 12 columns. Row labels that repeat (Jan of each year) carry their path. */
 export function resultOf(id: string, cs: CellSetJson, measureCaption: (u: string) => string): AskResult {
   const t = tableFromCellSet(cs, measureCaption);
   const series = t.series.slice(0, MAX_COLUMNS - 1);
   const clip = (s: string) => (s.length > MAX_CELL ? s.slice(0, MAX_CELL) : s);
   const columns = [clip(cs.rows.length ? 'Row' : ''), ...series.map((s) => clip(s.name || 'Value'))];
-  const rows = t.labels.slice(0, MAX_ROWS).map((label, i) => [clip(label), ...series.map((s) => s.values[i])]);
+  const labels = new Set(t.labels).size < t.labels.length ? cs.rows.map((r) => r.map((m) => pathOf(m.u) || m.c).join(' · ')) : t.labels;
+  const rows = labels.slice(0, MAX_ROWS).map((label, i) => [clip(label), ...series.map((s) => s.values[i])]);
   return { id, columns, rows: rows.length ? rows : [['', ...series.map((s) => s.values[0] ?? null)]], truncated: t.labels.length > MAX_ROWS || t.series.length > series.length };
 }
 

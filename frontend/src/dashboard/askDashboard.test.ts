@@ -20,6 +20,9 @@ describe('ask this dashboard (CWBA-157)', () => {
     const big = resultOf('q2', many, () => 'Sales');
     expect(big.rows).toHaveLength(MAX_ROWS);
     expect(big.truncated).toBe(true);
+    // captions that repeat across periods carry their path, so the model can tell QTR1 2004 from QTR1 2005
+    const quarters: CellSetJson = { ...CELLS, rows: [[m('[Time].[2004].[QTR1]', 'QTR1')], [m('[Time].[2005].[QTR1]', 'QTR1')]] };
+    expect(resultOf('q3', quarters, () => 'Sales').rows?.map((r) => r[0])).toEqual(['2004 QTR1', '2005 QTR1']);
   });
 
   it('applies the filters bound to the cube, and says which', () => {

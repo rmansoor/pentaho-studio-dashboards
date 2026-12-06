@@ -80,6 +80,25 @@ class DashboardQuestionsTest {
   }
 
   @Test
+  void aFigureWorkedOutFromOneQuerysValuesIsCheckedToo() throws Exception {
+    JsonNode r = Json.parse( "{\"rows\":[[\"QTR1 2004\",877418.97],[\"QTR1 2005\",1111260.1],[\"QTR2 2004\",null]]}" );
+    assertTrue( DashboardQuestions.derived( "233841.13000000012", r ), "a difference, with float noise" );
+    assertTrue( DashboardQuestions.derived( "233841.13", r ) );
+    assertTrue( DashboardQuestions.derived( "1988679.07", r ), "a column's total" );
+    assertTrue( DashboardQuestions.derived( "26.65", r ), "a percent change, to the figure's decimals" );
+    assertTrue( DashboardQuestions.derived( "0.7896", r ), "a ratio" );
+    assertFalse( DashboardQuestions.derived( "233841.20", r ), "a difference that's off by seven cents" );
+    assertFalse( DashboardQuestions.derived( "26.75", r ), "a percent change that is wrong" );
+    assertFalse( DashboardQuestions.derived( "1918679.07", r ), "a total added up wrong" );
+    // through the step check: the derived figure passes, a miscomputed one goes back
+    JsonNode steps = Json.parse( "[{\"queries\":[{\"id\":\"q1\",\"query\":" + QUERY + "}],\"results\":[{\"id\":\"q1\",\"rows\":" + r.path( "rows" ) + "}]}]" );
+    String ans = answer( "233841.13" );
+    assertEquals( "answer", DashboardQuestions.next( new Script( ans ), "q", CUBE, Json.parse( "{}" ), steps ).path( "action" ).asText() );
+    WidgetAssistant.Unusable e = assertThrows( WidgetAssistant.Unusable.class, () -> DashboardQuestions.next( new Script( answer( "233841.2" ) ), "q", CUBE, Json.parse( "{}" ), steps ) );
+    assertTrue( e.getMessage().contains( "nor a column's total" ) );
+  }
+
+  @Test
   void theLastStepMustAnswer() {
     StringBuilder steps = new StringBuilder( "[" );
     for ( int i = 1; i <= DashboardQuestions.MAX_STEPS; i++ ) {

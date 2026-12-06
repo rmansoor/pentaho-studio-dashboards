@@ -41,9 +41,10 @@ final class DashboardQuestions {
     "  Leave text empty and figures empty.",
     "- action \"answer\": once the results hold what you need. text answers the question in two to five plain sentences.",
     "  figures lists every number from the data that the text uses: a short label, the value exactly as the query",
-    "  returned it (digits only, no thousands separators, no units), and the id of the query it came from. Numbers you",
-    "  work out yourself (a change, a share, a difference) may appear in the text, but say what they're worked out from,",
-    "  and list the values they come from as figures. Leave queries empty.",
+    "  returned it (digits only, no thousands separators, no units), and the id of the query it came from. A number you",
+    "  work out from one query's values (a difference, a sum of two, a total of a column, a ratio, a share or a percent",
+    "  change) may be a figure too: give it precisely and name that query. Also list the values it comes from as figures.",
+    "  Every figure is checked against the results. Leave queries empty.",
     "",
     "Rules:",
     "- The viewer's filters are already applied to every query you run. Don't repeat them as filters; mention them",
@@ -51,6 +52,9 @@ final class DashboardQuestions {
     "- Only state numbers that the query results show. If the data can't answer the question, say so in text with",
     "  action \"answer\", and put what's missing in problem.",
     "- Prefer one query that shows the comparison (for example months on the rows) to several narrow ones.",
+    "- Highest, lowest and top questions: read every row of the result and compare the numbers before naming one, or",
+    "  ask a query with top so the result comes ranked.",
+    "- Row labels can repeat across periods (Jan of each year); a label then carries its path (\"2004 QTR1\").",
     "- \"Why\" questions: show what changed and where (which territory, product line or customer moved the most), and",
     "  say plainly that the data shows what happened, not the reason behind it.",
     "- problem: null normally; one sentence when part of the question can't be answered from this cube.",
@@ -217,9 +221,10 @@ final class DashboardQuestions {
       if ( r == null ) {
         throw new WidgetAssistant.Unusable( "Figure \"" + clip( Json.text( f, "label", "" ), 60 ) + "\" names query " + clip( q, 40 ) + ", which returned no results." );
       }
-      if ( !returned( value, r ) ) {
+      if ( !returned( value, r ) && !derived( value, r ) ) {
         throw new WidgetAssistant.Unusable( "Figure \"" + clip( Json.text( f, "label", "" ), 60 ) + "\" (" + clip( value, 40 ) + ") isn't a value query " + q
-          + " returned. Give the value exactly as the results show it." );
+          + " returned, nor a difference, sum, ratio, share or percent change of two of its values, nor a column's total."
+          + " Give values exactly as the results show them, and work out the others from them precisely." );
       }
     }
   }
@@ -244,6 +249,50 @@ final class DashboardQuestions {
         }
         double scale = Math.pow( 10, decimals );
         if ( Math.round( v * scale ) == Math.round( want * scale ) ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Whether a figure is worked out from one result's numbers: the difference, sum, ratio or percent change of two of
+   * them (a share is a ratio), or the total of a column. Checked to the figure's own decimals (at most six), so a
+   * number the answer computes is held to the data as strictly as one it copies.
+   */
+  static boolean derived( String figure, JsonNode result ) {
+    Double want = number( figure );
+    if ( want == null ) {
+      return false;
+    }
+    String plain = figure.trim().replace( ",", "" ).replace( " ", "" );
+    int dot = plain.indexOf( '.' );
+    int decimals = Math.min( 6, dot < 0 ? 0 : plain.length() - dot - 1 );
+    double tolerance = 0.5 * Math.pow( 10, -decimals );
+    List<Double> values = new java.util.ArrayList<>();
+    Map<Integer, Double> totals = new LinkedHashMap<>();
+    for ( JsonNode row : result.path( "rows" ) ) {
+      for ( int j = 0; j < row.size(); j++ ) {
+        JsonNode cell = row.get( j );
+        if ( cell.isNumber() ) {
+          values.add( cell.asDouble() );
+          totals.merge( j, cell.asDouble(), Double::sum );
+        }
+      }
+    }
+    java.util.function.DoublePredicate near = x -> Double.isFinite( x ) && Math.abs( x - want ) <= tolerance + 1e-9 * Math.abs( x );
+    for ( double t : totals.values() ) {
+      if ( near.test( t ) ) {
+        return true;
+      }
+    }
+    for ( double a : values ) {
+      for ( double b : values ) {
+        if ( near.test( a - b ) || near.test( a + b ) ) {
+          return true;
+        }
+        if ( b != 0 && ( near.test( a / b ) || near.test( 100 * a / b ) || near.test( ( a - b ) / b ) || near.test( 100 * ( a - b ) / b ) ) ) {
           return true;
         }
       }
