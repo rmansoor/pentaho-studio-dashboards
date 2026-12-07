@@ -5,7 +5,7 @@ import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { buildMdx } from '@studio/common/lib/mdx';
 import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
-import { metaApi, olapApi } from '@studio/common/lib/api';
+import { olapApi } from '@studio/common/lib/api';
 import { readJsonFile } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, MetaQueryResult, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import type { PivotHeaderCell } from '@studio/common/lib/pivot';
@@ -29,7 +29,7 @@ import { contentQuery, contentUrl, hasParameterDefinition, loadContentParams } f
 import { linkLabel } from './links';
 import { useLinkOpener } from './LinkPanel';
 import { useRefetchOn } from './refresh';
-import { NO_ACCESS, hasData, isNoAccess } from './builder';
+import { NO_ACCESS, hasData, isNoAccess, useInlineTable } from './builder';
 
 export function useSpecFile<T>(path?: string) {
   return useQuery({ queryKey: ['file', path], queryFn: () => readJsonFile<T>(path!), enabled: !!path, staleTime: 5 * 60_000 });
@@ -329,26 +329,29 @@ function Sparkline({ values, className }: { values: number[]; className?: string
 }
 
 export function ReportWidget({ widget: own, params, setParam, refreshKey, time, compareParams, spec }: WidgetProps) {
-  const loaded = useWidgetSpec<ReportSpec>(own);
-  // a table built in the dashboard first checks that this viewer can read its model, and runs nothing if not (CWBA-299)
+  const file = useWidgetSpec<ReportSpec>(own);
+  // a table built in the dashboard runs through the server, which checks it and caps its rows (CWBA-300)
   const inline = !own.path && own.query?.kind === 'report' ? own.query.spec : null;
-  const access = useQuery({ queryKey: ['metaModel', inline?.domain, inline?.model], queryFn: () => metaApi.model(inline!.domain, inline!.model), enabled: !!inline, staleTime: 10 * 60_000, retry: false });
-  const blocked = !!inline && (access.isLoading || !!access.error);
-  const file = blocked ? { ...loaded, data: undefined } : loaded;
+  const [page, setPage] = useState(0);
   const linked$ = useLinkOpener(spec?.title, params);
   // the dashboard period goes on the report's first date column, unless the widget is bound to it already
   const widget = useMemo(() => withTimeBinding(own, time, time ? dateColumnOf(file.data) : null), [own, time, file.data]);
   const timed = !!time && (widget.bindings ?? []).some((b) => b.parameter === time.parameter);
   const extra = useMemo(() => reportFiltersFor(widget, params), [widget, params]);
-  const res = useReportResult(file.data, undefined, extra);
+  const saved = useReportResult(inline ? null : file.data, undefined, extra);
+  const built = useInlineTable(inline, extra);
+  const res = inline ? built : saved;
   const compareExtra = useMemo(() => (timed && compareParams ? reportFiltersFor(widget, compareParams) : null), [timed, widget, compareParams]);
-  const cmp = useReportResult(compareExtra ? file.data : null, undefined, compareExtra ?? undefined);
+  const savedCmp = useReportResult(compareExtra && !inline ? file.data : null, undefined, compareExtra ?? undefined);
+  const builtCmp = useInlineTable(compareExtra && inline ? inline : null, compareExtra ?? undefined);
+  const cmp = inline ? builtCmp : savedCmp;
+  useEffect(() => setPage(0), [res.data]);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [details, setDetails] = useState<{ spec: ReportSpec; title: string; note?: string } | null>(null);
   useRefetchOn(refreshKey, res.refetch);
   useReportFreshness(widget.id, res.updatedAt);
   if (!hasData(widget)) return <Centered>Choose a saved report in this widget’s settings.</Centered>;
-  if (inline && access.error) return isNoAccess(access.error) ? <Centered>{NO_ACCESS}</Centered> : <ErrorBox error={access.error} />;
+  if (inline && res.error && isNoAccess(res.error)) return <Centered>{NO_ACCESS}</Centered>;
   if (file.error || res.error) return <ErrorBox error={file.error ?? res.error} />;
   if (!file.data || !res.data) return <Centered><Spinner label="Loading…" /></Centered>;
   const aggregated = reportAggregates(file.data);
@@ -356,8 +359,9 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
     <div className={cx('h-full overflow-auto', res.loading && 'opacity-60')}>
       <ReportTable
         compact
-        spec={{ ...file.data, options: { ...file.data.options, pageSize: 0 } }}
+        spec={{ ...file.data, options: { ...file.data.options, pageSize: inline ? INLINE_PAGE : 0 } }}
         lines={res.lines}
+        page={inline ? page : 0}
         onCell={
           widget.linkParameter || aggregated || widget.clickOpen?.path
             ? (c, v, e, line) => {
@@ -378,10 +382,29 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
             : undefined
         }
       />
+      {inline && <TablePager rows={res.data.rows.length} page={page} setPage={setPage} truncated={!!res.data.truncated} />}
       {compareExtra && time?.compare && cmp.data && <ComparisonFooter spec={file.data} current={res.data} previous={cmp.data} label={compareLabel(time.compare)} />}
       <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
       <DetailDrawer source={details ? { kind: 'report', spec: details.spec } : null} title={details?.title ?? ''} note={details?.note} onClose={() => setDetails(null)} />
       {linked$.panel}
+    </div>
+  );
+}
+
+/** Rows a page of a table built in the dashboard shows; it pages through up to the server's 5,000. */
+const INLINE_PAGE = 100;
+
+function TablePager({ rows, page, setPage, truncated }: { rows: number; page: number; setPage: (p: number) => void; truncated: boolean }) {
+  const pages = Math.max(1, Math.ceil(rows / INLINE_PAGE));
+  if (pages <= 1 && !truncated) return null;
+  const from = page * INLINE_PAGE + 1;
+  const to = Math.min(rows, (page + 1) * INLINE_PAGE);
+  return (
+    <div className="sticky bottom-0 flex items-center gap-2 border-t border-line bg-surface px-2 py-1 text-xs text-ink-soft" data-pager>
+      <span className="tabular-nums">Rows {from.toLocaleString()}–{to.toLocaleString()} of {rows.toLocaleString()}{truncated ? ' (more rows exist; the table shows the first ones)' : ''}</span>
+      <span className="flex-1" />
+      <button className="rounded px-1.5 py-0.5 hover:bg-sunken disabled:opacity-40" disabled={page <= 0} onClick={() => setPage(page - 1)} aria-label="Previous rows">‹ Previous</button>
+      <button className="rounded px-1.5 py-0.5 hover:bg-sunken disabled:opacity-40" disabled={page >= pages - 1} onClick={() => setPage(page + 1)} aria-label="Next rows">Next ›</button>
     </div>
   );
 }

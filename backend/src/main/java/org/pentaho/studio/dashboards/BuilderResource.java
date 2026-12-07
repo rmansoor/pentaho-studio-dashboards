@@ -3,6 +3,7 @@ package org.pentaho.studio.dashboards;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
@@ -12,6 +13,8 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
+import org.pentaho.studio.common.PluginQueries;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.pentaho.studio.util.Json;
 
 import java.util.LinkedHashMap;
@@ -25,6 +28,8 @@ import java.util.function.Supplier;
  * <ul>
  *   <li>GET /pentaho/plugin/studio-dashboards/api/builder/settings: {@code {onlyCertified, admin}}</li>
  *   <li>PUT /pentaho/plugin/studio-dashboards/api/builder/settings: administrators only, {@code {onlyCertified}}</li>
+ *   <li>POST /pentaho/plugin/studio-dashboards/api/builder/table: runs a table built in the dashboard (CWBA-300),
+ *   {@code {query, filters, preview}}, checked by {@link InlineTables} and run as the user</li>
  * </ul>
  * The switch decides what the picker offers; it isn't a permission. What a user can read is decided by the sources
  * themselves (dataset sharing, Mondrian roles, metadata security), which the builder never goes around.
@@ -37,15 +42,39 @@ public class BuilderResource {
   private final LoadTimeQueries.Store store;
   private final BooleanSupplier admin;
   private final Supplier<String> user;
+  private final Reports reports;
 
-  public BuilderResource() {
-    this( SETTINGS, LoadTimeQueries::isAdmin, BuilderResource::sessionUser );
+  /** The largest request a table may send (its definition and the dashboard's filters). */
+  static final int MAX_BODY = 200_000;
+
+  /** The reporting plugin, in the caller's session: describe a model, run a query body. */
+  interface Reports {
+    JsonNode describe( String domain, String model ) throws PluginQueries.Failure;
+
+    JsonNode run( JsonNode body ) throws PluginQueries.Failure;
   }
 
-  BuilderResource( LoadTimeQueries.Store store, BooleanSupplier admin, Supplier<String> user ) {
+  static final Reports PLUGIN = new Reports() {
+    @Override
+    public JsonNode describe( String domain, String model ) throws PluginQueries.Failure {
+      return WidgetAssistantResource.describeInPlugin( "meta", Json.MAPPER.createObjectNode().put( "domain", domain ).put( "model", model ) );
+    }
+
+    @Override
+    public JsonNode run( JsonNode body ) throws PluginQueries.Failure {
+      return Json.parse( PluginQueries.run( "xtable", body.toString() ) );
+    }
+  };
+
+  public BuilderResource() {
+    this( SETTINGS, LoadTimeQueries::isAdmin, BuilderResource::sessionUser, PLUGIN );
+  }
+
+  BuilderResource( LoadTimeQueries.Store store, BooleanSupplier admin, Supplier<String> user, Reports reports ) {
     this.store = store;
     this.admin = admin;
     this.user = user;
+    this.reports = reports;
   }
 
   private static String sessionUser() {
@@ -110,5 +139,57 @@ public class BuilderResource {
     }
     LOG.info( "Dashboard builder: " + user.get() + " set only-certified datasets " + ( only ? "on" : "off" ) );
     return settings( true );
+  }
+
+  @POST
+  @Path( "/table" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response table( String body ) {
+    return runTable( body ).response();
+  }
+
+  /**
+   * Runs an inline table: checks the definition against the model as this user reads it, builds the query here, and
+   * cuts the answer at the table's limit within the server's cap (500 for a preview, 5,000 for a table).
+   */
+  LoadTimeQueryResource.Reply runTable( String body ) {
+    if ( body == null || body.length() > MAX_BODY ) {
+      return LoadTimeQueryResource.Reply.error( 413, "That table definition is too large." );
+    }
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return LoadTimeQueryResource.Reply.error( 400, "Couldn't read the request" );
+    }
+    JsonNode query = in.path( "query" );
+    int cap = in.path( "preview" ).asBoolean( false ) ? InlineTables.PREVIEW_ROWS : InlineTables.TABLE_ROWS;
+    String[] src;
+    try {
+      src = InlineTables.source( query );
+    } catch ( InlineTables.Invalid e ) {
+      return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
+    }
+    JsonNode model;
+    try {
+      model = reports.describe( src[0], src[1] );
+    } catch ( PluginQueries.Failure e ) {
+      // a model the user can't read is refused the same way as one that isn't there
+      return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+    }
+    ObjectNode q;
+    try {
+      q = InlineTables.body( query, InlineTables.columns( model ), in.path( "filters" ), cap );
+    } catch ( InlineTables.Invalid e ) {
+      return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
+    }
+    try {
+      int shown = InlineTables.rows( query, cap );
+      return new LoadTimeQueryResource.Reply( 200, InlineTables.capped( reports.run( q ), shown, cap ) );
+    } catch ( PluginQueries.Failure e ) {
+      LOG.info( "Dashboard builder: a table for " + user.get() + " on " + src[0] + " / " + src[1] + " failed (" + e.status + ")" );
+      return LoadTimeQueryResource.Reply.error( e.status == 403 ? 403 : 502, e.status == 403 ? "You don't have access to this data." : "The table couldn't be run: " + e.getMessage() );
+    }
   }
 }

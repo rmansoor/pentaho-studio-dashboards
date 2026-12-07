@@ -3,6 +3,7 @@ import {
   BarChart3,
   Copy,
   Database,
+  Table2,
   ExternalLink,
   FileSpreadsheet,
   Gauge,
@@ -48,12 +49,13 @@ import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Divider, Empty, ErrorBox, IconButton, Menu, Spinner, cx, toast, type MenuItem } from '@studio/common/components/ui';
 import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
-import type { DashboardBreakpoint, DashboardSpec, DashboardWidget, ParamValue, WidgetType } from '@studio/common/lib/types';
+import type { DashboardBreakpoint, DashboardSpec, DashboardWidget, InlineQuery, ParamValue, WidgetType } from '@studio/common/lib/types';
 import { COLS, DEVICE_LABEL, DEVICE_WIDTH, breakpointFor, isCustomLayout, isSheetWidget, resetLayout } from './responsive';
 import { addPage, deletePage, hiddenBySections, homeOf, movePage, moveToContainer, moveToPage, newContainer, pageFromHash, renamePage, setTabLayout, withPageInHash } from './pages';
 import { ContainerBody, INNER_HANDLE } from './Container';
 import { AssistantDialog } from './AssistantDialog';
 import { DataPicker } from './DataPicker';
+import { TableBuilder } from './TableBuilder';
 import { widgetTypeOf } from './builder';
 import { StarterDialog } from './StarterDialog';
 import { ViewsMenu } from './ViewsMenu';
@@ -143,6 +145,8 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const [assistantOpen, setAssistantOpen] = useState(false);
   // "Chart or table from data…" (CWBA-299): adding a widget, or changing the data of the one with this id
   const [dataPick, setDataPick] = useState<{ widgetId?: string } | null>(null);
+  // the table builder (CWBA-300): a new table from the picker, or an inline table being edited
+  const [tableEdit, setTableEdit] = useState<{ query: Extract<InlineQuery, { kind: 'report' }>; title: string; widgetId?: string } | null>(null);
   const [starterOpen, setStarterOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [filterForOpen, setFilterForOpen] = useState(false);
@@ -340,6 +344,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   };
   const widgetMenu = (w: DashboardWidget): MenuItem[] => [
     ...(edit ? [{ label: 'Settings…', icon: <Settings2 size={14} />, onSelect: () => setSettings(w) }] : []),
+    ...(edit && w.query?.kind === 'report' && !w.path ? [{ label: 'Edit table…', icon: <Table2 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'report' }>, title: w.title, widgetId: w.id }) }] : []),
     ...(edit && w.query && !w.path ? [{ label: 'Edit data…', icon: <Database size={14} />, onSelect: () => setDataPick({ widgetId: w.id }) }] : []),
     ...(w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') ? [{ label: 'Open in editor', icon: <ExternalLink size={14} />, onSelect: () => window.open(studioUrl(null, w.path, 'edit'), '_blank') }] : []),
     { label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: () => refreshWidget(w.id) },
@@ -620,6 +625,11 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         spec={spec}
         onPick={(query, title) => {
           const id = dataPick?.widgetId;
+          // a table goes on to the builder; it's added (or changed) when the builder applies it
+          if (query.kind === 'report') {
+            setTableEdit({ query, title, widgetId: id });
+            return;
+          }
           if (id) {
             // new data: its filters and links pointed at the old source's fields, so they start again
             set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === id ? { ...x, type: widgetTypeOf(query), query, path: undefined, bindings: undefined, linkParameter: null, viewOverride: null } : x)) }));
@@ -627,6 +637,26 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             return;
           }
           const { spec: next } = addToSpec(spec, { type: widgetTypeOf(query), title, showTitle: true, query }, { w: 6, h: 8 }, pageId);
+          set(() => next);
+          toast(`“${title}” added. Save the dashboard to keep it.`);
+        }}
+      />
+      <TableBuilder
+        open={!!tableEdit}
+        initial={tableEdit}
+        editing={!!tableEdit?.widgetId}
+        onClose={() => setTableEdit(null)}
+        onSave={(query, title) => {
+          const id = tableEdit?.widgetId;
+          if (id) {
+            const before = spec.widgets.find((x) => x.id === id)?.query;
+            // a different model means the old filters and links point at fields it doesn't have
+            const moved = before?.kind !== 'report' || before.spec.domain !== (query.kind === 'report' ? query.spec.domain : '') || before.spec.model !== (query.kind === 'report' ? query.spec.model : '');
+            set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === id ? { ...x, type: 'report' as const, title, query, path: undefined, ...(moved ? { bindings: undefined, linkParameter: null } : {}) } : x)) }));
+            if (moved) toast('Data changed. Connect its filters again in Settings if it should follow them.');
+            return;
+          }
+          const { spec: next } = addToSpec(spec, { type: 'report', title, showTitle: true, query }, { w: 6, h: 8 }, pageId);
           set(() => next);
           toast(`“${title}” added. Save the dashboard to keep it.`);
         }}
