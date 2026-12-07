@@ -15,14 +15,15 @@ import { hasParameterDefinition, loadContentParams } from './contentParams';
 import { REFRESH_CHOICES, refreshLabel } from './refresh';
 import { kpiProblem, timeLevels } from './kpi';
 import { bindingWarnings } from './params';
-import { useSpecFile } from './widgets';
+import { useSpecFile, useWidgetSpec } from './widgets';
+import { hasData } from './builder';
 import { assistantApi } from './assistant';
 import { newContainer, setTabs } from './pages';
 
 /** All levels of a cube or all columns of a model, as binding targets. */
 function useTargets(widget: DashboardWidget) {
-  const an = useSpecFile<AnalysisSpec>(widget.type === 'analysis' || widget.type === 'kpi' ? widget.path : undefined);
-  const rp = useSpecFile<ReportSpec>(widget.type === 'report' ? widget.path : undefined);
+  const an = useWidgetSpec<AnalysisSpec>(widget.type === 'analysis' || widget.type === 'kpi' ? widget : {});
+  const rp = useWidgetSpec<ReportSpec>(widget.type === 'report' ? widget : {});
   const meta = useCubeMeta(an.data?.catalog, an.data?.cube);
   const model = useQuery({ queryKey: ['metaModel', rp.data?.domain, rp.data?.model], queryFn: () => metaApi.model(rp.data!.domain, rp.data!.model), enabled: !!rp.data });
   return useMemo<BindingTarget[]>(() => {
@@ -69,7 +70,12 @@ export function WidgetSettings({
         <div className="pb-3"><Toggle checked={w.showTitle} onChange={(showTitle) => patch({ showTitle })} label="Show title" /></div>
       </div>
 
-      {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report' || w.type === 'embed') && (
+      {w.query && !w.path && (
+        <Field label="Data" hint="Built in this dashboard. Use Edit data… on the widget's menu to change it.">
+          <input className={inputCls} readOnly value={w.query.dataset?.name ?? (w.query.kind === 'report' ? w.query.spec.modelName || w.query.spec.model : w.query.spec.cube)} />
+        </Field>
+      )}
+      {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report' || w.type === 'embed') && !(w.query && !w.path) && (
         <Field label={w.type === 'embed' ? 'Repository content (any Pentaho file)' : 'Source file'}>
           <div className="flex gap-2">
             <input className={cx(inputCls, 'font-mono text-xs')} readOnly value={w.path ?? ''} placeholder="Not chosen" />
@@ -95,10 +101,10 @@ export function WidgetSettings({
       )}
       {w.type === 'container' && <ContainerSettings w={w} patch={patch} />}
       {w.type === 'prompt' && <PromptSettings w={w} patch={patch} paramNames={paramNames} />}
-      {w.type === 'kpi' && w.path && <KpiSettings w={w} patch={patch} />}
+      {w.type === 'kpi' && hasData(w) && <KpiSettings w={w} patch={patch} />}
       {w.type === 'prompt' && w.prompt && <NarrowedBy w={w} dashboard={dashboard} deps={deps} setDeps={setDeps} />}
-      {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') && w.path && <BindingSettings w={w} patch={patch} paramNames={paramNames} dashboard={dashboard} />}
-      {(w.type === 'analysis' || w.type === 'report') && w.path && <LinkSettings w={w} patch={patch} paramNames={paramNames} />}
+      {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') && hasData(w) && <BindingSettings w={w} patch={patch} paramNames={paramNames} dashboard={dashboard} />}
+      {(w.type === 'analysis' || w.type === 'report') && hasData(w) && <LinkSettings w={w} patch={patch} paramNames={paramNames} />}
       {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report' || w.type === 'embed') && (
         <Field label="Auto refresh" hint="Re-runs only this widget. The whole-dashboard interval is in the toolbar.">
           <Select
@@ -108,7 +114,7 @@ export function WidgetSettings({
           />
         </Field>
       )}
-      <FileDialog open={pick} onOpenChange={setPick} mode="open" extensions={exts} title="Choose file" onChoose={(p) => { setPick(false); patch({ path: p, title: w.title.startsWith('New ') ? p.split('/').pop()!.replace(/\.[^.]+$/, '') : w.title }); }} />
+      <FileDialog open={pick} onOpenChange={setPick} mode="open" extensions={exts} title="Choose file" onChoose={(p) => { setPick(false); patch({ path: p, query: undefined, title: w.title.startsWith('New ') ? p.split('/').pop()!.replace(/\.[^.]+$/, '') : w.title }); }} />
     </Modal>
   );
 }
@@ -289,7 +295,7 @@ function NarrowedBy({ w, dashboard, deps, setDeps }: { w: DashboardWidget; dashb
 
 /** KPI tile: measure, time level, comparison, sparkline and status thresholds (CWBA-139). */
 function KpiSettings({ w, patch }: { w: DashboardWidget; patch: (p: Partial<DashboardWidget>) => void }) {
-  const file = useSpecFile<AnalysisSpec>(w.path);
+  const file = useWidgetSpec<AnalysisSpec>(w);
   const meta = useCubeMeta(file.data?.catalog, file.data?.cube);
   const levels = useMemo(() => timeLevels(meta.data), [meta.data]);
   const k: KpiConfig = w.kpi ?? { measure: '' };

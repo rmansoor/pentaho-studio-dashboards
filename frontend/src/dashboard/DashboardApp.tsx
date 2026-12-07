@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
   Copy,
+  Database,
   ExternalLink,
   FileSpreadsheet,
   Gauge,
@@ -52,6 +53,8 @@ import { COLS, DEVICE_LABEL, DEVICE_WIDTH, breakpointFor, isCustomLayout, isShee
 import { addPage, deletePage, hiddenBySections, homeOf, movePage, moveToContainer, moveToPage, newContainer, pageFromHash, renamePage, setTabLayout, withPageInHash } from './pages';
 import { ContainerBody, INNER_HANDLE } from './Container';
 import { AssistantDialog } from './AssistantDialog';
+import { DataPicker } from './DataPicker';
+import { widgetTypeOf } from './builder';
 import { StarterDialog } from './StarterDialog';
 import { ViewsMenu } from './ViewsMenu';
 import { applyStarter } from './starter';
@@ -138,6 +141,8 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const [openDlg, setOpenDlg] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  // "Chart or table from data…" (CWBA-299): adding a widget, or changing the data of the one with this id
+  const [dataPick, setDataPick] = useState<{ widgetId?: string } | null>(null);
   const [starterOpen, setStarterOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [filterForOpen, setFilterForOpen] = useState(false);
@@ -335,6 +340,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   };
   const widgetMenu = (w: DashboardWidget): MenuItem[] => [
     ...(edit ? [{ label: 'Settings…', icon: <Settings2 size={14} />, onSelect: () => setSettings(w) }] : []),
+    ...(edit && w.query && !w.path ? [{ label: 'Edit data…', icon: <Database size={14} />, onSelect: () => setDataPick({ widgetId: w.id }) }] : []),
     ...(w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') ? [{ label: 'Open in editor', icon: <ExternalLink size={14} />, onSelect: () => window.open(studioUrl(null, w.path, 'edit'), '_blank') }] : []),
     { label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: () => refreshWidget(w.id) },
     ...(edit
@@ -417,7 +423,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             <IconButton label="Undo" disabled={!file.doc.canUndo} onClick={file.doc.undo}><Undo2 size={17} /></IconButton>
             <IconButton label="Redo" disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
-            <Menu items={[{ label: 'Ask for a widget (describe it in words)…', icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { label: 'Start from a cube or model (a first dashboard)…', icon: <LayoutTemplate size={15} />, onSelect: () => setStarterOpen(true) }, { label: 'Filter for a level or column of this data…', icon: <ListFilter size={15} />, onSelect: () => setFilterForOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
+            <Menu items={[{ label: 'Chart or table from data…', icon: <Database size={15} />, onSelect: () => setDataPick({}) }, { label: 'Ask for a widget (describe it in words)…', icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { label: 'Start from a cube or model (a first dashboard)…', icon: <LayoutTemplate size={15} />, onSelect: () => setStarterOpen(true) }, { label: 'Filter for a level or column of this data…', icon: <ListFilter size={15} />, onSelect: () => setFilterForOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
             <Menu
               items={[
                 { label: 'Auto refresh whole dashboard', disabled: true },
@@ -607,6 +613,24 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       )}
 
       <WidgetSettings open={!!settings} onClose={() => setSettings(null)} widget={settings} dashboard={spec} onSave={saveWidget} />
+      <DataPicker
+        open={!!dataPick}
+        editing={!!dataPick?.widgetId}
+        onClose={() => setDataPick(null)}
+        spec={spec}
+        onPick={(query, title) => {
+          const id = dataPick?.widgetId;
+          if (id) {
+            // new data: its filters and links pointed at the old source's fields, so they start again
+            set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === id ? { ...x, type: widgetTypeOf(query), query, path: undefined, bindings: undefined, linkParameter: null, viewOverride: null } : x)) }));
+            toast('Data changed. Connect its filters again in Settings if it should follow them.');
+            return;
+          }
+          const { spec: next } = addToSpec(spec, { type: widgetTypeOf(query), title, showTitle: true, query }, { w: 6, h: 8 }, pageId);
+          set(() => next);
+          toast(`“${title}” added. Save the dashboard to keep it.`);
+        }}
+      />
       <AssistantDialog
         open={assistantOpen}
         onClose={() => setAssistantOpen(false)}

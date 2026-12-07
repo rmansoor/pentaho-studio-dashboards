@@ -5,18 +5,20 @@ import { Button, Modal, Spinner, cx, inputCls } from '@studio/common/components/
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { readJsonFile } from '@studio/common/lib/repo';
 import type { AnalysisSpec, BindingTarget, DashboardSpec, ReportSpec } from '@studio/common/lib/types';
+import { hasData } from './builder';
 import { addFilterFor, bindToExisting, filterCandidates, reachableWidgets, type FilterCandidate, type WidgetSource } from './filterFor';
 
 const DATA = new Set(['analysis', 'kpi', 'report']);
 
 /** The dashboard's data widgets with their cube or model metadata (CWBA-203), loaded while `enabled`. */
 export function useWidgetSources(spec: DashboardSpec, enabled: boolean) {
-  const data = spec.widgets.filter((w) => DATA.has(w.type) && w.path);
+  // saved files, and definitions kept in the dashboard (CWBA-299)
+  const data = spec.widgets.filter((w) => DATA.has(w.type) && hasData(w));
   const files = useQueries({
-    queries: data.map((w) => ({ queryKey: ['file', w.path], queryFn: () => readJsonFile<AnalysisSpec | ReportSpec>(w.path!), enabled, staleTime: 5 * 60_000 })),
+    queries: data.map((w) => ({ queryKey: ['file', w.path], queryFn: () => readJsonFile<AnalysisSpec | ReportSpec>(w.path!), enabled: enabled && !!w.path, staleTime: 5 * 60_000 })),
   });
   const refs = data.map((w, i) => {
-    const f = files[i].data as (Partial<AnalysisSpec> & Partial<ReportSpec>) | undefined;
+    const f = (w.path ? files[i].data : w.query?.spec) as (Partial<AnalysisSpec> & Partial<ReportSpec>) | undefined;
     if (!f) return null;
     if (w.type === 'report') return f.domain && f.model ? { kind: 'meta' as const, widgetId: w.id, domain: f.domain, model: f.model } : null;
     return f.catalog && f.cube ? { kind: 'olap' as const, widgetId: w.id, catalog: f.catalog, cube: f.cube } : null;
