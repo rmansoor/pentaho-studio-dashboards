@@ -9,6 +9,7 @@ import { ReportTable } from '@studio/common/report/ReportView';
 import { NO_ACCESS, isNoAccess, useInlineTable } from './builder';
 import { addChartField, chartProblem, chartToTable, tableToChart } from './modelChart';
 import { ChartPreview, ChartSettings } from './ModelChartPanes';
+import { ColumnFormat } from './TableFormats';
 import {
   SUMMARIES, TABLE_CAP, addColumn, addFilter, addGroup, aggregationsFor, fieldsOf, moveColumn, parseValues, removeColumn, removeFilter, removeGroup,
   setColumn, setFilter, setGroup, setRowLimit, tableProblem, type ModelField,
@@ -36,6 +37,8 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [ran, setRan] = useState<ReportSpec | null>(initial ? startTable(initial.query) : null);
   const [search, setSearch] = useState('');
+  // the column whose formats are open (CWBA-307)
+  const [formatting, setFormatting] = useState<string | null>(null);
   // Table or Chart over the same fields (CWBA-305): switching converts the one into the other
   const [mode, setMode] = useState<'table' | 'chart'>(initial?.query.kind === 'chart' ? 'chart' : 'table');
   const [chart, setChart] = useState<ModelChartSpec | null>(initial?.query.kind === 'chart' ? initial.query.spec : null);
@@ -210,6 +213,10 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
                       {SUMMARIES.map((s) => <option key={s} value={s}>{s === 'NONE' ? 'No total' : `Total: ${SUMMARY_LABEL[s].toLowerCase()}`}</option>)}
                     </select>
                   </div>
+                  <button type="button" className="mt-1 text-xs text-accent hover:underline" aria-expanded={formatting === c.id} onClick={() => setFormatting(formatting === c.id ? null : c.id)}>
+                    {formatting === c.id ? 'Hide formats' : `Formats${c.format || c.rules?.length ? ` (${[c.format ? 'number' : '', c.rules?.length ? `${c.rules.length} rule${c.rules.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ')})` : '…'}`}
+                  </button>
+                  {formatting === c.id && <ColumnFormat spec={spec} column={c} onChange={setSpec} />}
                 </li>
               ))}
             </ul>

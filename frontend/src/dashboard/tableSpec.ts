@@ -1,4 +1,4 @@
-import type { MetaColumn, MetaModel, ReportColumn, ReportFilter, ReportGroup, ReportSpec, SummaryType } from '@studio/common/lib/types';
+import type { CondRule, MetaColumn, MetaModel, ReportColumn, ReportFilter, ReportGroup, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { opsFor } from '@studio/common/report/reportModel';
 
 /**
@@ -111,3 +111,46 @@ export function tableProblem(spec: ReportSpec): string | null {
 }
 
 export const SUMMARIES: SummaryType[] = ['NONE', 'SUM', 'AVERAGE', 'COUNT', 'MINIMUM', 'MAXIMUM'];
+
+// ---------- number and conditional formats (CWBA-307) ----------
+
+/** Colours offered for rules: fixed hex values, so nothing else reaches a style. */
+export const RULE_COLORS = {
+  red: { text: '#b42318', fill: '#fde2e1' },
+  amber: { text: '#9a5b00', fill: '#fdf0d5' },
+  green: { text: '#256c35', fill: '#dff3e3' },
+  blue: { text: '#1d4f91', fill: '#dceafb' },
+} as const;
+export type RuleColor = keyof typeof RULE_COLORS;
+export const SCALES = {
+  'Red → green': { low: '#fde2e1', high: '#c8e6c9' },
+  'Green → red': { low: '#c8e6c9', high: '#fde2e1' },
+  'White → blue': { low: '#ffffff', high: '#9ecae1' },
+} as const;
+export const BAR_COLORS = { Blue: '#9ecae1', Green: '#a1d99b', Amber: '#fdd49e' } as const;
+
+const nextRuleId = (c: ReportColumn) => `r${(c.rules?.length ?? 0) + 1}${Date.now().toString(36).slice(-3)}`;
+
+export function setFormat(spec: ReportSpec, id: string, format: ReportColumn['format'] | undefined): ReportSpec {
+  return { ...spec, columns: spec.columns.map((c) => (c.id === id ? { ...c, format } : c)) };
+}
+
+export function addRule(spec: ReportSpec, id: string, rule: Omit<CondRule, 'id'>): ReportSpec {
+  return { ...spec, columns: spec.columns.map((c) => (c.id === id ? { ...c, rules: [...(c.rules ?? []), { ...rule, id: nextRuleId(c) }].slice(0, MAX_RULES) } : c)) };
+}
+
+export function removeRule(spec: ReportSpec, id: string, ruleId: string): ReportSpec {
+  return { ...spec, columns: spec.columns.map((c) => (c.id === id ? { ...c, rules: (c.rules ?? []).filter((r) => r.id !== ruleId) } : c)) };
+}
+
+export const MAX_RULES = 10;
+
+/** A rule in words, for the builder's list. */
+export function describeRule(r: CondRule): string {
+  const sym: Record<string, string> = { GT: '>', GTE: '≥', LT: '<', LTE: '≤', EQ: '=', NEQ: '≠' };
+  if (r.kind === 'value') return r.op === 'BETWEEN' ? `Highlight between ${r.values?.[0]} and ${r.values?.[1]}` : `Highlight ${sym[r.op ?? 'GT'] ?? r.op} ${r.values?.[0]}`;
+  if (r.kind === 'rank') return `Highlight ${r.rank?.dir === 'bottom' ? 'bottom' : 'top'} ${r.rank?.n}${r.rank?.percent ? '%' : ''}`;
+  if (r.kind === 'scale') return 'Colour scale';
+  if (r.kind === 'bar') return 'Data bars';
+  return 'Arrows';
+}
