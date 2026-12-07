@@ -59,7 +59,7 @@ import { AssistantDialog } from './AssistantDialog';
 import { DataPicker } from './DataPicker';
 import { TableBuilder } from './TableBuilder';
 import { ChartBuilder } from './ChartBuilder';
-import { copyHere, extOf, saveInlineAs } from './saveInline';
+import { copyHere, extOf, savable, saveInlineAs } from './saveInline';
 import { widgetTypeOf } from './builder';
 import { StarterDialog } from './StarterDialog';
 import { ViewsMenu } from './ViewsMenu';
@@ -154,7 +154,8 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const [saveAsWidget, setSaveAsWidget] = useState<DashboardWidget | null>(null);
   // the chart builder (CWBA-303): a new chart on a cube, or an inline chart being edited
   const [chartEdit, setChartEdit] = useState<{ query: Extract<InlineQuery, { kind: 'analysis' }>; title: string; widgetId?: string } | null>(null);
-  const [tableEdit, setTableEdit] = useState<{ query: Extract<InlineQuery, { kind: 'report' }>; title: string; widgetId?: string } | null>(null);
+  // the table builder, which also makes charts on a model (CWBA-305)
+  const [tableEdit, setTableEdit] = useState<{ query: Extract<InlineQuery, { kind: 'report' }> | Extract<InlineQuery, { kind: 'chart' }>; title: string; widgetId?: string } | null>(null);
   const [starterOpen, setStarterOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [filterForOpen, setFilterForOpen] = useState(false);
@@ -353,9 +354,10 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const widgetMenu = (w: DashboardWidget): MenuItem[] => [
     ...(edit ? [{ label: 'Settings…', icon: <Settings2 size={14} />, onSelect: () => setSettings(w) }] : []),
     ...(edit && w.query?.kind === 'report' && !w.path ? [{ label: 'Edit table…', icon: <Table2 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'report' }>, title: w.title, widgetId: w.id }) }] : []),
+    ...(edit && w.query?.kind === 'chart' && !w.path ? [{ label: 'Edit chart…', icon: <BarChart3 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'chart' }>, title: w.title, widgetId: w.id }) }] : []),
     ...(edit && w.query?.kind === 'analysis' && w.type === 'analysis' && !w.path ? [{ label: 'Edit chart…', icon: <BarChart3 size={14} />, onSelect: () => setChartEdit({ query: w.query as Extract<InlineQuery, { kind: 'analysis' }>, title: w.title, widgetId: w.id }) }] : []),
     ...(edit && w.query && !w.path ? [{ label: 'Edit data…', icon: <Database size={14} />, onSelect: () => setDataPick({ widgetId: w.id }) }] : []),
-    ...(edit && w.query && !w.path ? [{ label: 'Save as file…', icon: <FileOutput size={14} />, onSelect: () => setSaveAsWidget(w) }] : []),
+    ...(edit && w.query && !w.path && savable(w.query) ? [{ label: 'Save as file…', icon: <FileOutput size={14} />, onSelect: () => setSaveAsWidget(w) }] : []),
     ...(edit && w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report')
       ? [{
           label: 'Make a copy here',
@@ -723,12 +725,13 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           if (id) {
             const before = spec.widgets.find((x) => x.id === id)?.query;
             // a different model means the old filters and links point at fields it doesn't have
-            const moved = before?.kind !== 'report' || before.spec.domain !== (query.kind === 'report' ? query.spec.domain : '') || before.spec.model !== (query.kind === 'report' ? query.spec.model : '');
-            set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === id ? { ...x, type: 'report' as const, title, query, path: undefined, ...(moved ? { bindings: undefined, linkParameter: null } : {}) } : x)) }));
+            const modelOf = (q?: InlineQuery) => (q?.kind === 'report' ? `${q.spec.domain}|${q.spec.model}` : q?.kind === 'chart' ? `${q.spec.source.domain}|${q.spec.source.model}` : '');
+            const moved = !modelOf(before) || modelOf(before) !== modelOf(query);
+            set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === id ? { ...x, type: widgetTypeOf(query), title, query, path: undefined, viewOverride: null, ...(moved ? { bindings: undefined, linkParameter: null } : {}) } : x)) }));
             if (moved) toast('Data changed. Connect its filters again in Settings if it should follow them.');
             return;
           }
-          const { spec: next } = addToSpec(spec, { type: 'report', title, showTitle: true, query }, { w: 6, h: 8 }, pageId);
+          const { spec: next } = addToSpec(spec, { type: widgetTypeOf(query), title, showTitle: true, query }, { w: 6, h: 8 }, pageId);
           set(() => next);
           toast(`“${title}” added. Save the dashboard to keep it.`);
         }}

@@ -3,10 +3,12 @@ import { ArrowDown, ArrowUp, Filter, Group, Play, Plus, Search, X } from 'lucide
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Modal, Spinner, Toggle, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi } from '@studio/common/lib/api';
-import type { InlineQuery, ReportSpec } from '@studio/common/lib/types';
+import type { InlineQuery, ModelChartSpec, ReportSpec } from '@studio/common/lib/types';
 import { AGG_LABEL, OP_LABEL, SUMMARY_LABEL, opsFor } from '@studio/common/report/reportModel';
 import { ReportTable } from '@studio/common/report/ReportView';
 import { NO_ACCESS, isNoAccess, useInlineTable } from './builder';
+import { addChartField, chartProblem, chartToTable, tableToChart } from './modelChart';
+import { ChartPreview, ChartSettings } from './ModelChartPanes';
 import {
   SUMMARIES, TABLE_CAP, addColumn, addFilter, addGroup, aggregationsFor, fieldsOf, moveColumn, parseValues, removeColumn, removeFilter, removeGroup,
   setColumn, setFilter, setGroup, setRowLimit, tableProblem, type ModelField,
@@ -24,21 +26,43 @@ const sel = cx(inputCls, 'h-7 px-1.5 py-0 text-xs');
 export function TableBuilder({ open, onClose, initial, editing, onSave }: {
   open: boolean;
   onClose: () => void;
-  initial: { query: Extract<InlineQuery, { kind: 'report' }>; title: string } | null;
+  /** A table, or a chart on the model (CWBA-305): the builder opens in that mode. */
+  initial: { query: Extract<InlineQuery, { kind: 'report' }> | Extract<InlineQuery, { kind: 'chart' }>; title: string } | null;
   editing?: boolean;
   onSave: (query: InlineQuery, title: string) => void;
 }) {
-  const [spec, setSpec] = useState<ReportSpec | null>(initial?.query.spec ?? null);
+  const startTable = (q: NonNullable<typeof initial>['query']) => (q.kind === 'chart' ? chartToTable(q.spec) : q.spec);
+  const [spec, setSpec] = useState<ReportSpec | null>(initial ? startTable(initial.query) : null);
   const [title, setTitle] = useState(initial?.title ?? '');
-  const [ran, setRan] = useState<ReportSpec | null>(initial?.query.spec ?? null);
+  const [ran, setRan] = useState<ReportSpec | null>(initial ? startTable(initial.query) : null);
   const [search, setSearch] = useState('');
+  // Table or Chart over the same fields (CWBA-305): switching converts the one into the other
+  const [mode, setMode] = useState<'table' | 'chart'>(initial?.query.kind === 'chart' ? 'chart' : 'table');
+  const [chart, setChart] = useState<ModelChartSpec | null>(initial?.query.kind === 'chart' ? initial.query.spec : null);
   useEffect(() => {
     if (!open || !initial) return;
-    setSpec(initial.query.spec);
-    setRan(initial.query.spec);
+    setSpec(startTable(initial.query));
+    setRan(startTable(initial.query));
     setTitle(initial.title);
     setSearch('');
+    setMode(initial.query.kind === 'chart' ? 'chart' : 'table');
+    setChart(initial.query.kind === 'chart' ? initial.query.spec : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initial]);
+  const toChart = () => {
+    if (!spec) return;
+    const c = tableToChart(spec);
+    // the look chosen before stays
+    setChart(chart ? { ...c, view: chart.view, options: chart.options } : c);
+    setMode('chart');
+  };
+  const toTable = () => {
+    if (!chart) return;
+    const t = chartToTable(chart, spec?.options.rowLimit);
+    setSpec(t);
+    setRan(t);
+    setMode('table');
+  };
   const model = useQuery({ queryKey: ['metaModel', spec?.domain, spec?.model], queryFn: () => metaApi.model(spec!.domain, spec!.model), enabled: open && !!spec, staleTime: 10 * 60_000, retry: false });
   const fields = useMemo(() => (model.data ? fieldsOf(model.data) : []), [model.data]);
   const preview = useInlineTable(open ? ran : null, undefined, true);
@@ -51,7 +75,7 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
   }, [spec, ran, small]);
   if (!open || !spec || !initial) return null;
 
-  const problem = tableProblem(spec);
+  const problem = mode === 'chart' && chart ? chartProblem(chart) : tableProblem(spec);
   const used = new Set([...spec.columns.map((c) => c.column), ...spec.groups.map((g) => g.column)]);
   const shown = fields.filter((f) => !search || `${f.name} ${f.categoryName}`.toLowerCase().includes(search.toLowerCase()));
   const byCategory = [...new Set(shown.map((f) => f.categoryName))];
@@ -59,15 +83,27 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
   const stale = spec !== ran;
   const save = () => {
     if (problem) return;
-    onSave({ ...initial.query, spec: { ...spec, title: title || spec.title } }, title || spec.title);
+    const name = title || spec.title;
+    const dataset = initial.query.dataset ? { dataset: initial.query.dataset } : {};
+    if (mode === 'chart' && chart) onSave({ kind: 'chart', spec: { ...chart, title: name }, ...dataset }, name);
+    else onSave({ kind: 'report', spec: { ...spec, title: name }, ...dataset }, name);
     onClose();
   };
+  const ModeSwitch = (
+    <div role="tablist" className="inline-flex rounded-md border border-line p-0.5 text-xs">
+      {(['table', 'chart'] as const).map((m) => (
+        <button key={m} role="tab" aria-selected={mode === m} className={cx('rounded px-2.5 py-0.5', mode === m ? 'bg-accent-soft font-medium text-ink' : 'text-ink-soft')} onClick={() => (m === 'chart' ? mode !== 'chart' && toChart() : mode !== 'table' && toTable())}>
+          {m === 'table' ? 'Table' : 'Chart'}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <Modal
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={editing ? 'Edit table' : 'New table'}
+      title={mode === 'chart' ? (editing ? 'Edit chart' : 'New chart') : editing ? 'Edit table' : 'New table'}
       width={1180}
       footer={
         <>
@@ -97,7 +133,7 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
                 <ul>
                   {shown.filter((f) => f.categoryName === cat).map((f) => (
                     <li key={f.id} className="group flex items-center gap-1 rounded px-2 py-0.5 hover:bg-sunken">
-                      <button className={cx('min-w-0 flex-1 truncate text-left', used.has(f.id) && 'font-medium text-accent')} onClick={() => setSpec(used.has(f.id) ? spec : addColumn(spec, f))} title={used.has(f.id) ? 'In the table' : 'Add as a column'}>
+                      <button className={cx('min-w-0 flex-1 truncate text-left', used.has(f.id) && 'font-medium text-accent')} onClick={() => (mode === 'chart' && chart ? setChart(addChartField(chart, f)) : setSpec(used.has(f.id) ? spec : addColumn(spec, f)))} title={mode === 'chart' ? 'Add to the chart' : used.has(f.id) ? 'In the table' : 'Add as a column'}>
                         {f.name}
                       </button>
                       <FieldActions f={f} onGroup={() => setSpec(addGroup(spec, f))} onFilter={() => setSpec(addFilter(spec, f))} />
@@ -111,7 +147,15 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
 
         {/* preview */}
         <section className="flex min-h-0 min-w-0 flex-col rounded-md border border-line" aria-label="Preview">
+          {mode === 'chart' && chart ? (
+            <>
+              <div className="flex items-center gap-2 border-b border-line px-2 py-1.5">{ModeSwitch}</div>
+              <ChartPreview chart={chart} />
+            </>
+          ) : (
+          <>
           <div className="flex items-center gap-2 border-b border-line px-2 py-1.5 text-xs text-ink-soft">
+            {ModeSwitch}
             <Button size="sm" variant={stale ? 'primary' : 'ghost'} disabled={!!problem || preview.loading} onClick={() => setRan(spec)}><Play size={12} /> Run</Button>
             {preview.loading && <Spinner label="Running…" />}
             {!preview.loading && preview.data && (
@@ -130,9 +174,16 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
               !preview.loading && <p className="m-3 text-sm text-ink-soft">Add columns, then run.</p>
             )}
           </div>
+          </>
+          )}
         </section>
 
         {/* the table's settings */}
+        {mode === 'chart' && chart ? (
+          <aside className="min-h-0 min-w-0 space-y-4 overflow-auto pr-1 text-sm" aria-label="Chart settings">
+            <ChartSettings chart={chart} setChart={setChart} fields={fields} />
+          </aside>
+        ) : (
         <aside className="min-h-0 min-w-0 space-y-4 overflow-auto pr-1 text-sm" aria-label="Table settings">
           <section>
             <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Columns</h3>
@@ -219,6 +270,7 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
             <p className="pt-1 text-xs text-ink-soft">To have the dashboard’s filters narrow this table, use the widget’s Settings after adding it.</p>
           </section>
         </aside>
+        )}
       </div>
     </Modal>
   );

@@ -12,6 +12,8 @@ import { inlineOk } from './inline';
  */
 
 export const extOf = (q: InlineQuery) => (q.kind === 'report' ? 'xtable' : 'xview');
+/** Whether an inline widget can be saved as a file: tables (.xtable) and cube charts (.xview). */
+export const savable = (q: InlineQuery) => q.kind !== 'chart';
 
 /** Whether this user may write in the folder: the server answers (the repository's own permissions). */
 export async function canWrite(folder: string): Promise<boolean> {
@@ -29,6 +31,7 @@ const realDeps: SaveDeps = { canWrite, exists, write: saveFile, cube: olapApi.cu
 
 /** Saves an inline definition as a new file, with what the server needs to run it (schedules, PDF). Never overwrites. */
 export async function saveInlineAs(q: InlineQuery, path: string, title: string, deps: SaveDeps = realDeps): Promise<string> {
+  if (q.kind === 'chart') throw new Error('Charts on a dataset or model are kept in the dashboard; they have no file of their own yet.');
   const ext = extOf(q);
   const file = path.toLowerCase().endsWith(`.${ext}`) ? path : `${path.replace(/\.[a-z0-9]+$/i, '')}.${ext}`;
   const folder = file.slice(0, file.lastIndexOf('/')) || '/';
@@ -39,7 +42,7 @@ export async function saveInlineAs(q: InlineQuery, path: string, title: string, 
     const spec = { ...q.spec, title };
     content = { ...spec, exec: reportExec(spec) };
   } else {
-    const spec = { ...q.spec, title };
+    const spec = { ...(q.spec as AnalysisSpec), title };
     content = { ...spec, exec: analysisExec(spec, await deps.cube(spec.catalog, spec.cube)) };
   }
   await deps.write(file, JSON.stringify(content, null, 2));

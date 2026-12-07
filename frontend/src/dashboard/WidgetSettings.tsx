@@ -22,10 +22,13 @@ import { newContainer, setTabs } from './pages';
 
 /** All levels of a cube or all columns of a model, as binding targets. */
 function useTargets(widget: DashboardWidget) {
-  const an = useWidgetSpec<AnalysisSpec>(widget.type === 'analysis' || widget.type === 'kpi' ? widget : {});
+  // a chart on a model (CWBA-305) binds to the model's columns, like a table
+  const modelChart = !widget.path && widget.query?.kind === 'chart' ? widget.query.spec.source : null;
+  const an = useWidgetSpec<AnalysisSpec>((widget.type === 'analysis' || widget.type === 'kpi') && !modelChart ? widget : {});
   const rp = useWidgetSpec<ReportSpec>(widget.type === 'report' ? widget : {});
   const meta = useCubeMeta(an.data?.catalog, an.data?.cube);
-  const model = useQuery({ queryKey: ['metaModel', rp.data?.domain, rp.data?.model], queryFn: () => metaApi.model(rp.data!.domain, rp.data!.model), enabled: !!rp.data });
+  const src = modelChart ?? (rp.data ? { domain: rp.data.domain, model: rp.data.model } : null);
+  const model = useQuery({ queryKey: ['metaModel', src?.domain, src?.model], queryFn: () => metaApi.model(src!.domain, src!.model), enabled: !!src });
   return useMemo<BindingTarget[]>(() => {
     if (meta.data)
       return meta.data.dimensions.flatMap((d) => d.hierarchies.flatMap((h) => h.levels.map((l) => ({ kind: 'olapLevel' as const, level: l.uniqueName, hierarchy: h.uniqueName, caption: `${d.caption} › ${l.caption}` }))));
@@ -72,7 +75,7 @@ export function WidgetSettings({
 
       {w.query && !w.path && (
         <Field label="Data" hint="Built in this dashboard. Use Edit data… on the widget's menu to change it.">
-          <input className={inputCls} readOnly value={w.query.dataset?.name ?? (w.query.kind === 'report' ? w.query.spec.modelName || w.query.spec.model : w.query.spec.cube)} />
+          <input className={inputCls} readOnly value={w.query.dataset?.name ?? (w.query.kind === 'report' ? w.query.spec.modelName || w.query.spec.model : w.query.kind === 'chart' ? w.query.spec.source.modelName || w.query.spec.source.model : w.query.spec.cube)} />
         </Field>
       )}
       {(w.type === 'analysis' || w.type === 'kpi' || w.type === 'report' || w.type === 'embed') && !(w.query && !w.path) && (
