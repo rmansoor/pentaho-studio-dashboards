@@ -9,7 +9,7 @@ import type {
   DashboardWidget,
 } from '@studio/common/lib/types';
 import { layoutFor } from './responsive';
-import { inlineOk } from './inline';
+import { cleanFormats, inlineOk } from './inline';
 import { moveToPage } from './pages';
 
 /** The .xboard format this build writes. Older files are upgraded by migrateDashboard as they are opened. */
@@ -88,6 +88,8 @@ function keepInline(w: DashboardWidget): DashboardWidget {
     const { query: _q, ...rest } = w;
     return rest;
   }
+  // a table's formats are kept only as far as they're valid (CWBA-307)
+  if (w.query.kind === 'report') return { ...w, query: { ...w.query, spec: cleanFormats(w.query.spec) } };
   return w;
 }
 

@@ -32,6 +32,7 @@ import { useRefetchOn } from './refresh';
 import { NO_ACCESS, hasData, inlineChartRunner, isNoAccess, useInlineTable } from './builder';
 import { CHART_POINTS, drawingSpec, orderedDimensions, useModelChart } from './modelChart';
 import { DatasetBadge } from './DatasetBadge';
+import { reportToXlsx } from '@studio/common/lib/xlsx';
 
 export function useSpecFile<T>(path?: string) {
   return useQuery({ queryKey: ['file', path], queryFn: () => readJsonFile<T>(path!), enabled: !!path, staleTime: 5 * 60_000 });
@@ -405,7 +406,6 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
   const aggregated = reportAggregates(file.data);
   return (
     <div className={cx('relative h-full overflow-auto', res.loading && 'opacity-60')}>
-      {inline && <DatasetBadge widget={widget} />}
       <ReportTable
         compact
         spec={{ ...file.data, options: { ...file.data.options, pageSize: inline ? INLINE_PAGE : 0 } }}
@@ -431,7 +431,7 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
             : undefined
         }
       />
-      {inline && <TablePager rows={res.data.rows.length} page={page} setPage={setPage} truncated={!!res.data.truncated} />}
+      {inline && <TablePager rows={res.data.rows.length} page={page} setPage={setPage} truncated={!!res.data.truncated} badge={<DatasetBadge widget={widget} inline />} onDownload={() => void reportToXlsx(widget.title || 'table', { ...file.data!, title: widget.title || file.data!.title }, res.lines)} />}
       {compareExtra && time?.compare && cmp.data && <ComparisonFooter spec={file.data} current={res.data} previous={cmp.data} label={compareLabel(time.compare)} />}
       <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
       <DetailDrawer source={details ? { kind: 'report', spec: details.spec } : null} title={details?.title ?? ''} note={details?.note} onClose={() => setDetails(null)} />
@@ -443,17 +443,21 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
 /** Rows a page of a table built in the dashboard shows; it pages through up to the server's 5,000. */
 const INLINE_PAGE = 100;
 
-function TablePager({ rows, page, setPage, truncated }: { rows: number; page: number; setPage: (p: number) => void; truncated: boolean }) {
+function TablePager({ rows, page, setPage, truncated, badge, onDownload }: { rows: number; page: number; setPage: (p: number) => void; truncated: boolean; badge?: React.ReactNode; onDownload?: () => void }) {
   const pages = Math.max(1, Math.ceil(rows / INLINE_PAGE));
-  if (pages <= 1 && !truncated) return null;
   const from = page * INLINE_PAGE + 1;
   const to = Math.min(rows, (page + 1) * INLINE_PAGE);
   return (
     <div className="sticky bottom-0 flex items-center gap-2 border-t border-line bg-surface px-2 py-1 text-xs text-ink-soft" data-pager>
       <span className="tabular-nums">Rows {from.toLocaleString()}–{to.toLocaleString()} of {rows.toLocaleString()}{truncated ? ' (more rows exist; the table shows the first ones)' : ''}</span>
       <span className="flex-1" />
+      {/* the rows shown, with their number formats (CWBA-307); colours from rules stay on screen */}
+      {onDownload && <button className="rounded px-1.5 py-0.5 hover:bg-sunken" onClick={onDownload} title="Download these rows as Excel, with their number formats">Excel</button>}
+      {badge}
+      {pages > 1 && <>
       <button className="rounded px-1.5 py-0.5 hover:bg-sunken disabled:opacity-40" disabled={page <= 0} onClick={() => setPage(page - 1)} aria-label="Previous rows">‹ Previous</button>
       <button className="rounded px-1.5 py-0.5 hover:bg-sunken disabled:opacity-40" disabled={page >= pages - 1} onClick={() => setPage(page + 1)} aria-label="Next rows">Next ›</button>
+      </>}
     </div>
   );
 }
