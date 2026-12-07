@@ -29,7 +29,7 @@ import { contentQuery, contentUrl, hasParameterDefinition, loadContentParams } f
 import { linkLabel } from './links';
 import { useLinkOpener } from './LinkPanel';
 import { useRefetchOn } from './refresh';
-import { NO_ACCESS, hasData, isNoAccess, useInlineTable } from './builder';
+import { NO_ACCESS, hasData, inlineChartRunner, isNoAccess, useInlineTable } from './builder';
 
 export function useSpecFile<T>(path?: string) {
   return useQuery({ queryKey: ['file', path], queryFn: () => readJsonFile<T>(path!), enabled: !!path, staleTime: 5 * 60_000 });
@@ -130,8 +130,13 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
   const rollsUp = useMemo(() => canWindow(meta.data), [meta.data]);
   const windowed = useMemo(() => (drilled && periodId ? windowMeasures(drilled, extra.find((f) => f.id === periodId), rollsUp) : drilled), [drilled, extra, periodId, rollsUp]);
   const windowedCmp = useMemo(() => (drilled && periodId && compareExtra ? windowMeasures(drilled, compareExtra.find((f) => f.id === periodId), rollsUp) : drilled), [drilled, compareExtra, periodId, rollsUp]);
-  const res = useAnalysisResult(windowed, meta.data, extra, membersReady);
-  const cmp = useAnalysisResult(windowedCmp, meta.data, compareExtra ?? undefined, membersReady && !!compareExtra);
+  // a chart built in the dashboard runs through the server, which checks it against the cube and caps it (CWBA-303)
+  const inline = !widget.path && !!widget.query;
+  const run = useMemo(() => (inline && windowed ? inlineChartRunner({ ...windowed, filters: [...windowed.filters, ...extra] }) : undefined), [inline, windowed, extra]);
+  const runCmp = useMemo(() => (inline && windowedCmp ? inlineChartRunner({ ...windowedCmp, filters: [...windowedCmp.filters, ...(compareExtra ?? [])] }) : undefined), [inline, windowedCmp, compareExtra]);
+  const runKey = inline ? (windowed?.view === 'table' ? 'inline-pivot' : 'inline-chart') : undefined;
+  const res = useAnalysisResult(windowed, meta.data, extra, membersReady, run, runKey);
+  const cmp = useAnalysisResult(windowedCmp, meta.data, compareExtra ?? undefined, membersReady && !!compareExtra, runCmp, runKey);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [details, setDetails] = useState<{ source: DetailSource; title: string; note?: string } | null>(null);
   const pointer = useRef({ x: 0, y: 0 });
@@ -249,7 +254,8 @@ export function KpiWidget({ widget, params, refreshKey, time, compareParams }: W
       const replaced = new Set(filters.map((f) => f.level));
       const base = { ...file.data, filters: [...file.data.filters.filter((f) => !(replaced.has(f.level) && (f.kind === 'members' || f.kind === 'captions'))), ...filters] };
       try {
-        return { mdx: buildMdx(kpiSpec(base, meta.data, kpi), meta.data.cube, depthLookup(meta.data)).mdx };
+        const spec = kpiSpec(base, meta.data, kpi);
+        return { mdx: buildMdx(spec, meta.data.cube, depthLookup(meta.data)).mdx, spec };
       } catch (e) {
         return { problem: (e as Error).message };
       }
@@ -257,18 +263,19 @@ export function KpiWidget({ widget, params, refreshKey, time, compareParams }: W
     [file.data, meta.data, kpi],
   );
   const built = useMemo(() => mdxFor(extra), [mdxFor, extra]);
+  const inlineKpi = !widget.path && !!widget.query;
   const builtCmp = useMemo(() => (timed && compareExtra && kpi.compare !== 'target' ? mdxFor(compareExtra) : null), [timed, compareExtra, kpi.compare, mdxFor]);
   const q = useQuery({
-    queryKey: ['mdx', file.data?.catalog, built?.mdx],
-    queryFn: ({ signal }) => olapApi.query(file.data!.catalog, built!.mdx!, signal),
+    queryKey: ['mdx', file.data?.catalog, built?.mdx, inlineKpi ? 'inline' : null],
+    queryFn: ({ signal }) => (inlineKpi && built?.spec ? inlineChartRunner(built.spec)(file.data!.catalog, built.mdx!, signal) : olapApi.query(file.data!.catalog, built!.mdx!, signal)),
     enabled: membersReady && !!built?.mdx,
     staleTime: 60_000,
     retry: false,
     placeholderData: keepPreviousData,
   });
   const cq = useQuery({
-    queryKey: ['mdx', file.data?.catalog, builtCmp?.mdx],
-    queryFn: ({ signal }) => olapApi.query(file.data!.catalog, builtCmp!.mdx!, signal),
+    queryKey: ['mdx', file.data?.catalog, builtCmp?.mdx, inlineKpi ? 'inline' : null],
+    queryFn: ({ signal }) => (inlineKpi && builtCmp?.spec ? inlineChartRunner(builtCmp.spec)(file.data!.catalog, builtCmp.mdx!, signal) : olapApi.query(file.data!.catalog, builtCmp!.mdx!, signal)),
     enabled: membersReady && !!builtCmp?.mdx,
     staleTime: 60_000,
     retry: false,

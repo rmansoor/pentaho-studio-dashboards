@@ -30,6 +30,8 @@ import java.util.function.Supplier;
  *   <li>PUT /pentaho/plugin/studio-dashboards/api/builder/settings: administrators only, {@code {onlyCertified}}</li>
  *   <li>POST /pentaho/plugin/studio-dashboards/api/builder/table: runs a table built in the dashboard (CWBA-300),
  *   {@code {query, filters, preview}}, checked by {@link InlineTables} and run as the user</li>
+ *   <li>POST /pentaho/plugin/studio-dashboards/api/builder/chart: runs one query of a chart or pivot built in the
+ *   dashboard (CWBA-303), {@code {query, mdx}}, checked by {@link InlineCharts}, run as the user and capped</li>
  * </ul>
  * The switch decides what the picker offers; it isn't a permission. What a user can read is decided by the sources
  * themselves (dataset sharing, Mondrian roles, metadata security), which the builder never goes around.
@@ -43,6 +45,26 @@ public class BuilderResource {
   private final BooleanSupplier admin;
   private final Supplier<String> user;
   private final Reports reports;
+  private final Cubes cubes;
+
+  /** The analytics plugin, in the caller's session: describe a cube, run MDX. */
+  interface Cubes {
+    JsonNode describe( String catalog, String cube ) throws PluginQueries.Failure;
+
+    JsonNode run( String catalog, String mdx ) throws PluginQueries.Failure;
+  }
+
+  static final Cubes PLUGIN_CUBES = new Cubes() {
+    @Override
+    public JsonNode describe( String catalog, String cube ) throws PluginQueries.Failure {
+      return WidgetAssistantResource.describeInPlugin( "olap", Json.MAPPER.createObjectNode().put( "catalog", catalog ).put( "cube", cube ) );
+    }
+
+    @Override
+    public JsonNode run( String catalog, String mdx ) throws PluginQueries.Failure {
+      return Json.parse( PluginQueries.run( "xview", Json.MAPPER.createObjectNode().put( "catalog", catalog ).put( "mdx", mdx ).toString() ) );
+    }
+  };
 
   /** The largest request a table may send (its definition and the dashboard's filters). */
   static final int MAX_BODY = 200_000;
@@ -67,14 +89,19 @@ public class BuilderResource {
   };
 
   public BuilderResource() {
-    this( SETTINGS, LoadTimeQueries::isAdmin, BuilderResource::sessionUser, PLUGIN );
+    this( SETTINGS, LoadTimeQueries::isAdmin, BuilderResource::sessionUser, PLUGIN, PLUGIN_CUBES );
   }
 
   BuilderResource( LoadTimeQueries.Store store, BooleanSupplier admin, Supplier<String> user, Reports reports ) {
+    this( store, admin, user, reports, PLUGIN_CUBES );
+  }
+
+  BuilderResource( LoadTimeQueries.Store store, BooleanSupplier admin, Supplier<String> user, Reports reports, Cubes cubes ) {
     this.store = store;
     this.admin = admin;
     this.user = user;
     this.reports = reports;
+    this.cubes = cubes;
   }
 
   private static String sessionUser() {
@@ -195,6 +222,61 @@ public class BuilderResource {
         return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
       }
       return LoadTimeQueryResource.Reply.error( 502, "The table couldn't be run" + ( admin.getAsBoolean() ? ": " + e.getMessage() : ". Try again, or ask an administrator." ) );
+    }
+  }
+
+  @POST
+  @Path( "/chart" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response chart( String body ) {
+    return runChart( body ).response();
+  }
+
+  /**
+   * Runs one query of an inline chart or pivot: checks the definition against the cube as this user reads it, checks
+   * the MDX reads that cube, runs it in the user's session and cuts the cells at the server's cap (1,000 points for
+   * a chart, 5,000 cells for a pivot table).
+   */
+  LoadTimeQueryResource.Reply runChart( String body ) {
+    if ( body == null || body.length() > MAX_BODY ) {
+      return LoadTimeQueryResource.Reply.error( 413, "That chart definition is too large." );
+    }
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return LoadTimeQueryResource.Reply.error( 400, "Couldn't read the request" );
+    }
+    JsonNode query = in.path( "query" );
+    String mdx = Json.text( in, "mdx", "" );
+    String[] src;
+    try {
+      src = InlineCharts.source( query );
+    } catch ( InlineTables.Invalid e ) {
+      return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
+    }
+    JsonNode meta;
+    try {
+      meta = cubes.describe( src[0], src[1] );
+    } catch ( PluginQueries.Failure e ) {
+      return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+    }
+    try {
+      InlineCharts.check( query, new InlineCharts.Cube( meta ) );
+      InlineCharts.checkMdx( mdx, src[1] );
+    } catch ( InlineTables.Invalid e ) {
+      return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
+    }
+    try {
+      return new LoadTimeQueryResource.Reply( 200, InlineCharts.capped( cubes.run( src[0], mdx ), InlineCharts.cap( query ) ) );
+    } catch ( PluginQueries.Failure e ) {
+      LOG.info( "Dashboard builder: a chart for " + user.get() + " on " + src[0] + " / " + src[1] + " failed (" + e.status + ")" );
+      LOG.debug( "Dashboard builder: the analytics plugin answered", e );
+      if ( e.status == 403 ) {
+        return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+      }
+      return LoadTimeQueryResource.Reply.error( 502, "The chart couldn't be run" + ( admin.getAsBoolean() ? ": " + e.getMessage() : ". Try again, or ask an administrator." ) );
     }
   }
 }

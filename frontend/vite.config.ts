@@ -17,7 +17,7 @@ export default defineConfig({
   resolve: {
     alias: { '@studio/common': common },
     // Linked packages (@studio/common, @helix/ui) must use this app's single copy of these.
-    dedupe: ['react', 'react-dom', 'zustand', 'lucide-react', '@tanstack/react-query', '@helix/ui'],
+    dedupe: ['react', 'react-dom', 'zustand', 'lucide-react', '@tanstack/react-query', '@helix/ui', '@dnd-kit/core'],
   },
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 2000 },
   server: {
