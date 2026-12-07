@@ -71,5 +71,7 @@ describe('ask this dashboard (CWBA-157)', () => {
     expect(arithmetic({ label: 'Up', value: '233841.13', query: 'q1', op: 'difference', of: ['1111260.1', '877418.97'] })).toBe(`${(1111260.1).toLocaleString()} − ${(877418.97).toLocaleString()}`);
     expect(arithmetic({ label: 'Top', value: '1089048.01', query: 'q1', op: 'max', of: [], column: 'Sales' })).toBe('highest Sales');
     expect(arithmetic({ label: 'Total', value: '1', query: 'q1', op: 'value' })).toBe('');
+    expect(arithmetic({ label: 'Most growth', value: '3', query: 'q1', op: 'max', of: ['3', '2'], column: null })).toBe('highest of 3, 2');
+    expect(arithmetic({ label: 'Drop', value: '56.35', query: 'q1', op: 'percent_change', of: ['475326.56', '1089048.01'], direction: 'down' })).toContain('(a fall)');
   });
 });

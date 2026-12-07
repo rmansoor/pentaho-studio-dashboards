@@ -30,6 +30,8 @@ export interface AskFigure {
   op?: 'value' | 'difference' | 'sum' | 'ratio' | 'percent' | 'percent_change' | 'share' | 'total' | 'max' | 'min';
   of?: string[];
   column?: string | null;
+  /** A fall given as a positive amount (difference, percent_change). */
+  direction?: 'none' | 'up' | 'down';
 }
 export interface AskStep {
   action: 'query' | 'answer';
