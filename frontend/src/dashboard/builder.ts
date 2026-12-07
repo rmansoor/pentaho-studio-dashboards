@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
 import { displaySpec, layoutReport, newReport } from '@studio/common/report/reportModel';
-import type { AnalysisSpec, CubeMeta, CubeRef, DashboardWidget, InlineQuery, MetaModel, MetaQueryResult, ModelRef, ReportColumn, ReportFilter, ReportSpec } from '@studio/common/lib/types';
+import type { AnalysisSpec, CellSetJson, CubeMeta, CubeRef, DashboardWidget, InlineQuery, MetaModel, MetaQueryResult, ModelRef, ReportColumn, ReportFilter, ReportSpec } from '@studio/common/lib/types';
 import { cubeStarter } from './starter';
 
 /**
@@ -38,6 +38,7 @@ export interface BuilderSettings {
 const DATASETS = `${CONTEXT}/plugin/data-access/api/v2/datasets`;
 const SETTINGS = `${CONTEXT}/plugin/studio-dashboards/api/builder/settings`;
 const TABLE = `${CONTEXT}/plugin/studio-dashboards/api/builder/table`;
+const CHART = `${CONTEXT}/plugin/studio-dashboards/api/builder/chart`;
 
 /** An inline table's rows as the server returns them (CWBA-300): cut at `shown` (its limit within the server's cap). */
 export interface TableResult extends MetaQueryResult {
@@ -72,6 +73,12 @@ export const builderApi = {
    * reads it, builds the query itself and caps the rows (500 for a preview, 5,000 for a table).
    */
   table: (body: { query: InlineQuery; filters?: ReportFilter[]; preview?: boolean }, signal?: AbortSignal) => postJson<TableResult>(TABLE, body, signal),
+  /**
+   * Runs one query of a chart or pivot built in the dashboard (CWBA-303). The server checks the definition against
+   * the cube as this user reads it, that the MDX reads that cube, and caps the cells (1,000 for a chart, 5,000 for a
+   * pivot table).
+   */
+  chart: (body: { query: InlineQuery; mdx: string }, signal?: AbortSignal) => postJson<CellSetJson>(CHART, body, signal),
   saveSettings: async (onlyCertified: boolean) => {
     const res = await send('PUT', SETTINGS, { body: JSON.stringify({ onlyCertified }), headers: { 'Content-Type': 'application/json' } });
     if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `Saving failed (${res.status})`);
@@ -142,6 +149,9 @@ export function pickerSections(input: {
     unpublished: input.datasets.filter((d) => !d.published && (!input.onlyCertified || d.certification) && hit(d.name, d.description)),
   };
 }
+
+/** The MDX runner for an inline chart: its queries go through the server's checks and cap (CWBA-303). */
+export const inlineChartRunner = (spec: AnalysisSpec) => (_catalog: string, mdx: string, signal?: AbortSignal) => builderApi.chart({ query: { kind: 'analysis', spec }, mdx }, signal);
 
 /** The dashboard's filters on a table: they replace the table's own filter on the same column, as on a saved report. */
 export function withDashboardFilters(spec: ReportSpec, extra?: ReportFilter[]): ReportSpec {
