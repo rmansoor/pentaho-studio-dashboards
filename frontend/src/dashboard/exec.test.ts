@@ -31,6 +31,17 @@ describe('dashboardExec (snapshots the server runs scheduled dashboards with)', 
     expect(snap.params).toEqual([{ name: 'territory', label: 'Territory', level: '[Markets].[Territory]', hierarchy: '[Markets]', values: [{ u: '[Markets].[EMEA]', c: 'EMEA' }], allowAll: true }]);
   });
 
+  it('always snapshots a cube chart built in the dashboard, and never one on a model (CWBA-308)', async () => {
+    const spec = dashboard([
+      widget({ id: 'c', type: 'analysis', query: { kind: 'analysis', spec: ANALYSIS } }),
+      widget({ id: 't', type: 'report', query: { kind: 'report', spec: REPORT } }),
+    ]);
+    const { widgets } = await dashboardExec(spec, new QueryClient());
+    expect((widgets.c as { mdx: string }).mdx).toContain('SELECT');
+    expect(widgets.t).toBeUndefined(); // tables and model charts are built on the server
+    expect(io.read).not.toHaveBeenCalled(); // nothing to read: the definition is in the dashboard
+  });
+
   it('snapshots a bound report with the parameter as an IN filter', async () => {
     const spec = dashboard([widget({ id: 'r', type: 'report', path: '/r.xtable', bindings: [{ parameter: 'territory', target: TERRITORY_COL }] })], territory);
     const snap = (await dashboardExec(spec, new QueryClient())).widgets.r as { query: { filters: unknown[] }; params: { name: string }[] };

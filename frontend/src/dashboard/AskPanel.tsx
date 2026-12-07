@@ -1,13 +1,10 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, MessageCircleQuestion, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { analysisExec } from '@studio/common/analyzer/exec';
 import { Button, IconButton, Spinner, cx, inputCls } from '@studio/common/components/ui';
 import { olapApi } from '@studio/common/lib/api';
-import { exists, homeFolder, saveFile } from '@studio/common/lib/repo';
-import type { CubeMeta, DashboardSpec, DashboardWidget } from '@studio/common/lib/types';
-import { assistantApi, fileStem } from './assistant';
+import type { CubeMeta, DashboardSpec, DashboardWidget, InlineQuery } from '@studio/common/lib/types';
+import { assistantApi } from './assistant';
 import { askDashboard, asWidgetSpec, cubeFilters, type Answer, type AskFigure, type RanQuery } from './askDashboard';
 import { useWidgetSources } from './FilterPicker';
 import type { ParamState } from './params';
@@ -25,16 +22,15 @@ interface Turn {
  * filters set now. Each answer shows its figures and the queries it ran (with their numbers and MDX), and any query
  * can be added to the dashboard as a widget.
  */
-export function AskPanel({ open, onClose, spec, params, folder, onCreated }: {
+export function AskPanel({ open, onClose, spec, params, onCreated }: {
   open: boolean;
   onClose: () => void;
   spec: DashboardSpec;
   /** The filters as the viewer has them now (periods resolved). */
   params: ParamState;
   folder: string | null;
-  onCreated: (w: { path: string; title: string; bindings: NonNullable<DashboardWidget['bindings']> }) => void;
+  onCreated: (w: { query: InlineQuery; title: string; bindings: NonNullable<DashboardWidget['bindings']> }) => void;
 }) {
-  const qc = useQueryClient();
   const { sources, loading } = useWidgetSources(spec, open);
   // the dashboard's cubes, the one most widgets read first
   const cubes = useMemo(() => {
@@ -86,13 +82,8 @@ export function AskPanel({ open, onClose, spec, params, folder, onCreated }: {
   const addAsWidget = async (q: RanQuery) => {
     if (!q.spec || !cube) return;
     const saved = asWidgetSpec(q.spec);
-    const dir = folder ?? (await homeFolder());
-    const stem = fileStem(saved.title);
-    let path = `${dir}/${stem}.xview`;
-    for (let n = 2; await exists(path); n++) path = `${dir}/${stem} (${n}).xview`;
-    await saveFile(path, JSON.stringify({ ...saved, exec: analysisExec(saved, cube.meta) }, null, 2));
-    void qc.invalidateQueries({ queryKey: ['file', path] });
-    onCreated({ path, title: saved.title, bindings: cubeFilters(spec, cube.widgetIds, params).bindings });
+    // kept in the dashboard (CWBA-308); "Save as file" shares it when wanted
+    onCreated({ query: { kind: 'analysis', spec: saved }, title: saved.title, bindings: cubeFilters(spec, cube.widgetIds, params).bindings });
   };
 
   if (!open) return null;

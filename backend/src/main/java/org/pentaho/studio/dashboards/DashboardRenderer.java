@@ -93,6 +93,9 @@ public class DashboardRenderer {
   private final TableSource tables;
   private final FileReader files;
   private final LoadTimeSource loadTimes;
+  /** The reporting and analytics plugins for widgets built in the dashboard (CWBA-308); replaceable in tests. */
+  private final BuilderResource.Reports reports;
+  private final BuilderResource.Cubes cubes;
   /** When the source was last loaded, if the dashboard names a load-time column (CWBA-189). */
   private Date sourceLoaded;
   /** When this run's first widget query started: the data's as-of time in the footer (CWBA-143). */
@@ -111,9 +114,35 @@ public class DashboardRenderer {
   }
 
   public DashboardRenderer( TableSource tables, FileReader files, LoadTimeSource loadTimes ) {
+    this( tables, files, loadTimes, BuilderResource.PLUGIN, BuilderResource.PLUGIN_CUBES );
+  }
+
+  DashboardRenderer( TableSource tables, FileReader files, LoadTimeSource loadTimes, BuilderResource.Reports reports, BuilderResource.Cubes cubes ) {
     this.tables = tables;
     this.files = files;
     this.loadTimes = loadTimes;
+    this.reports = reports;
+    this.cubes = cubes;
+  }
+
+  /** A built table or model chart in the PDF: a chart image where the view draws one, else the table's first rows. */
+  private void drawInline( PdfPCell cell, TableData t, float width, float height, Font soft ) throws Exception {
+    if ( t.labelColumns > 0 && ChartImages.supports( t.view ) ) {
+      byte[] png = ChartImages.png( t, Math.round( width ), Math.round( height ) );
+      if ( png != null ) {
+        Image img = Image.getInstance( png );
+        img.scaleToFit( width, height );
+        img.setAlignment( Element.ALIGN_CENTER );
+        cell.addElement( img );
+        return;
+      }
+      cell.addElement( new Paragraph( "No data.", soft ) );
+      return;
+    }
+    cell.addElement( TableRenderer.table( t, MAX_TABLE_ROWS, 7 ) );
+    if ( t.truncated ) {
+      cell.addElement( new Paragraph( "More rows than the PDF shows.", soft ) );
+    }
   }
 
   /**
@@ -319,13 +348,39 @@ public class DashboardRenderer {
         case "kpi":
         case "report": {
           String path = Json.text( w, "path", null );
-          if ( path == null ) {
-            // widgets built in the dashboard (CWBA-299) run on the server with CWBA-308
-            cell.addElement( new Paragraph( w.path( "query" ).isObject() ? "Widgets built in the dashboard aren't in PDFs yet." : "No document chosen for this widget.", soft ) );
+          JsonNode snap = dash.path( "exec" ).path( "widgets" ).path( Json.text( w, "id", "" ) );
+          JsonNode file;
+          String inlineKind = path == null && w.path( "query" ).isObject() ? Json.text( w.path( "query" ), "kind", "" ) : "";
+          if ( path == null && inlineKind.isEmpty() ) {
+            cell.addElement( new Paragraph( "No document chosen for this widget.", soft ) );
             return;
           }
-          JsonNode file = files.read( path );
-          JsonNode snap = dash.path( "exec" ).path( "widgets" ).path( Json.text( w, "id", "" ) );
+          if ( "report".equals( inlineKind ) || "chart".equals( inlineKind ) ) {
+            // built in the dashboard (CWBA-308): checked, built and run as the schedule's owner, capped
+            if ( dataAsOf == null ) {
+              dataAsOf = new Date();
+            }
+            try {
+              TableData t = "report".equals( inlineKind ) ? InlineWidgets.table( w, params, reports ) : InlineWidgets.modelChart( w, params, reports );
+              drawInline( cell, t, width, height, soft );
+            } catch ( InlineWidgets.Refused e ) {
+              cell.addElement( new Paragraph( e.getMessage(), soft ) );
+            }
+            return;
+          }
+          if ( "analysis".equals( inlineKind ) ) {
+            // a cube chart built in the dashboard: its spec and saved MDX checked against the cube as the owner reads it
+            try {
+              ObjectNode checked = InlineWidgets.cubeChartFile( w, snap, cubes );
+              snap = checked.path( "exec" );
+              file = checked;
+            } catch ( InlineWidgets.Refused e ) {
+              cell.addElement( new Paragraph( e.getMessage(), soft ) );
+              return;
+            }
+          } else {
+            file = files.read( path );
+          }
           boolean kpiTile = "kpi".equals( type ) && !w.path( "kpi" ).path( "measure" ).asText( "" ).isEmpty() && snap.isObject();
           boolean timed = period != null && snap.path( "period" ).isObject();
           // under the dashboard period a tile shows the period's total (periodKpiConfig in time.ts)
@@ -344,12 +399,16 @@ public class DashboardRenderer {
             dataAsOf = new Date();
           }
           TableData t = tables.run( file, params );
+          if ( !inlineKind.isEmpty() ) {
+            t = InlineWidgets.capCube( t, w );
+          }
           // insights read the widget's own rows, before a period comparison adds columns
           TableData own = t;
           List<String> totals = new ArrayList<>();
           boolean comparing = timed && period.compare != null && !( kpiTile && "target".equals( kpi.path( "compare" ).asText( "" ) ) );
           if ( comparing ) {
             ObjectNode other = file.deepCopy();
+            // (an inline chart's comparison runs the same checked snapshot over the other window)
             other.set( "exec", PeriodRun.apply( snap, period.compare ) );
             TableData was = tables.run( other, params );
             boolean olap = "olap".equals( Json.text( snap.path( "period" ), "kind", "" ) );

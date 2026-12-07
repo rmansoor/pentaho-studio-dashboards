@@ -3,8 +3,6 @@ import { LayoutTemplate } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Field, Modal } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
-import { exists, homeFolder, saveFile } from '@studio/common/lib/repo';
-import { fileStem } from './assistant';
 import { SourceSelect } from './SourceSelect';
 import { COUNT_CAP, cubeStarter, levelCounts, levelsToCount, modelStarter, textCardinality, textColumns, type StarterPlan } from './starter';
 
@@ -44,17 +42,8 @@ export function StarterDialog({ open, onClose, folder, onCreated }: {
         setStep('Looking at its values');
         plan = modelStarter(model, await textCardinality(model, textColumns(model), (body) => metaApi.query(body), (done, of) => setStep(`Looking at its values (${done} of ${of})`)));
       }
-      setStep('Saving');
-      const dir = folder ?? (await homeFolder());
-      const paths: Record<string, string> = {};
-      for (const d of plan.docs) {
-        const stem = fileStem(d.spec.title);
-        let path = `${dir}/${stem}.${d.ext}`;
-        for (let n = 2; await exists(path); n++) path = `${dir}/${stem} (${n}).${d.ext}`;
-        await saveFile(path, JSON.stringify(d.spec, null, 2));
-        paths[d.key] = path;
-      }
-      onCreated(plan, paths);
+      // the widgets keep their definitions in the dashboard (CWBA-308); "Save as file" shares one when wanted
+      onCreated(plan, {});
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

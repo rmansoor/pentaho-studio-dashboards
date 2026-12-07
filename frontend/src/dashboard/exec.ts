@@ -44,14 +44,17 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
   const memberParam = (name: string) => name !== time?.parameter && (spec.parameters.find((p) => p.name === name)?.type ?? 'members') === 'members';
   const scenarios = spec.parameters.some((p) => p.type === 'scenario');
   for (const w of spec.widgets) {
-    if (!w.path || !['analysis', 'kpi', 'report'].includes(w.type)) continue;
+    // a cube chart built in the dashboard (CWBA-308) always gets a snapshot: it has no file whose exec the server
+    // could fall back on. Tables and charts on a model are built on the server, so they need none.
+    const inline = !w.path && w.query?.kind === 'analysis' ? w.query.spec : null;
+    if (!(w.path || inline) || !['analysis', 'kpi', 'report'].includes(w.type)) continue;
     // a configured KPI tile always needs its derived query on the server; other widgets when bound or time-aware
     const kpiTile = w.type === 'kpi' && !!w.kpi?.measure;
     const bound = (w.bindings ?? []).filter((b) => memberParam(b.parameter));
     // what-if sliders (CWBA-148) reach any analysis whose formulas use them, bound or not
-    if (!bound.length && !kpiTile && !time && !scenarios) continue;
+    if (!bound.length && !kpiTile && !time && !scenarios && !inline) continue;
     try {
-      const file = await qc.fetchQuery({ queryKey: ['file', w.path], queryFn: () => readJsonFile<AnalysisSpec | ReportSpec>(w.path!), staleTime: 60_000 });
+      const file: AnalysisSpec | ReportSpec = inline ?? (await qc.fetchQuery({ queryKey: ['file', w.path], queryFn: () => readJsonFile<AnalysisSpec | ReportSpec>(w.path!), staleTime: 60_000 }));
       if (file.kind === 'analysis') {
         const meta = await qc.fetchQuery({ queryKey: ['cube', file.catalog, file.cube], queryFn: () => olapApi.cube(file.catalog, file.cube), staleTime: 10 * 60_000 });
         const bindings: LevelBinding[] = bound.flatMap((b) =>
@@ -72,7 +75,7 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
           if (kpiTile) kpi = periodKpiConfig(w.kpi!);
           period = { param: time.parameter, kind: 'olap', level: pl.level, hierarchy: pl.hierarchy, dateFormat: pl.dateFormat, onRows: file.rows.some((l) => l.hierarchy === pl.hierarchy), ...(kpiTile ? { kpi } : {}) };
         }
-        if (!bindings.length && !kpiTile && !scen.params.length) continue;
+        if (!bindings.length && !kpiTile && !scen.params.length && !inline) continue;
         const exec = (s: AnalysisSpec) => {
           const e = analysisExec(s, meta, bindings);
           return { ...e, params: [...e.params, ...scen.params], ...(period ? { period } : {}) };
@@ -110,9 +113,10 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
 export async function withInsightUnits(spec: DashboardSpec, qc: QueryClient): Promise<DashboardSpec> {
   const widgets = await Promise.all(
     spec.widgets.map(async (w) => {
-      if (!w.insight?.show || w.type !== 'analysis' || !w.path) return w;
+      const inline = !w.path && w.query?.kind === 'analysis' ? w.query.spec : null;
+      if (!w.insight?.show || w.type !== 'analysis' || !(w.path || inline)) return w;
       try {
-        const file = await qc.fetchQuery({ queryKey: ['file', w.path], queryFn: () => readJsonFile<AnalysisSpec>(w.path!), staleTime: 60_000 });
+        const file: AnalysisSpec = inline ?? (await qc.fetchQuery({ queryKey: ["file", w.path], queryFn: () => readJsonFile<AnalysisSpec>(w.path!), staleTime: 60_000 }));
         if (file.kind !== 'analysis') return w;
         const meta = await qc.fetchQuery({ queryKey: ['cube', file.catalog, file.cube], queryFn: () => olapApi.cube(file.catalog, file.cube), staleTime: 10 * 60_000 });
         return { ...w, insight: { ...w.insight, unit: rowsUnit(file, meta) } };

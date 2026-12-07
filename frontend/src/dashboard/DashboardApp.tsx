@@ -764,7 +764,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         onClose={() => setAssistantOpen(false)}
         folder={file.path ? file.path.slice(0, file.path.lastIndexOf('/')) || null : null}
         onCreated={(made, note) => {
-          const { spec: next, widget } = addToSpec(spec, { type: made.type, title: made.title, showTitle: true, path: made.path }, { w: 6, h: 8 }, pageId);
+          const { spec: next, widget } = addToSpec(spec, { type: made.type, title: made.title, showTitle: true, query: made.query }, { w: 6, h: 8 }, pageId);
           set(() => next);
           setSettings(widget);
           if (note) toast(note);
@@ -777,7 +777,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         params={widgetParams}
         folder={file.path ? file.path.slice(0, file.path.lastIndexOf('/')) || null : null}
         onCreated={(made) => {
-          const { spec: next } = addToSpec(spec, { type: 'analysis', title: made.title, showTitle: true, path: made.path, bindings: made.bindings }, { w: 6, h: 8 }, pageId);
+          const { spec: next } = addToSpec(spec, { type: 'analysis', title: made.title, showTitle: true, query: made.query, bindings: made.bindings }, { w: 6, h: 8 }, pageId);
           set(() => next);
           setMode('edit');
           toast(`“${made.title}” added. Save the dashboard to keep it.`);

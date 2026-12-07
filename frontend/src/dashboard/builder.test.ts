@@ -130,3 +130,18 @@ describe('dashboard builder: stored definitions (CWBA-299)', () => {
     expect(inlineOk({ kind: 'report', spec: { ...report.spec, source: { kind: 'sql', connection: 'x', sql: 'select 1' } } })).toBe(false);
   });
 });
+
+describe('starter widgets kept in the dashboard (CWBA-308)', () => {
+  it('puts each starter document in its widget when nothing was saved as a file', async () => {
+    const { cubeStarter, applyStarter } = await import('./starter');
+    const plan = cubeStarter(META);
+    const base = migrateDashboard({ version: 2, kind: 'dashboard', title: 'D', theme: 'light', rowHeight: 40, parameters: [], pages: [{ id: 'p1', title: 'P', layouts: { lg: [] } }], widgets: [] });
+    const { spec } = applyStarter(base, plan, {}, 'p1');
+    const data = spec.widgets.filter((w) => w.type === 'analysis' || w.type === 'kpi');
+    expect(data.length).toBeGreaterThan(0);
+    expect(data.every((w) => !w.path && w.query?.kind === 'analysis')).toBe(true);
+    // with saved paths (older flow) the widgets point at the files
+    const paths = Object.fromEntries(plan.docs.map((d) => [d.key, `/home/x/${d.key}.xview`]));
+    expect(applyStarter(base, plan, paths, 'p1').spec.widgets.filter((w) => w.type === 'analysis').every((w) => w.path?.startsWith('/home/x/') && !w.query)).toBe(true);
+  });
+});
