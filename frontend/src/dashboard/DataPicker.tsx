@@ -12,12 +12,14 @@ import { useWidgetSources } from './FilterPicker';
  * "All data". Every list is what the signed-in user can read. Picking reads the model or cube as the user and starts
  * a widget whose definition stays in the dashboard; the builder (CWBA-300) then shapes it.
  */
-export function DataPicker({ open, onClose, spec, editing, onPick }: {
+export function DataPicker({ open, onClose, spec, editing, pickOnly, onPick }: {
   open: boolean;
   onClose: () => void;
   spec: DashboardSpec;
   /** Changing the data of an existing widget rather than adding one. */
   editing?: boolean;
+  /** Choosing data for the Fields panel (CWBA-306) rather than adding a widget. */
+  pickOnly?: boolean;
   onPick: (query: InlineQuery, title: string) => void;
 }) {
   const [tab, setTab] = useState<'datasets' | 'all'>('datasets');
@@ -109,14 +111,14 @@ export function DataPicker({ open, onClose, spec, editing, onPick }: {
     <Modal
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={editing ? 'Change the data' : 'Chart or table from data'}
+      title={pickOnly ? 'Choose data to drag from' : editing ? 'Change the data' : 'Chart or table from data'}
       width={860}
       footer={
         <>
           {settings.data?.admin && <AdminSwitch value={onlyCertified} />}
           <span className="flex-1" />
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!chosen || busy} onClick={() => void add()}>{busy ? 'Reading…' : editing ? 'Use this data' : 'Add'}</Button>
+          <Button variant="primary" disabled={!chosen || busy} onClick={() => void add()}>{busy ? 'Reading…' : editing || pickOnly ? 'Use this data' : 'Add'}</Button>
         </>
       }
     >
