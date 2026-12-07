@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import { CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
-import { newReport } from '@studio/common/report/reportModel';
-import type { AnalysisSpec, CubeMeta, CubeRef, DashboardWidget, InlineQuery, MetaModel, ModelRef, ReportColumn, ReportSpec } from '@studio/common/lib/types';
+import { displaySpec, layoutReport, newReport } from '@studio/common/report/reportModel';
+import type { AnalysisSpec, CubeMeta, CubeRef, DashboardWidget, InlineQuery, MetaModel, MetaQueryResult, ModelRef, ReportColumn, ReportFilter, ReportSpec } from '@studio/common/lib/types';
 import { cubeStarter } from './starter';
 
 /**
@@ -36,6 +37,13 @@ export interface BuilderSettings {
 
 const DATASETS = `${CONTEXT}/plugin/data-access/api/v2/datasets`;
 const SETTINGS = `${CONTEXT}/plugin/studio-dashboards/api/builder/settings`;
+const TABLE = `${CONTEXT}/plugin/studio-dashboards/api/builder/table`;
+
+/** An inline table's rows as the server returns them (CWBA-300): cut at `shown` (its limit within the server's cap). */
+export interface TableResult extends MetaQueryResult {
+  shown: number;
+  cap: number;
+}
 
 /** A dataset column's profile (data-access CWBA-70), as much of it as the preview shows. */
 export interface ColumnProfile {
@@ -59,6 +67,11 @@ export const builderApi = {
   /** A sample of the dataset's columns (the first 1,000 rows), for the preview. */
   profile: (id: string) => postJson<{ rows: number; truncated: boolean; columns: ColumnProfile[] }>(`${DATASETS}/${encodeURIComponent(id)}/profile?limit=1000`, {}),
   settings: () => getJson<BuilderSettings>(SETTINGS),
+  /**
+   * Runs a table built in the dashboard (CWBA-300). The server checks the definition against the model as this user
+   * reads it, builds the query itself and caps the rows (500 for a preview, 5,000 for a table).
+   */
+  table: (body: { query: InlineQuery; filters?: ReportFilter[]; preview?: boolean }, signal?: AbortSignal) => postJson<TableResult>(TABLE, body, signal),
   saveSettings: async (onlyCertified: boolean) => {
     const res = await send('PUT', SETTINGS, { body: JSON.stringify({ onlyCertified }), headers: { 'Content-Type': 'application/json' } });
     if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `Saving failed (${res.status})`);
@@ -130,6 +143,26 @@ export function pickerSections(input: {
   };
 }
 
+/** The dashboard's filters on a table: they replace the table's own filter on the same column, as on a saved report. */
+export function withDashboardFilters(spec: ReportSpec, extra?: ReportFilter[]): ReportSpec {
+  return extra?.length ? { ...spec, filters: spec.filters.filter((f) => !extra.some((x) => x.column === f.column)) } : spec;
+}
+
+/** A table built in the dashboard, run through the server (CWBA-300), laid out as a saved report would be. */
+export function useInlineTable(spec: ReportSpec | null | undefined, extra?: ReportFilter[], preview = false) {
+  const own = useMemo(() => (spec ? withDashboardFilters(spec, extra) : null), [spec, extra]);
+  const q = useQuery({
+    queryKey: ['inline-table', own, extra ?? [], preview],
+    queryFn: ({ signal }) => builderApi.table({ query: { kind: 'report', spec: own! }, filters: extra ?? [], preview }, signal),
+    enabled: !!own && own.columns.length > 0,
+    placeholderData: keepPreviousData,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const lines = useMemo(() => (q.data && own ? layoutReport(displaySpec(own), q.data) : []), [q.data, own]);
+  return { data: q.data, lines, loading: q.isFetching, error: q.error as Error | null, refetch: q.refetch, updatedAt: q.dataUpdatedAt };
+}
+
 /** How many columns a new table starts with; the table builder (CWBA-300) changes them. */
 export const START_COLUMNS = 6;
 /** The rows a table asks for; the server's own cap applies on top (CWBA-300). */
@@ -183,5 +216,5 @@ export const hasData = (w: Pick<DashboardWidget, 'path' | 'query'>) => !!w.path 
 // what the plugins answer for a source the user can't read (or that's gone): reporting's 400 "Unknown model", Mondrian's
 // INSUFFICIENT_PERMISSION, and plain 401/403/404s
 export const isNoAccess = (e: unknown) =>
-  /\b(401|403|404)\b|forbidden|not authori[sz]ed|access denied|no access|not found|unknown (model|domain|cube|catalog)|insufficient_?permission/i.test(e instanceof Error ? e.message : String(e ?? ''));
+  /\b(401|403|404)\b|forbidden|not authori[sz]ed|access denied|no access|not found|don.t have access|unknown (model|domain|cube|catalog)|insufficient_?permission/i.test(e instanceof Error ? e.message : String(e ?? ''));
 export const NO_ACCESS = 'You don’t have access to this data.';
