@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
   Copy,
+  CopyPlus,
+  FileOutput,
   Database,
   Table2,
   ExternalLink,
@@ -56,6 +58,7 @@ import { ContainerBody, INNER_HANDLE } from './Container';
 import { AssistantDialog } from './AssistantDialog';
 import { DataPicker } from './DataPicker';
 import { TableBuilder } from './TableBuilder';
+import { copyHere, extOf, saveInlineAs } from './saveInline';
 import { widgetTypeOf } from './builder';
 import { StarterDialog } from './StarterDialog';
 import { ViewsMenu } from './ViewsMenu';
@@ -146,6 +149,8 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   // "Chart or table from data…" (CWBA-299): adding a widget, or changing the data of the one with this id
   const [dataPick, setDataPick] = useState<{ widgetId?: string } | null>(null);
   // the table builder (CWBA-300): a new table from the picker, or an inline table being edited
+  // "Save as file…" for an inline widget (CWBA-301)
+  const [saveAsWidget, setSaveAsWidget] = useState<DashboardWidget | null>(null);
   const [tableEdit, setTableEdit] = useState<{ query: Extract<InlineQuery, { kind: 'report' }>; title: string; widgetId?: string } | null>(null);
   const [starterOpen, setStarterOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
@@ -346,6 +351,22 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     ...(edit ? [{ label: 'Settings…', icon: <Settings2 size={14} />, onSelect: () => setSettings(w) }] : []),
     ...(edit && w.query?.kind === 'report' && !w.path ? [{ label: 'Edit table…', icon: <Table2 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'report' }>, title: w.title, widgetId: w.id }) }] : []),
     ...(edit && w.query && !w.path ? [{ label: 'Edit data…', icon: <Database size={14} />, onSelect: () => setDataPick({ widgetId: w.id }) }] : []),
+    ...(edit && w.query && !w.path ? [{ label: 'Save as file…', icon: <FileOutput size={14} />, onSelect: () => setSaveAsWidget(w) }] : []),
+    ...(edit && w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report')
+      ? [{
+          label: 'Make a copy here',
+          icon: <CopyPlus size={14} />,
+          onSelect: () => {
+            const path = w.path!;
+            copyHere(path, w.type === 'report' ? 'report' : 'analysis')
+              .then((query) => {
+                set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === w.id ? { ...x, query, path: undefined } : x)) }));
+                toast(`“${w.title}” is now a copy in this dashboard. ${path.split('/').pop()} is unchanged.`);
+              })
+              .catch((e) => toast(e instanceof Error ? e.message : String(e), 'error'));
+          },
+        }]
+      : []),
     ...(w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') ? [{ label: 'Open in editor', icon: <ExternalLink size={14} />, onSelect: () => window.open(studioUrl(null, w.path, 'edit'), '_blank') }] : []),
     { label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: () => refreshWidget(w.id) },
     ...(edit
@@ -639,6 +660,27 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           const { spec: next } = addToSpec(spec, { type: widgetTypeOf(query), title, showTitle: true, query }, { w: 6, h: 8 }, pageId);
           set(() => next);
           toast(`“${title}” added. Save the dashboard to keep it.`);
+        }}
+      />
+      <FileDialog
+        open={!!saveAsWidget}
+        onOpenChange={(o) => !o && setSaveAsWidget(null)}
+        mode="save"
+        extensions={saveAsWidget?.query ? [extOf(saveAsWidget.query)] : []}
+        title={saveAsWidget?.query?.kind === 'report' ? 'Save table as' : 'Save chart as'}
+        initialPath={file.path ?? undefined}
+        defaultName={saveAsWidget ? `${safeName(saveAsWidget.title)}.${saveAsWidget.query ? extOf(saveAsWidget.query) : 'xview'}` : undefined}
+        onChoose={(p) => {
+          const w = saveAsWidget;
+          setSaveAsWidget(null);
+          if (!w?.query) return;
+          saveInlineAs(w.query, p, w.title)
+            .then((saved) => {
+              // the widget now shows the file, so other dashboards can share it; its filters and links stay
+              set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === w.id ? { ...x, path: saved, query: undefined } : x)) }));
+              toast(`Saved as ${saved.split('/').pop()}. The widget now uses that file.`);
+            })
+            .catch((e) => toast(e instanceof Error ? e.message : String(e), 'error'));
         }}
       />
       <TableBuilder
