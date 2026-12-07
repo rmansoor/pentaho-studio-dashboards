@@ -51,8 +51,12 @@ final class DashboardQuestions {
     "    \"percent_change\" (of [new, old]: 100 * (new - old) / old), \"share\" (of [part] and column: 100 * part / the",
     "    column's total, when the results have no total row). Each value in of is exactly as the query returned it.",
     "    Round a worked-out value to two decimals; it's checked to the decimals you give.",
+    "    difference and percent_change are signed: a fall is negative. To state a fall as a positive amount (\"fell by",
+    "    613721.45\"), give the positive value and direction \"down\". Otherwise direction is \"none\".",
     "  - op \"total\": the sum of a result column (column: its name as the results show it). of empty.",
-    "  - op \"max\" / \"min\": the highest or lowest value in a result column (column: its name). of empty.",
+    "  - op \"max\" / \"min\": the highest or lowest value in a result column (column: its name, of empty), or of a list",
+    "    of worked-out values (of: those values, column null), each of which must also be a figure in this answer. Use",
+    "    the list form for \"grew the most\": list each candidate's difference as a figure, then max over them.",
     "  Every figure is recomputed from the results; one that doesn't match comes back to you. Leave queries empty.",
     "",
     "Rules:",
@@ -61,9 +65,9 @@ final class DashboardQuestions {
     "- Only state numbers that the query results show. If the data can't answer the question, say so in text with",
     "  action \"answer\", and put what's missing in problem.",
     "- Prefer one query that shows the comparison (for example months on the rows) to several narrow ones.",
-    "- Highest, lowest, most, least and top: any such claim needs a figure of op \"max\" or \"min\" on the column you",
-    "  compared, over a result that holds every candidate (not one already narrowed to the answer). For \"top N\", ask",
-    "  a query with top N, and back the first with op \"max\".",
+    "- Highest, lowest, most, least, top, largest, smallest, biggest, peak: any such word in text needs a figure of op",
+    "  \"max\" or \"min\" over every candidate (a whole result column, or a list of worked-out figures), or a query",
+    "  with top N among your steps. An answer that uses these words without one comes back to you.",
     "- Row labels can repeat across periods (Jan of each year); a label then carries its path (\"2004 QTR1\").",
     "- \"Why\" questions: show what changed and where (which territory, product line or customer moved the most), and",
     "  say plainly that the data shows what happened, not the reason behind it.",
@@ -82,6 +86,7 @@ final class DashboardQuestions {
     figure.put( "op", Map.of( "type", "string", "enum", OPS ) );
     figure.put( "of", WidgetAssistant.arrayOf( WidgetAssistant.str() ) );
     figure.put( "column", WidgetAssistant.nullable( WidgetAssistant.str() ) );
+    figure.put( "direction", Map.of( "type", "string", "enum", List.of( "none", "up", "down" ) ) );
     Map<String, Object> p = new LinkedHashMap<>();
     p.put( "action", Map.of( "type", "string", "enum", List.of( "query", "answer" ) ) );
     p.put( "queries", WidgetAssistant.arrayOf( WidgetAssistant.object( query ) ) );
@@ -234,11 +239,96 @@ final class DashboardQuestions {
       if ( r == null ) {
         throw new WidgetAssistant.Unusable( "Figure \"" + clip( Json.text( f, "label", "" ), 60 ) + "\" names query " + clip( q, 40 ) + ", which returned no results." );
       }
-      String problem = backed( f, r );
+      String problem = overFigures( f ) ? overList( f, figures ) : backed( f, r );
       if ( problem != null ) {
         throw new WidgetAssistant.Unusable( "Figure \"" + clip( Json.text( f, "label", "" ), 60 ) + "\" (" + clip( value, 40 ) + ") from query " + q + ": " + problem );
       }
     }
+    String word = superlative( text );
+    if ( word != null && !backsSuperlative( figures, steps ) ) {
+      throw new WidgetAssistant.Unusable( "The answer says \"" + word + "\" but nothing backs it: add a figure of op max or min over every"
+        + " candidate (a result column, or a list of figures), or ask a query with top N first." );
+    }
+  }
+
+  /**
+   * Superlatives an answer must back (CWBA-157). Whole words, any case. English only for now: an answer in another
+   * language isn't checked for these.
+   */
+  static final java.util.regex.Pattern SUPERLATIVES = java.util.regex.Pattern.compile(
+    "\\b(highest|lowest|most|least|top|largest|smallest|biggest|peak)\\b", java.util.regex.Pattern.CASE_INSENSITIVE );
+
+  /** The first superlative in an answer's text, or null. */
+  static String superlative( String text ) {
+    java.util.regex.Matcher m = SUPERLATIVES.matcher( text );
+    return m.find() ? m.group( 1 ) : null;
+  }
+
+  /** Whether an answer backs a superlative: a max or min figure, or a top-N query among the steps it ran. */
+  static boolean backsSuperlative( JsonNode figures, JsonNode steps ) {
+    for ( JsonNode f : figures ) {
+      String op = Json.text( f, "op", "" );
+      if ( "max".equals( op ) || "min".equals( op ) ) {
+        return true;
+      }
+    }
+    for ( JsonNode s : steps ) {
+      for ( JsonNode q : s.path( "queries" ) ) {
+        JsonNode top = q.path( "query" ).path( "top" );
+        if ( top.isObject() && top.path( "count" ).asInt( 0 ) > 0 ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** A max or min over a list of the answer's own figures, rather than over a result column. */
+  private static boolean overFigures( JsonNode f ) {
+    String op = Json.text( f, "op", "" );
+    return ( "max".equals( op ) || "min".equals( op ) ) && f.path( "of" ).size() > 0;
+  }
+
+  /**
+   * Why a max or min over figures isn't backed, or null: every value it lists must be the value of another figure in
+   * the same answer (each of which is checked on its own), and the figure must be the true max or min of that list.
+   */
+  static String overList( JsonNode f, JsonNode figures ) {
+    String op = Json.text( f, "op", "" );
+    if ( f.path( "of" ).size() < 2 ) {
+      return "op " + op + " over a list takes two or more values in of.";
+    }
+    List<Double> of = new java.util.ArrayList<>();
+    for ( JsonNode v : f.path( "of" ) ) {
+      Double n = number( v.asText( "" ) );
+      boolean figure = false;
+      for ( JsonNode other : figures ) {
+        if ( other != f && !overFigures( other ) && n != null && matches( Json.text( other, "value", "" ), n, signed( other ) ) ) {
+          figure = true;
+          break;
+        }
+      }
+      if ( !figure ) {
+        return "its value " + clip( v.asText( "" ), 40 ) + " isn't another figure in this answer. List each candidate as a figure first.";
+      }
+      of.add( n );
+    }
+    double got = "max".equals( op ) ? of.stream().mapToDouble( Double::doubleValue ).max().getAsDouble() : of.stream().mapToDouble( Double::doubleValue ).min().getAsDouble();
+    String value = Json.text( f, "value", "" );
+    Double want = number( value );
+    if ( want == null || !matches( value, want, got ) ) {
+      return "the " + op + " of those values is " + Math.round( got * 1e6 ) / 1e6 + ", not " + clip( value, 40 ) + ".";
+    }
+    return null;
+  }
+
+  /** A figure's value as a signed number: a fall given as a positive amount with direction "down" counts as negative. */
+  private static double signed( JsonNode f ) {
+    Double v = number( Json.text( f, "value", "" ) );
+    if ( v == null ) {
+      return Double.NaN;
+    }
+    return "down".equals( Json.text( f, "direction", "none" ) ) ? -Math.abs( v ) : v;
   }
 
   /** Whether a figure is one of a result's numbers: the same number, or the number rounded to the figure's decimals. */
@@ -284,7 +374,8 @@ final class DashboardQuestions {
     List<Double> of = new java.util.ArrayList<>();
     for ( JsonNode v : figure.path( "of" ) ) {
       if ( !returned( v.asText( "" ), result ) ) {
-        return "its source " + clip( v.asText( "" ), 40 ) + " isn't a value that query returned.";
+        String hint = ( "percent".equals( op ) || "ratio".equals( op ) ) ? shareHint( result ) : "";
+        return "its source " + clip( v.asText( "" ), 40 ) + " isn't a value that query returned." + hint;
       }
       of.add( number( v.asText( "" ) ) );
     }
@@ -347,7 +438,13 @@ final class DashboardQuestions {
       default:
         return "unknown op " + clip( op, 20 ) + ".";
     }
-    if ( !matches( value, want, got ) ) {
+    // a fall stated as a positive amount: only for signed ops, only when marked down, and only when it is a fall
+    boolean down = "down".equals( Json.text( figure, "direction", "none" ) ) && ( "difference".equals( op ) || "percent_change".equals( op ) );
+    if ( down ? !( got <= 0 && matches( value, Math.abs( want ), -got ) ) : !matches( value, want, got ) ) {
+      if ( !down && ( "difference".equals( op ) || "percent_change".equals( op ) ) && got < 0 && matches( value, want, -got ) ) {
+        return "op " + op + " is signed: those values give " + Math.round( got * 1e6 ) / 1e6 + ". Give the negative value, or the"
+          + " positive one with direction \"down\".";
+      }
       return "op " + op + " over " + ( of.isEmpty() ? "that column" : "those values" ) + " gives " + Math.round( got * 1e6 ) / 1e6 + ", not " + clip( value, 40 ) + ".";
     }
     return null;
@@ -359,6 +456,19 @@ final class DashboardQuestions {
     int dot = plain.indexOf( '.' );
     int decimals = Math.min( 6, dot < 0 ? 0 : plain.length() - dot - 1 );
     return Double.isFinite( got ) && Math.abs( got - want ) <= 0.5 * Math.pow( 10, -decimals ) + 1e-9 * Math.abs( got );
+  }
+
+  /** For a percent or ratio whose whole isn't in the results: point at op share with the result's numeric columns. */
+  private static String shareHint( JsonNode result ) {
+    List<String> numeric = new java.util.ArrayList<>();
+    JsonNode cols = result.path( "columns" );
+    for ( int j = 0; j < cols.size(); j++ ) {
+      List<Double> c = column( result, cols.get( j ).asText( "" ) );
+      if ( c != null && !c.isEmpty() ) {
+        numeric.add( clip( cols.get( j ).asText( "" ), 40 ) );
+      }
+    }
+    return numeric.isEmpty() ? "" : " If it's a column's total, use op share with of [part] and column " + String.join( " or ", numeric.stream().map( c -> "\"" + c + "\"" ).toList() ) + ".";
   }
 
   /** A result column's numbers, by its name as the results show it (case aside); null when there's no such column. */

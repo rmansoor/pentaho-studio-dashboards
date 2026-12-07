@@ -125,6 +125,85 @@ class DashboardQuestionsTest {
     assertTrue( e.getMessage().contains( "say how it's worked out" ) );
   }
 
+  static String answerWith( String text, String... figures ) {
+    return "{\"action\":\"answer\",\"queries\":[],\"text\":\"" + text + "\",\"figures\":[" + String.join( ",", figures ) + "],\"problem\":null}";
+  }
+
+  static String figure( String value, String op, String of, String column, String direction ) {
+    return "{\"label\":\"x\",\"value\":\"" + value + "\",\"query\":\"q1\",\"op\":\"" + op + "\",\"of\":" + of + ",\"column\":"
+      + ( column == null ? "null" : "\"" + column + "\"" ) + ",\"direction\":\"" + direction + "\"}";
+  }
+
+  static final JsonNode TERRITORIES = Json.parse( "[{\"queries\":[{\"id\":\"q1\",\"query\":" + QUERY + "}],\"results\":[{\"id\":\"q1\","
+    + "\"columns\":[\"Row\",\"2003\",\"2004\"],\"rows\":[[\"EMEA\",1681987.46,2396407.87],[\"NA\",1400000.0,1821246.78],[\"APAC\",343081.62,601606.09]]}]}]" );
+
+  @Test
+  void aSuperlativeNeedsAMaxOrMinOrATopQuery() throws Exception {
+    JsonNode ctx = Json.parse( "{}" );
+    // Q3/Q7-style: "most" and "top" with only plain values go back, then fail
+    String q3 = answerWith( "EMEA had the most sales in 2004.", figure( "2396407.87", "value", "[]", null, "none" ) );
+    WidgetAssistant.Unusable e = assertThrows( WidgetAssistant.Unusable.class, () -> DashboardQuestions.next( new Script( q3 ), "q", CUBE, ctx, TERRITORIES ) );
+    assertTrue( e.getMessage().contains( "\"most\"" ) );
+    String q7 = answerWith( "The TOP customers were EMEA and NA.", figure( "2396407.87", "value", "[]", null, "none" ) );
+    assertThrows( WidgetAssistant.Unusable.class, () -> DashboardQuestions.next( new Script( q7 ), "q", CUBE, ctx, TERRITORIES ) );
+    // whole words only: "topic", "mostly" and "peaked" aren't superlatives here
+    assertNull( DashboardQuestions.superlative( "On this topic, sales mostly peaked late." ) );
+    // backed by max over a column passes
+    String col = answerWith( "EMEA had the highest sales in 2004.", figure( "2396407.87", "max", "[]", "2004", "none" ) );
+    assertEquals( "answer", DashboardQuestions.next( new Script( col ), "q", CUBE, ctx, TERRITORIES ).path( "action" ).asText() );
+    // or by a top-N query among the steps
+    JsonNode ranked = Json.parse( TERRITORIES.toString().replace( "\"top\":null", "\"top\":{\"level\":\"[Markets].[Territory]\",\"count\":3,\"measure\":\"[Measures].[Sales]\"}" ) );
+    assertEquals( "answer", DashboardQuestions.next( new Script( q7 ), "q", CUBE, ctx, ranked ).path( "action" ).asText() );
+    // the retry fixes it: the second answer is used
+    Script fixes = new Script( q3, col );
+    assertEquals( "answer", DashboardQuestions.next( fixes, "q", CUBE, ctx, TERRITORIES ).path( "action" ).asText() );
+    assertTrue( fixes.users.get( 1 ).contains( "nothing backs it" ) );
+  }
+
+  @Test
+  void growthTheMostIsAMaxOverTheAnswersOwnFigures() throws Exception {
+    JsonNode ctx = Json.parse( "{}" );
+    String emea = figure( "714420.41", "difference", "[\"2396407.87\",\"1681987.46\"]", null, "none" );
+    String na = figure( "421246.78", "difference", "[\"1821246.78\",\"1400000\"]", null, "none" );
+    String apac = figure( "258524.47", "difference", "[\"601606.09\",\"343081.62\"]", null, "none" );
+    // Q8-style, backed: max over the three differences
+    String ok = answerWith( "EMEA grew the most.", emea, na, apac, figure( "714420.41", "max", "[\"714420.41\",\"421246.78\",\"258524.47\"]", null, "none" ) );
+    assertEquals( "answer", DashboardQuestions.next( new Script( ok ), "q", CUBE, ctx, TERRITORIES ).path( "action" ).asText() );
+    // the max is computed, not taken from the model
+    String wrongMax = answerWith( "NA grew the most.", emea, na, apac, figure( "421246.78", "max", "[\"714420.41\",\"421246.78\",\"258524.47\"]", null, "none" ) );
+    WidgetAssistant.Unusable e = assertThrows( WidgetAssistant.Unusable.class, () -> DashboardQuestions.next( new Script( wrongMax ), "q", CUBE, ctx, TERRITORIES ) );
+    assertTrue( e.getMessage().contains( "the max of those values is 714420.41" ) );
+    // a candidate that isn't itself a figure (here, a made-up smaller list) is refused
+    String partial = answerWith( "EMEA grew the most.", emea, figure( "714420.41", "max", "[\"714420.41\",\"1\"]", null, "none" ) );
+    e = assertThrows( WidgetAssistant.Unusable.class, () -> DashboardQuestions.next( new Script( partial ), "q", CUBE, ctx, TERRITORIES ) );
+    assertTrue( e.getMessage().contains( "isn't another figure" ) );
+  }
+
+  @Test
+  void aFallIsSignedUnlessMarkedDown() {
+    JsonNode r = Json.parse( "{\"columns\":[\"Row\",\"Sales\"],\"rows\":[[\"Nov\",1089048.01],[\"Dec\",475326.56]]}" );
+    String of = "[\"475326.56\",\"1089048.01\"]";
+    assertNull( DashboardQuestions.backed( Json.parse( figure( "-56.35", "percent_change", of, null, "none" ) ), r ) );
+    assertNull( DashboardQuestions.backed( Json.parse( figure( "56.35", "percent_change", of, null, "down" ) ), r ), "a fall stated as positive, marked down" );
+    assertNull( DashboardQuestions.backed( Json.parse( figure( "613721.45", "difference", of, null, "down" ) ), r ) );
+    // Q9: positive without direction is refused, and the message says why
+    String why = DashboardQuestions.backed( Json.parse( figure( "56.35", "percent_change", of, null, "none" ) ), r );
+    assertTrue( why.contains( "is signed" ) && why.contains( "direction \"down\"" ), why );
+    // "down" on a rise is refused: Dec to Nov went up
+    String rise = "[\"1089048.01\",\"475326.56\"]";
+    assertTrue( DashboardQuestions.backed( Json.parse( figure( "129.12", "percent_change", rise, null, "down" ) ), r ).contains( "gives" ) );
+    // "down" means nothing on other ops
+    assertTrue( DashboardQuestions.backed( Json.parse( figure( "2.29", "ratio", rise, null, "down" ) ), r ) == null );
+  }
+
+  @Test
+  void aShareOfAnUnreturnedTotalPointsAtOpShare() {
+    JsonNode r = Json.parse( "{\"columns\":[\"Row\",\"Sales\"],\"rows\":[[\"Classic Cars\",1838274.85],[\"Motorcycles\",3149465.0]]}" );
+    String why = DashboardQuestions.backed( Json.parse( figure( "36.86", "percent", "[\"1838274.85\",\"4987739.84\"]", null, "none" ) ), r );
+    assertTrue( why.contains( "use op share" ) && why.contains( "\"Sales\"" ), why );
+    assertNull( DashboardQuestions.backed( Json.parse( figure( "36.86", "share", "[\"1838274.85\"]", "Sales", "none" ) ), r ) );
+  }
+
   @Test
   void theLastStepMustAnswer() {
     StringBuilder steps = new StringBuilder( "[" );

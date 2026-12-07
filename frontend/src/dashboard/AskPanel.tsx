@@ -159,15 +159,15 @@ const fmt = (v: string) => {
 export function arithmetic(f: AskFigure): string {
   const [a, b] = (f.of ?? []).map(fmt);
   switch (f.op) {
-    case 'difference': return `${a} − ${b}`;
+    case 'difference': return `${a} − ${b}${f.direction === 'down' ? ' (a fall)' : ''}`;
     case 'sum': return (f.of ?? []).map(fmt).join(' + ');
     case 'ratio': return `${a} ÷ ${b}`;
     case 'percent': return `${a} as a % of ${b}`;
-    case 'percent_change': return `% change from ${b} to ${a}`;
+    case 'percent_change': return `% change from ${b} to ${a}${f.direction === 'down' ? ' (a fall)' : ''}`;
     case 'share': return `${a} as a % of the ${f.column} total`;
     case 'total': return `total of ${f.column}`;
-    case 'max': return `highest ${f.column}`;
-    case 'min': return `lowest ${f.column}`;
+    case 'max': return f.of?.length ? `highest of ${f.of.map(fmt).join(', ')}` : `highest ${f.column}`;
+    case 'min': return f.of?.length ? `lowest of ${f.of.map(fmt).join(', ')}` : `lowest ${f.column}`;
     default: return '';
   }
 }
