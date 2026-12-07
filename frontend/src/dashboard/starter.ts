@@ -399,6 +399,13 @@ function plural(s: string) {
  * after the starter. `paths` maps each document key to where it was saved. Parameter names already in the dashboard
  * get a suffix, so the starter's filters don't take over existing ones.
  */
+/** A starter document as a widget's inline definition, or its key as a path when there's no such document. */
+function inlineDoc(plan: StarterPlan, key: string): Partial<DashboardWidget> {
+  const d = plan.docs.find((x) => x.key === key);
+  if (!d) return { path: key };
+  return { path: undefined, query: d.ext === 'xview' ? { kind: 'analysis', spec: d.spec as AnalysisSpec } : { kind: 'report', spec: d.spec as ReportSpec } };
+}
+
 export function applyStarter(spec: DashboardSpec, plan: StarterPlan, paths: Record<string, string>, pageId: string): { spec: DashboardSpec; pageId: string } {
   const rename = new Map<string, string>();
   const params: DashboardParameter[] = [];
@@ -410,7 +417,8 @@ export function applyStarter(spec: DashboardSpec, plan: StarterPlan, paths: Reco
   const widgets: DashboardWidget[] = plan.widgets.map(({ widget }) => ({
     ...widget,
     id: uid('w'),
-    ...(widget.path ? { path: paths[widget.path] ?? widget.path } : {}),
+    // a starter's documents are kept in the dashboard (CWBA-308) unless they were saved as files
+    ...(widget.path ? (paths[widget.path] ? { path: paths[widget.path] } : inlineDoc(plan, widget.path)) : {}),
     ...(widget.bindings ? { bindings: widget.bindings.map((b) => ({ ...b, parameter: rename.get(b.parameter) ?? b.parameter })) } : {}),
     ...(widget.prompt ? { prompt: { ...widget.prompt, parameter: rename.get(widget.prompt.parameter) ?? widget.prompt.parameter } } : {}),
   }));

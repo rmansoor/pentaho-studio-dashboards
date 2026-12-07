@@ -3,9 +3,9 @@ import { Settings2, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Field, Modal, Toggle, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
-import { exists, homeFolder, saveFile } from '@studio/common/lib/repo';
 import { SourceSelect } from './SourceSelect';
-import { PROVIDERS, assistantApi, buildWidget, fileStem, type AssistantStatus, type Provider } from './assistant';
+import type { AnalysisSpec, InlineQuery, ReportSpec } from '@studio/common/lib/types';
+import { PROVIDERS, assistantApi, buildWidget, type AssistantStatus, type Provider } from './assistant';
 
 const EXAMPLES = ['Sales by territory for the last 4 quarters as a stacked column', 'Top 5 product lines by quantity', 'Monthly sales trend for EMEA'];
 const LAST_SOURCE = 'studio-dashboards.assistant.source';
@@ -15,12 +15,13 @@ const LAST_SOURCE = 'studio-dashboards.assistant.source';
  * assistant builds it. The result is saved as a normal analysis or report next to the dashboard and placed as a
  * widget whose settings open, so it can be checked and corrected. Administrators turn the assistant on here.
  */
-export function AssistantDialog({ open, onClose, folder, onCreated }: {
+export function AssistantDialog({ open, onClose, onCreated }: {
   open: boolean;
   onClose: () => void;
   /** Where the widget's document is saved: the dashboard's folder, else the user's home. */
   folder: string | null;
-  onCreated: (w: { type: 'analysis' | 'report'; path: string; title: string }, note: string | null) => void;
+  /** The widget, kept in the dashboard (CWBA-308). */
+  onCreated: (w: { type: 'analysis' | 'report'; query: InlineQuery; title: string }, note: string | null) => void;
 }) {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ['assistant-status'], queryFn: assistantApi.status, enabled: open, staleTime: 30_000 });
@@ -52,15 +53,9 @@ export function AssistantDialog({ open, onClose, folder, onCreated }: {
         runReport: (body) => metaApi.query(body),
         onStep: setStep,
       });
-      setStep('Saving');
-      const dir = folder ?? (await homeFolder());
-      const ext = built.kind === 'analysis' ? 'xview' : 'xtable';
-      const stem = fileStem(built.spec.title);
-      let path = `${dir}/${stem}.${ext}`;
-      for (let n = 2; await exists(path); n++) path = `${dir}/${stem} (${n}).${ext}`;
-      await saveFile(path, JSON.stringify(built.spec, null, 2));
       const note = [built.problem, built.rows === 0 ? 'Its query returned no data for now.' : null].filter(Boolean).join(' ') || null;
-      onCreated({ type: built.kind, path, title: built.spec.title }, note);
+      const query: InlineQuery = built.kind === 'analysis' ? { kind: 'analysis', spec: built.spec as AnalysisSpec } : { kind: 'report', spec: built.spec as ReportSpec };
+      onCreated({ type: built.kind, query, title: built.spec.title }, note);
       setRequest('');
       onClose();
     } catch (e) {
