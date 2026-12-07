@@ -9,6 +9,7 @@ import type {
   DashboardWidget,
 } from '@studio/common/lib/types';
 import { layoutFor } from './responsive';
+import { inlineOk } from './inline';
 import { moveToPage } from './pages';
 
 /** The .xboard format this build writes. Older files are upgraded by migrateDashboard as they are opened. */
@@ -80,12 +81,22 @@ function fromV1(s: DashboardSpecV1): DashboardSpec {
  * placed once per breakpoint and on one page only (the first that holds it); unplaced widgets added at the bottom of
  * the first page; parameters typed.
  */
+/** A widget has a file or a definition kept in the dashboard (CWBA-299), not both; a malformed definition is dropped. */
+function keepInline(w: DashboardWidget): DashboardWidget {
+  if (w.query === undefined) return w;
+  if (w.path || !inlineOk(w.query)) {
+    const { query: _q, ...rest } = w;
+    return rest;
+  }
+  return w;
+}
+
 function repair(s: DashboardSpec): DashboardSpec {
   const ids = new Set((Array.isArray(s.widgets) ? s.widgets : []).map((w) => w.id));
   const owner = new Map<string, string>(); // widget id -> page id (or 'container:<id>'), from the lg layouts
   // containers claim their widgets first (CWBA-150): each once, never a container or section, never itself
   const types = new Map((Array.isArray(s.widgets) ? s.widgets : []).map((w) => [w.id, w.type]));
-  const widgets = (Array.isArray(s.widgets) ? s.widgets : []).map((w) => {
+  const widgets = (Array.isArray(s.widgets) ? s.widgets : []).map(keepInline).map((w) => {
     if (w.type !== 'container') return w;
     const tabs = (w.container?.tabs?.length ? w.container.tabs : [{ id: `${w.id}-t1`, title: 'Tab 1', layout: [] }]).map((t, n) => ({
       id: t.id || `${w.id}-t${n + 1}`,

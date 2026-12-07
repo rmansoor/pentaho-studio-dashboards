@@ -320,7 +320,8 @@ public class DashboardRenderer {
         case "report": {
           String path = Json.text( w, "path", null );
           if ( path == null ) {
-            cell.addElement( new Paragraph( "No document chosen for this widget.", soft ) );
+            // widgets built in the dashboard (CWBA-299) run on the server with CWBA-308
+            cell.addElement( new Paragraph( w.path( "query" ).isObject() ? "Widgets built in the dashboard aren't in PDFs yet." : "No document chosen for this widget.", soft ) );
             return;
           }
           JsonNode file = files.read( path );

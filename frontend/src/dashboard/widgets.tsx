@@ -5,7 +5,7 @@ import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { buildMdx } from '@studio/common/lib/mdx';
 import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
-import { olapApi } from '@studio/common/lib/api';
+import { metaApi, olapApi } from '@studio/common/lib/api';
 import { readJsonFile } from '@studio/common/lib/repo';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, MetaQueryResult, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import type { PivotHeaderCell } from '@studio/common/lib/pivot';
@@ -29,9 +29,20 @@ import { contentQuery, contentUrl, hasParameterDefinition, loadContentParams } f
 import { linkLabel } from './links';
 import { useLinkOpener } from './LinkPanel';
 import { useRefetchOn } from './refresh';
+import { NO_ACCESS, hasData, isNoAccess } from './builder';
 
 export function useSpecFile<T>(path?: string) {
   return useQuery({ queryKey: ['file', path], queryFn: () => readJsonFile<T>(path!), enabled: !!path, staleTime: 5 * 60_000 });
+}
+
+/**
+ * A widget's spec: its saved file, or the definition kept in the dashboard (CWBA-299). Both come back in the same
+ * shape, so everything downstream (filters, drill, links, insights) treats them alike.
+ */
+export function useWidgetSpec<T>(w: Pick<DashboardWidget, 'path' | 'query'>) {
+  const file = useSpecFile<T>(w.path);
+  const inline = w.path ? undefined : (w.query?.spec as T | undefined);
+  return inline ? { ...file, data: inline, error: null, isLoading: false } : file;
 }
 
 interface WidgetProps {
@@ -65,7 +76,7 @@ function linkToggle(w: DashboardWidget, params: ParamState, setParam: WidgetProp
 
 /** The analysis file, its cube, and the dashboard filters that apply to the widget (ready once time-level members are in). */
 function useOlapWidget(own: DashboardWidget, params: ParamState, time?: DashboardTime, compareParams?: ParamState) {
-  const loaded = useSpecFile<AnalysisSpec>(own.path);
+  const loaded = useWidgetSpec<AnalysisSpec>(own);
   // what-if sliders (CWBA-148): their values go into the formulas that use them
   const scenario = scenarioKey(loaded.data, params);
   const data = useMemo(() => (loaded.data && scenario ? withScenario(loaded.data, params) : loaded.data), [loaded.data, scenario]);
@@ -130,7 +141,8 @@ export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey,
   // kept stable, so a re-render doesn't redraw the chart (and drop a brushed area)
   const fileOptions = file.data?.options;
   const options = useMemo(() => (fileOptions ? { ...fileOptions, legend: fileOptions.legend === 'right' ? ('bottom' as const) : fileOptions.legend } : undefined), [fileOptions]);
-  if (!widget.path) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
+  if (!hasData(widget)) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
+  if (widget.query && meta.error && isNoAccess(meta.error)) return <Centered>{NO_ACCESS}</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
   if (res.buildError || res.queryError) return <ErrorBox error={res.buildError ?? res.queryError} />;
   if (!res.model || !file.data) return <Centered><Spinner label="Loading…" /></Centered>;
@@ -271,7 +283,8 @@ export function KpiWidget({ widget, params, refreshKey, time, compareParams }: W
     if (!cq.data) return null;
     return periodKpi(rowsFromCellSet(q.data), rowsFromCellSet(cq.data), kpi, compareLabel(time.compare));
   }, [q.data, cq.data, kpi, timed, time?.compare]);
-  if (!widget.path) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
+  if (!hasData(widget)) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
+  if (widget.query && meta.error && isNoAccess(meta.error)) return <Centered>{NO_ACCESS}</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
   if (built && 'problem' in built) return <Centered>{built.problem}</Centered>;
   if (q.error || cq.error) return <ErrorBox error={q.error ?? cq.error} />;
@@ -316,7 +329,12 @@ function Sparkline({ values, className }: { values: number[]; className?: string
 }
 
 export function ReportWidget({ widget: own, params, setParam, refreshKey, time, compareParams, spec }: WidgetProps) {
-  const file = useSpecFile<ReportSpec>(own.path);
+  const loaded = useWidgetSpec<ReportSpec>(own);
+  // a table built in the dashboard first checks that this viewer can read its model, and runs nothing if not (CWBA-299)
+  const inline = !own.path && own.query?.kind === 'report' ? own.query.spec : null;
+  const access = useQuery({ queryKey: ['metaModel', inline?.domain, inline?.model], queryFn: () => metaApi.model(inline!.domain, inline!.model), enabled: !!inline, staleTime: 10 * 60_000, retry: false });
+  const blocked = !!inline && (access.isLoading || !!access.error);
+  const file = blocked ? { ...loaded, data: undefined } : loaded;
   const linked$ = useLinkOpener(spec?.title, params);
   // the dashboard period goes on the report's first date column, unless the widget is bound to it already
   const widget = useMemo(() => withTimeBinding(own, time, time ? dateColumnOf(file.data) : null), [own, time, file.data]);
@@ -329,7 +347,8 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
   const [details, setDetails] = useState<{ spec: ReportSpec; title: string; note?: string } | null>(null);
   useRefetchOn(refreshKey, res.refetch);
   useReportFreshness(widget.id, res.updatedAt);
-  if (!widget.path) return <Centered>Choose a saved report in this widget’s settings.</Centered>;
+  if (!hasData(widget)) return <Centered>Choose a saved report in this widget’s settings.</Centered>;
+  if (inline && access.error) return isNoAccess(access.error) ? <Centered>{NO_ACCESS}</Centered> : <ErrorBox error={access.error} />;
   if (file.error || res.error) return <ErrorBox error={file.error ?? res.error} />;
   if (!file.data || !res.data) return <Centered><Spinner label="Loading…" /></Centered>;
   const aggregated = reportAggregates(file.data);

@@ -41,6 +41,8 @@
   <bean class="org.pentaho.studio.dashboards.LoadTimeQueryResource"/>
   <!-- The natural-language widget builder (CWBA-151) -->
   <bean class="org.pentaho.studio.dashboards.WidgetAssistantResource"/>
+  <!-- The dashboard builder's settings (CWBA-299) -->
+  <bean class="org.pentaho.studio.dashboards.BuilderResource"/>
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
   <bean id="xboard.backgroundExecution" class="org.pentaho.studio.dashboards.DashboardBackgroundAction" scope="prototype"/>
