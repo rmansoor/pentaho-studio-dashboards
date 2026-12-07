@@ -20,6 +20,7 @@ export function useWidgetSources(spec: DashboardSpec, enabled: boolean) {
   const refs = data.map((w, i) => {
     const f = (w.path ? files[i].data : w.query?.spec) as (Partial<AnalysisSpec> & Partial<ReportSpec>) | undefined;
     if (!f) return null;
+    if (!w.path && w.query?.kind === 'chart') return { kind: 'meta' as const, widgetId: w.id, domain: w.query.spec.source.domain, model: w.query.spec.source.model };
     if (w.type === 'report') return f.domain && f.model ? { kind: 'meta' as const, widgetId: w.id, domain: f.domain, model: f.model } : null;
     return f.catalog && f.cube ? { kind: 'olap' as const, widgetId: w.id, catalog: f.catalog, cube: f.cube } : null;
   });

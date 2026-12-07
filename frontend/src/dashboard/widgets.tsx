@@ -30,6 +30,8 @@ import { linkLabel } from './links';
 import { useLinkOpener } from './LinkPanel';
 import { useRefetchOn } from './refresh';
 import { NO_ACCESS, hasData, inlineChartRunner, isNoAccess, useInlineTable } from './builder';
+import { CHART_POINTS, drawingSpec, orderedDimensions, useModelChart } from './modelChart';
+import { DatasetBadge } from './DatasetBadge';
 
 export function useSpecFile<T>(path?: string) {
   return useQuery({ queryKey: ['file', path], queryFn: () => readJsonFile<T>(path!), enabled: !!path, staleTime: 5 * 60_000 });
@@ -119,7 +121,46 @@ function useOlapWidget(own: DashboardWidget, params: ParamState, time?: Dashboar
   return { file, meta, extra, compareExtra, membersReady, dateFormatOf, timeHierarchy: timed ? timeTarget?.hierarchy ?? null : null };
 }
 
-export function AnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kpi, time, compareParams, spec }: WidgetProps & { kpi?: boolean }) {
+/** An analysis widget: a chart on a cube (a file or built in the dashboard), or a chart on a model (CWBA-305). */
+export function AnalysisWidget(props: WidgetProps & { kpi?: boolean }) {
+  return !props.widget.path && props.widget.query?.kind === 'chart' ? <ModelChartWidget {...props} /> : <CubeAnalysisWidget {...props} />;
+}
+
+/** A chart on a dataset or model: the server runs the grouped query as the viewer (row-level security in it), capped. */
+function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: WidgetProps) {
+  const chart = widget.query?.kind === 'chart' ? widget.query.spec : null;
+  const extra = useMemo(() => reportFiltersFor(widget, params), [widget, params]);
+  const res = useModelChart(chart, extra);
+  const linked$ = useLinkOpener(spec?.title, params);
+  useRefetchOn(refreshKey, res.refetch);
+  useReportFreshness(widget.id, res.updatedAt);
+  if (!chart) return null;
+  if (res.error) return isNoAccess(res.error) ? <Centered>{NO_ACCESS}</Centered> : <ErrorBox error={res.error} />;
+  if (!res.model) return <Centered><Spinner label="Loading…" /></Centered>;
+  const x = orderedDimensions(chart)[0];
+  return (
+    <div className={cx('relative flex h-full flex-col', res.loading && 'opacity-60')}>
+      <DatasetBadge widget={widget} />
+      <div className="min-h-0 flex-1">
+        <AnalysisView
+          compact
+          model={res.model}
+          view={widget.viewOverride ?? chart.view}
+          options={drawingSpec(chart).options}
+          handlers={{
+            // clicking a category sets the widget's filter parameter to that value (CWBA-145)
+            onMemberClick: (cell) => cell?.caption && x && widget.linkParameter && linkToggle(widget, params, setParam, { u: cell.caption, c: cell.caption }),
+          }}
+          onPoint={(cell) => cell?.caption && widget.linkParameter && linkToggle(widget, params, setParam, { u: cell.caption, c: cell.caption })}
+        />
+      </div>
+      {res.truncated && <p className="px-2 pb-1 text-[11px] text-ink-soft">Showing the first {CHART_POINTS.toLocaleString()} points; filter it to see the rest.</p>}
+      {linked$.panel}
+    </div>
+  );
+}
+
+function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kpi, time, compareParams, spec }: WidgetProps & { kpi?: boolean }) {
   const { file, meta, extra, compareExtra, membersReady, dateFormatOf, timeHierarchy } = useOlapWidget(widget, params, time, compareParams);
   const linked$ = useLinkOpener(spec?.title, params);
   // drill path (CWBA-146): for this session only, never saved
@@ -363,7 +404,8 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
   if (!file.data || !res.data) return <Centered><Spinner label="Loading…" /></Centered>;
   const aggregated = reportAggregates(file.data);
   return (
-    <div className={cx('h-full overflow-auto', res.loading && 'opacity-60')}>
+    <div className={cx('relative h-full overflow-auto', res.loading && 'opacity-60')}>
+      {inline && <DatasetBadge widget={widget} />}
       <ReportTable
         compact
         spec={{ ...file.data, options: { ...file.data.options, pageSize: inline ? INLINE_PAGE : 0 } }}

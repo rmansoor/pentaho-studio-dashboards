@@ -14,5 +14,10 @@ export function inlineOk(q: unknown): q is InlineQuery {
   const sp = spec as Record<string, unknown>;
   if (kind === 'analysis') return sp.kind === 'analysis' && strings(sp, 'catalog', 'cube') && arrays(sp, 'rows', 'columns', 'measures', 'filters');
   if (kind === 'report') return sp.kind === 'report' && strings(sp, 'domain', 'model') && arrays(sp, 'columns', 'groups', 'filters') && !sp.source;
+  if (kind === 'chart') {
+    const src = sp.source as Record<string, unknown> | undefined;
+    return sp.kind === 'modelChart' && !!src && typeof src === 'object' && strings(src, 'domain', 'model') && arrays(sp, 'dimensions', 'measures', 'filters')
+      && (sp.measures as unknown[]).length > 0 && (sp.measures as unknown[]).length <= 10 && (sp.dimensions as unknown[]).length <= 3;
+  }
   return false;
 }
