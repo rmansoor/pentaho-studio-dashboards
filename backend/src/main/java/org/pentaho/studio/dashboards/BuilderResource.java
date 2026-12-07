@@ -32,6 +32,9 @@ import java.util.function.Supplier;
  *   {@code {query, filters, preview}}, checked by {@link InlineTables} and run as the user</li>
  *   <li>POST /pentaho/plugin/studio-dashboards/api/builder/chart: runs one query of a chart or pivot built in the
  *   dashboard (CWBA-303), {@code {query, mdx}}, checked by {@link InlineCharts}, run as the user and capped</li>
+ *   <li>POST /pentaho/plugin/studio-dashboards/api/builder/model-chart: a chart on a metadata model (CWBA-304),
+ *   {@code {query, filters}}: a grouped query built by {@link InlineModelCharts} and run as the user (row-level
+ *   security in the SQL), answered as a cell set of at most 1,000 points</li>
  * </ul>
  * The switch decides what the picker offers; it isn't a permission. What a user can read is decided by the sources
  * themselves (dataset sharing, Mondrian roles, metadata security), which the builder never goes around.
@@ -273,6 +276,60 @@ public class BuilderResource {
     } catch ( PluginQueries.Failure e ) {
       LOG.info( "Dashboard builder: a chart for " + user.get() + " on " + src[0] + " / " + src[1] + " failed (" + e.status + ")" );
       LOG.debug( "Dashboard builder: the analytics plugin answered", e );
+      if ( e.status == 403 ) {
+        return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+      }
+      return LoadTimeQueryResource.Reply.error( 502, "The chart couldn't be run" + ( admin.getAsBoolean() ? ": " + e.getMessage() : ". Try again, or ask an administrator." ) );
+    }
+  }
+
+  @POST
+  @Path( "/model-chart" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response modelChart( String body ) {
+    return runModelChart( body ).response();
+  }
+
+  /**
+   * Runs a chart on a metadata model: checks it against the model as this user reads it, builds the grouped query
+   * here and runs it through the reporting plugin in the user's session, so the model's row-level security is in the
+   * SQL; answers a cell set of at most 1,000 points.
+   */
+  LoadTimeQueryResource.Reply runModelChart( String body ) {
+    if ( body == null || body.length() > MAX_BODY ) {
+      return LoadTimeQueryResource.Reply.error( 413, "That chart definition is too large." );
+    }
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return LoadTimeQueryResource.Reply.error( 400, "Couldn't read the request" );
+    }
+    JsonNode query = in.path( "query" );
+    String[] src;
+    try {
+      src = InlineModelCharts.source( query );
+    } catch ( InlineTables.Invalid e ) {
+      return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
+    }
+    JsonNode model;
+    try {
+      model = reports.describe( src[0], src[1] );
+    } catch ( PluginQueries.Failure e ) {
+      return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+    }
+    InlineModelCharts.Plan plan;
+    try {
+      plan = InlineModelCharts.plan( query, InlineTables.columns( model ), in.path( "filters" ) );
+    } catch ( InlineTables.Invalid e ) {
+      return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
+    }
+    try {
+      return new LoadTimeQueryResource.Reply( 200, InlineModelCharts.cellSet( reports.run( plan.body ), plan ) );
+    } catch ( PluginQueries.Failure e ) {
+      LOG.info( "Dashboard builder: a model chart for " + user.get() + " on " + src[0] + " / " + src[1] + " failed (" + e.status + ")" );
+      LOG.debug( "Dashboard builder: the reporting plugin answered", e );
       if ( e.status == 403 ) {
         return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
       }

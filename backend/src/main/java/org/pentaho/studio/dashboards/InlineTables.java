@@ -164,7 +164,7 @@ final class InlineTables {
   }
 
   /** A field of the spec, by column id: one of the model's own columns, or the request is refused. */
-  private static String field( JsonNode f, Map<String, JsonNode> model, String what ) throws Invalid {
+  static String field( JsonNode f, Map<String, JsonNode> model, String what ) throws Invalid {
     String column = Json.text( f, "column", "" );
     if ( !model.containsKey( column ) ) {
       throw new Invalid( "The " + what + " " + clip( column ) + " isn't a column of this model." );
@@ -172,7 +172,7 @@ final class InlineTables {
     return column;
   }
 
-  private static String aggregation( String agg, boolean having ) throws Invalid {
+  static String aggregation( String agg, boolean having ) throws Invalid {
     if ( !AGGREGATIONS.contains( agg ) || ( having && "NONE".equals( agg ) ) ) {
       throw new Invalid( "Unknown aggregation " + clip( agg ) + "." );
     }
@@ -187,7 +187,7 @@ final class InlineTables {
   }
 
   /** A checked filter, or null when it has no values yet (as the browser leaves those out). */
-  private static ObjectNode filter( JsonNode f, Map<String, JsonNode> model ) throws Invalid {
+  static ObjectNode filter( JsonNode f, Map<String, JsonNode> model ) throws Invalid {
     String column = field( f, model, "filter" );
     String op = Json.text( f, "op", "" );
     if ( !OPS.contains( op ) ) {
