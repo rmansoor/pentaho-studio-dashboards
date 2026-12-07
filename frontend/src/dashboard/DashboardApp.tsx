@@ -59,8 +59,11 @@ import { AssistantDialog } from './AssistantDialog';
 import { DataPicker } from './DataPicker';
 import { TableBuilder } from './TableBuilder';
 import { ChartBuilder } from './ChartBuilder';
+import { FieldsPanel } from './FieldsPanel';
+import { FIELD_MIME, readDragged, startFromField } from './fieldStart';
 import { copyHere, extOf, savable, saveInlineAs } from './saveInline';
-import { widgetTypeOf } from './builder';
+import { NO_ACCESS, isNoAccess, widgetTypeOf } from './builder';
+import { metaApi, olapApi } from '@studio/common/lib/api';
 import { StarterDialog } from './StarterDialog';
 import { ViewsMenu } from './ViewsMenu';
 import { applyStarter } from './starter';
@@ -149,6 +152,8 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const [assistantOpen, setAssistantOpen] = useState(false);
   // "Chart or table from data…" (CWBA-299): adding a widget, or changing the data of the one with this id
   const [dataPick, setDataPick] = useState<{ widgetId?: string } | null>(null);
+  // drag to start (CWBA-306): the Fields panel, and the grid taking a dropped field
+  const [fieldsOpen, setFieldsOpen] = useState(false);
   // the table builder (CWBA-300): a new table from the picker, or an inline table being edited
   // "Save as file…" for an inline widget (CWBA-301)
   const [saveAsWidget, setSaveAsWidget] = useState<DashboardWidget | null>(null);
@@ -312,6 +317,21 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   // only edits are stored: viewing (with folded sections, say) never rewrites the layout
   const onLayoutChange = (l: Layout) => edit && bp === 'lg' && store(l);
   const onArranged = (l: Layout) => bp !== 'lg' && edit && store(l);
+  /** A field dropped from the Fields panel: read its source as the user, start a widget where it landed (CWBA-306). */
+  const dropField = async (item: { x: number; y: number } | undefined, e: Event) => {
+    const f = readDragged(e);
+    if (!f || !item) return;
+    try {
+      const read = f.kind === 'column' ? { model: await metaApi.model(f.domain, f.model) } : { cube: await olapApi.cube(f.catalog, f.cube) };
+      const { query, title } = startFromField(f, read);
+      const { spec: added, widget } = addToSpec(spec, { type: widgetTypeOf(query), title, showTitle: true, query }, { w: 6, h: 8 }, pageId);
+      const at = { x: Math.max(0, Math.min(item.x, COLS.lg - 6)), y: item.y };
+      set(() => ({ ...added, pages: added.pages.map((p) => (p.id === pageId ? { ...p, layouts: { ...p.layouts, lg: p.layouts.lg.map((it) => (it.i === widget.id ? { ...it, ...at } : it)) } } : p)) }));
+      toast(`“${title}” added. Use its menu to change it; save the dashboard to keep it.`);
+    } catch (err) {
+      toast(isNoAccess(err) ? NO_ACCESS : err instanceof Error ? err.message : String(err), 'error');
+    }
+  };
   const addWidget = (type: WidgetType) => {
     const def = ADD.find((a) => a.type === type)!;
     const partial = {
@@ -455,7 +475,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             <IconButton label="Undo" disabled={!file.doc.canUndo} onClick={file.doc.undo}><Undo2 size={17} /></IconButton>
             <IconButton label="Redo" disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
-            <Menu items={[{ label: 'Chart or table from data…', icon: <Database size={15} />, onSelect: () => setDataPick({}) }, { label: 'Ask for a widget (describe it in words)…', icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { label: 'Start from a cube or model (a first dashboard)…', icon: <LayoutTemplate size={15} />, onSelect: () => setStarterOpen(true) }, { label: 'Filter for a level or column of this data…', icon: <ListFilter size={15} />, onSelect: () => setFilterForOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
+            <Menu items={[{ label: 'Chart or table from data…', icon: <Database size={15} />, onSelect: () => setDataPick({}) }, { label: 'Drag fields onto the page…', icon: <GripVertical size={15} />, onSelect: () => setFieldsOpen(true) }, { label: 'Ask for a widget (describe it in words)…', icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { label: 'Start from a cube or model (a first dashboard)…', icon: <LayoutTemplate size={15} />, onSelect: () => setStarterOpen(true) }, { label: 'Filter for a level or column of this data…', icon: <ListFilter size={15} />, onSelect: () => setFilterForOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
             <Menu
               items={[
                 { label: 'Auto refresh whole dashboard', disabled: true },
@@ -611,6 +631,8 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
               onLayoutChange={onLayoutChange}
               onDragStop={onArranged}
               onResizeStop={onArranged}
+              dropConfig={{ enabled: edit && bp === 'lg', defaultItem: { w: 6, h: 8 }, onDragOver: (e) => (e.dataTransfer?.types.includes(FIELD_MIME) ? undefined : false) }}
+              onDrop={(_l, item, e) => void dropField(item, e)}
             >
               {placed.map(({ widget: w }) => renderCard(w))}
             </ReactGridLayout>
@@ -694,6 +716,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             .catch((e) => toast(e instanceof Error ? e.message : String(e), 'error'));
         }}
       />
+      <FieldsPanel open={fieldsOpen && edit} onClose={() => setFieldsOpen(false)} spec={spec} />
       <ChartBuilder
         open={!!chartEdit}
         initial={chartEdit}

@@ -11,6 +11,8 @@ import { CHART_TYPES, PALETTES } from '@studio/common/lib/chart';
 import type { AnalysisSpec, ChartType, InlineQuery } from '@studio/common/lib/types';
 import { NO_ACCESS, inlineChartRunner, isNoAccess } from './builder';
 import { applyDrop } from './cubeDrop';
+import { cubeShape } from './fieldStart';
+import { SuggestedViews } from './SuggestedViews';
 
 const sel = cx(inputCls, 'h-8 text-sm');
 
@@ -159,6 +161,7 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
             {chart && (
               <section className="space-y-2" aria-label="Look">
                 <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Look</h3>
+                <SuggestedViews shape={cubeShape(spec, meta.data)} current={spec.view} onPick={(v) => { setLastChart(v); set((s) => ({ ...s, view: v })); }} />
                 <label className="block text-xs">Chart type
                   <select className={sel} value={spec.view} onChange={(e) => { const v = e.target.value as ChartType; setLastChart(v); set((s) => ({ ...s, view: v })); }} aria-label="Chart type">
                     {CHART_TYPES.filter((c) => c.id !== 'table').map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
