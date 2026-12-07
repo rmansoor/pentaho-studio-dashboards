@@ -138,4 +138,25 @@ class BuilderResourceTest {
     assertEquals( Map.of( "error", "You don't have access to this data." ), r.body );
     assertTrue( reports.ran.isEmpty() );
   }
+
+  @Test
+  void aFailedRunShowsThePluginsMessageOnlyToAdministrators() {
+    BuilderResource.Reports broken = new BuilderResource.Reports() {
+      @Override
+      public JsonNode describe( String domain, String model ) throws PluginQueries.Failure {
+        return new FakeReports().describe( domain, model );
+      }
+
+      @Override
+      public JsonNode run( JsonNode body ) throws PluginQueries.Failure {
+        throw new PluginQueries.Failure( 500, "ORA-00942: table SECRET_SALARIES does not exist" );
+      }
+    };
+    BuilderResource user = new BuilderResource( new WidgetAssistantTest.MemoryStore(), () -> false, () -> "suzy", broken );
+    BuilderResource admin = new BuilderResource( new WidgetAssistantTest.MemoryStore(), () -> true, () -> "admin", broken );
+    LoadTimeQueryResource.Reply u = user.runTable( table( COLS, "", "[]", false ) );
+    assertEquals( 502, u.status );
+    assertFalse( String.valueOf( u.body ).contains( "SECRET_SALARIES" ), "a user doesn't see what the plugin said" );
+    assertTrue( String.valueOf( admin.runTable( table( COLS, "", "[]", false ) ).body ).contains( "SECRET_SALARIES" ) );
+  }
 }

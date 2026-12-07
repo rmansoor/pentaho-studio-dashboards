@@ -188,8 +188,13 @@ public class BuilderResource {
       int shown = InlineTables.rows( query, cap );
       return new LoadTimeQueryResource.Reply( 200, InlineTables.capped( reports.run( q ), shown, cap ) );
     } catch ( PluginQueries.Failure e ) {
+      // the plugin's message can name tables and columns behind the model: administrators see it, the log keeps it
       LOG.info( "Dashboard builder: a table for " + user.get() + " on " + src[0] + " / " + src[1] + " failed (" + e.status + ")" );
-      return LoadTimeQueryResource.Reply.error( e.status == 403 ? 403 : 502, e.status == 403 ? "You don't have access to this data." : "The table couldn't be run: " + e.getMessage() );
+      LOG.debug( "Dashboard builder: the reporting plugin answered", e );
+      if ( e.status == 403 ) {
+        return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+      }
+      return LoadTimeQueryResource.Reply.error( 502, "The table couldn't be run" + ( admin.getAsBoolean() ? ": " + e.getMessage() : ". Try again, or ask an administrator." ) );
     }
   }
 }
