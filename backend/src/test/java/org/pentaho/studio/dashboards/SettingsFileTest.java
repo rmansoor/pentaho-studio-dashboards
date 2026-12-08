@@ -69,14 +69,45 @@ class SettingsFileTest {
     assertFalse( s.restore(), "only once" );
   }
 
+  static final String QUERIES = "{\"queries\":[{\"id\":\"q1\",\"name\":\"Last load\",\"connection\":\"SampleData\",\"sql\":\"SELECT MAX(loaded) FROM audit\"},"
+    + "{\"id\":\"q2\",\"name\":\"Sneaky\",\"connection\":\"Hibernate\",\"sql\":\"SELECT password FROM users\"}]}";
+  static final String ASSISTANT = "{\"enabled\":true,\"provider\":\"openai\",\"model\":\"gpt-5.4-mini\",\"openaiKey\":\"sk-live-SECRET123\",\"anthropicKey\":\"sk-ant-SECRET456\","
+    + "\"insightsSendData\":true,\"askSendsData\":true}";
+
+  static List<SettingsFile> waitingFiles( Path dir ) {
+    return List.of(
+      new SettingsFile( "load-time-queries.json", () -> dir.resolve( "q.json" ), () -> new String[] { QUERIES, null }, a -> false ),
+      new SettingsFile( "widget-assistant.json", () -> dir.resolve( "a.json" ), () -> new String[] { ASSISTANT, null }, a -> false ),
+      new SettingsFile( "dashboard-builder.json", () -> dir.resolve( "b.json" ), () -> null, a -> false ) );
+  }
+
   @Test
-  void onlyAdministratorsSeeOrRestoreWaitingSettings( @TempDir Path dir ) {
-    SettingsFile waiting = new SettingsFile( "load-time-queries.json", () -> dir.resolve( "q.json" ), () -> new String[] { "{\"queries\":[]}", null }, a -> false );
-    SettingsFile done = new SettingsFile( "dashboard-builder.json", () -> dir.resolve( "b.json" ), () -> null, a -> false );
-    assertEquals( 403, SystemResource.restoreReply( false, List.of( waiting, done ), true ).status );
-    assertTrue( waiting.pending(), "a refused request restores nothing" );
-    assertEquals( java.util.Map.of( "pending", List.of( "load-time-queries.json" ) ), SystemResource.restoreReply( true, List.of( waiting, done ), false ).body );
-    assertEquals( java.util.Map.of( "restored", List.of( "load-time-queries.json" ) ), SystemResource.restoreReply( true, List.of( waiting, done ), true ).body );
-    assertEquals( java.util.Map.of( "pending", List.of() ), SystemResource.restoreReply( true, List.of( waiting, done ), false ).body );
+  void anAdministratorReviewsWhatEachCopyWouldRestoreAndNeverSeesAKey( @TempDir Path dir ) throws Exception {
+    assertEquals( 403, SystemResource.pendingReply( false, waitingFiles( dir ) ).status );
+    LoadTimeQueryResource.Reply r = SystemResource.pendingReply( true, waitingFiles( dir ) );
+    String shown = org.pentaho.studio.util.Json.MAPPER.writeValueAsString( r.body );
+    // every load-time query with its connection and full SQL, including one an author could have slipped in
+    assertTrue( shown.contains( "\"name\":\"Sneaky\"" ) && shown.contains( "\"connection\":\"Hibernate\"" ) && shown.contains( "SELECT password FROM users" ), shown );
+    // the assistant's service, model and switches, and that it has a key, but never the key
+    assertTrue( shown.contains( "\"provider\":\"openai\"" ) && shown.contains( "\"model\":\"gpt-5.4-mini\"" ) && shown.contains( "\"askSendsData\":true" ) && shown.contains( "\"hasKey\":true" ), shown );
+    assertFalse( shown.contains( "SECRET" ) || shown.contains( "sk-" ), "no key, whole or in part" );
+    // nothing waits for the builder (no copy), so it isn't listed
+    assertFalse( shown.contains( "dashboard-builder.json" ) );
+  }
+
+  @Test
+  void onlyTheTickedCopiesAreRestored( @TempDir Path dir ) throws Exception {
+    List<SettingsFile> files = waitingFiles( dir );
+    assertEquals( 403, SystemResource.restoreReply( false, files, "{\"restore\":[\"widget-assistant.json\"]}" ).status );
+    assertEquals( 400, SystemResource.restoreReply( true, files, "{}" ).status, "nothing ticked: no blind restore" );
+    assertEquals( 400, SystemResource.restoreReply( true, files, "" ).status );
+    assertTrue( files.get( 0 ).pending() && files.get( 1 ).pending(), "a refused request restores nothing" );
+    // the administrator ticks the assistant only: the load-time queries stay waiting (and unset)
+    assertEquals( java.util.Map.of( "restored", List.of( "widget-assistant.json" ) ),
+      SystemResource.restoreReply( true, files, "{\"restore\":[\"widget-assistant.json\",\"no-such.json\"]}" ).body );
+    assertTrue( files.get( 0 ).pending() );
+    assertNull( files.get( 0 ).read() );
+    assertEquals( ASSISTANT, files.get( 1 ).read() );
+    assertEquals( java.util.Map.of( "restored", List.of() ), SystemResource.restoreReply( true, files, "{\"restore\":[\"widget-assistant.json\"]}" ).body, "only once" );
   }
 }

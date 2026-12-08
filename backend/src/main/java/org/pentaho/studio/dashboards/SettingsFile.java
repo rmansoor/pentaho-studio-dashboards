@@ -88,6 +88,15 @@ final class SettingsFile implements LoadTimeQueries.Store {
     return old != null && !administrator.test( old[ 1 ] );
   }
 
+  /** The waiting repository copy's text, for an administrator to review before restoring it; null when none waits. */
+  String waiting() {
+    if ( Files.exists( file.get() ) ) {
+      return null;
+    }
+    String[] old = legacy.get();
+    return old != null && !administrator.test( old[ 1 ] ) ? old[ 0 ] : null;
+  }
+
   /** An administrator keeps the repository copy as it is (the caller has checked the user is an administrator). */
   boolean restore() throws IOException {
     if ( Files.exists( file.get() ) ) {
