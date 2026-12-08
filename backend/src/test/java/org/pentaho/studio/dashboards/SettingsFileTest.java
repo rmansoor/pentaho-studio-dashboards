@@ -55,4 +55,28 @@ class SettingsFileTest {
     SettingsFile unknown = new SettingsFile( "load-time-queries.json", () -> f, () -> new String[] { "{\"queries\":[]}", null }, a -> a != null && ADMINS.contains( a ) );
     assertNull( unknown.read(), "no known author: ignored" );
   }
+
+  @Test
+  void aCopyWithNoKnownAdministratorWaitsForOneToRestoreIt( @TempDir Path dir ) throws Exception {
+    // unversioned files record no author: nothing proves an administrator wrote them last
+    Path f = dir.resolve( "widget-assistant.json" );
+    SettingsFile s = new SettingsFile( "widget-assistant.json", () -> f, () -> new String[] { "{\"openaiKey\":\"sk-saved\"}", null }, a -> a != null && ADMINS.contains( a ) );
+    assertNull( s.read(), "counts as unset until an administrator decides" );
+    assertTrue( s.pending() );
+    assertTrue( s.restore() );
+    assertEquals( "{\"openaiKey\":\"sk-saved\"}", s.read() );
+    assertFalse( s.pending() );
+    assertFalse( s.restore(), "only once" );
+  }
+
+  @Test
+  void onlyAdministratorsSeeOrRestoreWaitingSettings( @TempDir Path dir ) {
+    SettingsFile waiting = new SettingsFile( "load-time-queries.json", () -> dir.resolve( "q.json" ), () -> new String[] { "{\"queries\":[]}", null }, a -> false );
+    SettingsFile done = new SettingsFile( "dashboard-builder.json", () -> dir.resolve( "b.json" ), () -> null, a -> false );
+    assertEquals( 403, SystemResource.restoreReply( false, List.of( waiting, done ), true ).status );
+    assertTrue( waiting.pending(), "a refused request restores nothing" );
+    assertEquals( java.util.Map.of( "pending", List.of( "load-time-queries.json" ) ), SystemResource.restoreReply( true, List.of( waiting, done ), false ).body );
+    assertEquals( java.util.Map.of( "restored", List.of( "load-time-queries.json" ) ), SystemResource.restoreReply( true, List.of( waiting, done ), true ).body );
+    assertEquals( java.util.Map.of( "pending", List.of() ), SystemResource.restoreReply( true, List.of( waiting, done ), false ).body );
+  }
 }

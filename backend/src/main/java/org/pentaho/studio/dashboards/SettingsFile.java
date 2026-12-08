@@ -20,8 +20,9 @@ import java.util.function.Supplier;
  * what's read is what an administrator saved.
  *
  * <p>A copy kept in the repository before is imported once, on the first read, only if its newest version was
- * written by an administrator; any other copy is ignored with a warning, and an administrator saves the settings
- * again. Once the file exists the repository copy is never read again.</p>
+ * written by an administrator. Otherwise (another author, or no author recorded, as for unversioned files) it waits:
+ * the settings count as unset until an administrator restores it ({@link #restore}) or saves new settings. Once the
+ * file exists the repository copy is never read again.</p>
  */
 final class SettingsFile implements LoadTimeQueries.Store {
   private static final Log LOG = LogFactory.getLog( SettingsFile.class );
@@ -60,8 +61,8 @@ final class SettingsFile implements LoadTimeQueries.Store {
       return null;
     }
     if ( !administrator.test( old[ 1 ] ) ) {
-      LOG.warn( "The Studio Dashboards settings " + name + " in the repository were last changed by someone who isn't an administrator (" + old[ 1 ]
-        + "), so they are ignored. An administrator saves them again." );
+      LOG.warn( "The Studio Dashboards settings " + name + " in the repository weren't last changed by a known administrator (" + old[ 1 ]
+        + "), so they are ignored until an administrator restores or saves them." );
       return null;
     }
     store( old[ 0 ] );
@@ -72,6 +73,33 @@ final class SettingsFile implements LoadTimeQueries.Store {
   @Override
   public void write( String json ) throws IOException {
     store( json );
+  }
+
+  String name() {
+    return name;
+  }
+
+  /** Whether a repository copy waits for an administrator: no file yet, and a copy that wasn't imported on its own. */
+  boolean pending() {
+    if ( Files.exists( file.get() ) ) {
+      return false;
+    }
+    String[] old = legacy.get();
+    return old != null && !administrator.test( old[ 1 ] );
+  }
+
+  /** An administrator keeps the repository copy as it is (the caller has checked the user is an administrator). */
+  boolean restore() throws IOException {
+    if ( Files.exists( file.get() ) ) {
+      return false;
+    }
+    String[] old = legacy.get();
+    if ( old == null ) {
+      return false;
+    }
+    store( old[ 0 ] );
+    LOG.info( "The Studio Dashboards settings " + name + " were restored from the repository by an administrator, to " + file.get() );
+    return true;
   }
 
   private void store( String json ) throws IOException {

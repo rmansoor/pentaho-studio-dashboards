@@ -60,6 +60,7 @@ import { DataPicker } from './DataPicker';
 import { TableBuilder } from './TableBuilder';
 import { ChartBuilder } from './ChartBuilder';
 import { FieldsPanel } from './FieldsPanel';
+import { SettingsRestoreBar } from './SettingsRestoreBar';
 import { FIELD_MIME, readDragged, startFromField } from './fieldStart';
 import { copyHere, extOf, savable, saveInlineAs } from './saveInline';
 import { NO_ACCESS, isNoAccess, widgetTypeOf } from './builder';
@@ -547,6 +548,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           setPending({});
         }}
       />
+      {edit && <SettingsRestoreBar />}
       {onButton && pendingNames.length > 0 && <ApplyBar count={pendingNames.length} onApply={applyPending} onReset={() => setPending({})} />}
 
       {(spec.pages.length > 1 || edit) && (
