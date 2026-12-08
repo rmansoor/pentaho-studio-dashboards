@@ -24,7 +24,7 @@ import java.util.function.Supplier;
 
 /**
  * The dashboard builder's settings (CWBA-299): whether "Chart or table from data…" lists only certified datasets.
- * Kept in an administrator-only file under /etc; a file someone else could have written counts as the defaults.
+ * Kept in an administrator's settings file on the server's file system ({@link SettingsFile}).
  * <ul>
  *   <li>GET /pentaho/plugin/studio-dashboards/api/builder/settings: {@code {onlyCertified, admin}}</li>
  *   <li>PUT /pentaho/plugin/studio-dashboards/api/builder/settings: administrators only, {@code {onlyCertified}}</li>

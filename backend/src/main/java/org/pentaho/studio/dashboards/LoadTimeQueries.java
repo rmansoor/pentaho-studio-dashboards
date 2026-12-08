@@ -41,8 +41,9 @@ import java.util.regex.Pattern;
  * single value is when a data source was last loaded (e.g. {@code SELECT MAX(LOAD_TS) FROM ETL_AUDIT}).
  *
  * <p>The SQL never lives in a dashboard: anyone who can edit a dashboard file could otherwise run any SQL on any
- * connection. Administrators keep the queries in the repository at {@link #PATH} (under /etc, written only after an
- * administrator check), and a dashboard names one by id. Each run is read-only, a single SELECT (or WITH ... SELECT),
+ * connection. Administrators keep the queries in a settings file on the server's file system ({@link SettingsFile},
+ * written only after an administrator check; not in /etc, whose magic ACEs let authors write there), and a dashboard
+ * names one by id. Each run is read-only, a single SELECT (or WITH ... SELECT),
  * one row, with a timeout.</p>
  */
 final class LoadTimeQueries {
@@ -271,77 +272,43 @@ final class LoadTimeQueries {
   static final Store REPOSITORY = adminFile( "load-time-queries.json", "Studio Dashboards load-time queries" );
 
   /**
-   * A settings file in {@link #FOLDER}, read as the system so every user's dashboards can use it, and written with
-   * its own administrator-only permissions (on the file and the folder) instead of what it would inherit from /etc:
-   * whoever can write it decides what every user's dashboards do. Also used for the widget assistant (CWBA-151).
+   * A settings file whoever can write decides what every user's dashboards do (load-time SQL, the assistant's key and
+   * switches, the builder's settings). Kept on the server's file system in {@link SettingsFile#DIR}, written only by
+   * the administrators' endpoints. Not in the repository: its create and publish permissions give write access to all
+   * of /etc (the "magic" ACEs), so any author could have replaced a copy kept there, whatever its own permissions. A
+   * copy kept in {@link #FOLDER} before is imported once, only if an administrator changed it last.
    */
   static Store adminFile( String name, String comment ) {
-    String path = FOLDER + "/" + name;
-    return new Store() {
-      @Override
-      public String read() throws Exception {
-        return SecurityHelper.getInstance().runAsSystem( () -> {
-          IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
-          RepositoryFile f = repo.getFile( path );
-          if ( f == null ) {
-            return null;
-          }
-          SimpleRepositoryFileData data = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class );
-          try ( InputStream in = data.getInputStream() ) {
-            return new String( in.readAllBytes(), StandardCharsets.UTF_8 );
-          }
-        } );
-      }
+    return new SettingsFile( name, () -> legacyCopy( FOLDER + "/" + name ), author -> author != null && isAdminUser( author, adminRole() ) );
+  }
 
-      /** The file and its folder have the administrator-only permissions the editor's Save gives them. */
-      @Override
-      public boolean trusted() throws Exception {
-        return SecurityHelper.getInstance().runAsSystem( () -> {
-          IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
-          RepositoryFile f = repo.getFile( path );
-          RepositoryFile folder = repo.getFile( FOLDER );
-          String role = adminRole();
-          if ( f == null ) {
-            return true;
-          }
-          RepositoryFileAcl fileAcl = repo.getAcl( f.getId() );
-          RepositoryFileAcl folderAcl = folder == null ? null : repo.getAcl( folder.getId() );
-          Predicate<String> adminUser = name -> isAdminUser( name, role );
-          // with no entries, the owner still has full rights: it must be an administrator too (CWBA-205 review)
-          boolean ok = isAdminOnly( fileAcl, role ) && isAdminOnly( folderAcl, role ) && ownerIsAdmin( fileAcl, role, adminUser ) && ownerIsAdmin( folderAcl, role, adminUser );
-          if ( !ok ) {
-            // an untrusted settings file is ignored: say why, so it never fails silently (CWBA-205)
-            LOG.warn( path + " is not administrators-only, so it is ignored until an administrator saves it again (file: " + describe( fileAcl )
-              + "; folder: " + describe( folderAcl ) + "; administrator role: " + role + ")" );
-          }
-          return ok;
-        } );
-      }
-
-      @Override
-      public void write( String json ) throws Exception {
-        SecurityHelper.getInstance().runAsSystem( () -> {
-          IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
-          SimpleRepositoryFileData data = new SimpleRepositoryFileData(
-            new ByteArrayInputStream( json.getBytes( StandardCharsets.UTF_8 ) ), "UTF-8", "application/json" );
-          String role = adminRole();
-          RepositoryFile folder = repo.getFile( FOLDER );
-          if ( folder == null ) {
-            RepositoryFile etc = repo.getFile( "/etc" );
-            folder = repo.createFolder( etc.getId(), new RepositoryFile.Builder( "studio-dashboards" ).folder( true ).build(), "Studio Dashboards settings" );
-          }
-          lockDown( repo, folder, role );
-          RepositoryFile f = repo.getFile( path );
-          if ( f != null ) {
-            repo.updateFile( f, data, comment );
-          } else {
-            f = repo.createFile( folder.getId(), new RepositoryFile.Builder( name ).build(), data, comment );
-          }
-          lockDown( repo, f, role );
+  /** A copy kept in the repository before, as {json, who changed it last (its newest version's author, else its creator)}. */
+  static String[] legacyCopy( String path ) {
+    try {
+      return SecurityHelper.getInstance().runAsSystem( () -> {
+        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+        RepositoryFile f = repo == null ? null : repo.getFile( path );
+        if ( f == null ) {
           return null;
-        } );
-      }
-    };
+        }
+        String author = f.getCreatorId();
+        try {
+          List<org.pentaho.platform.api.repository2.unified.VersionSummary> versions = repo.getVersionSummaries( f.getId() );
+          if ( versions != null && !versions.isEmpty() ) {
+            author = versions.get( versions.size() - 1 ).getAuthor();
+          }
+        } catch ( RuntimeException e ) {
+          // versioning off: the creator
+        }
+        SimpleRepositoryFileData data = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class );
+        try ( InputStream in = data.getInputStream() ) {
+          return new String[] { new String( in.readAllBytes(), StandardCharsets.UTF_8 ), author };
+        }
+      } );
+    } catch ( Exception e ) {
+      LOG.warn( "Couldn't read " + path + " to move it to the server's settings folder", e );
+      return null;
+    }
   }
 
   /**

@@ -27,7 +27,7 @@ import java.util.function.Supplier;
  * <ul>
  * <li>{@code GET status}: whether the assistant is on (administrators also see the model and whether a key is saved).</li>
  * <li>{@code PUT settings}: administrators turn it on or off, choose the service (Anthropic or OpenAI) and model and
- * save its API key, kept in an administrator-only file under /etc.</li>
+ * save its API key, kept in an administrator's settings file on the server's file system ({@link SettingsFile}).</li>
  * <li>{@code POST widget}: {@code {request, source, previous?, error?}} to a widget description. {@code source} only
  * names the cube ({@code {kind: "olap", catalog, cube}}) or reporting model ({@code {kind: "meta", domain, model}});
  * the server describes it itself, as the user, through the owning plugin, so the model gets metadata only (names,
