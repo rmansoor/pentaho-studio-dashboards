@@ -2,7 +2,7 @@ import { ApiError, getJson, pluginApi, postJson, send } from '@studio/common/lib
 
 /**
  * Administrators' load-time queries (CWBA-189): named SQL on a database connection, kept on the server
- * (/etc/studio-dashboards), that a dashboard names by id. Everyone can list and run them; only administrators see the
+ * (an administrator's settings file on the server's file system), that a dashboard names by id. Everyone can list and run them; only administrators see the
  * SQL, change the list, or test unsaved SQL.
  */
 export interface LoadQuery {
