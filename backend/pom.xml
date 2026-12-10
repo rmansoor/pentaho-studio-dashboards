@@ -15,13 +15,15 @@
 
   <groupId>org.pentaho.studio</groupId>
   <artifactId>studio-dashboards-backend</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.0-SNAPSHOT</version>
   <packaging>jar</packaging>
 
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <pentaho.version>11.0.0.1-259</pentaho.version>
+    <!-- build.sh passes the sibling pentaho-studio-common checkout's VERSION -->
+    <studio-common.version>0.1.0</studio-common.version>
     <jackson.version>2.17.2</jackson.version>
     <pentaho.lib>/Applications/Pentaho/server/pentaho-server/tomcat/webapps/pentaho/WEB-INF/lib</pentaho.lib>
   </properties>
@@ -49,7 +51,7 @@
     <dependency><groupId>pentaho.sys</groupId><artifactId>commons-logging</artifactId><version>1.3.5</version><scope>system</scope><systemPath>${pentaho.lib}/commons-logging-1.3.5.jar</systemPath></dependency>
 
     <!-- Shared Studio code; its own platform deps are the server's (system scope), so nothing transitive. -->
-    <dependency><groupId>org.pentaho.studio</groupId><artifactId>studio-common</artifactId><version>0.1.0</version><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
+    <dependency><groupId>org.pentaho.studio</groupId><artifactId>studio-common</artifactId><version>${studio-common.version}</version><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
     <!-- The widget assistant's language model (CWBA-151). Jackson is the server's; the rest ships in the plugin's lib. -->
     <dependency><groupId>com.anthropic</groupId><artifactId>anthropic-java</artifactId><version>3.3.0</version><exclusions><exclusion><groupId>com.fasterxml.jackson.core</groupId><artifactId>*</artifactId></exclusion><exclusion><groupId>org.slf4j</groupId><artifactId>*</artifactId></exclusion><exclusion><groupId>com.fasterxml</groupId><artifactId>classmate</artifactId></exclusion><exclusion><groupId>com.google.errorprone</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.10.2</version><scope>test</scope></dependency>

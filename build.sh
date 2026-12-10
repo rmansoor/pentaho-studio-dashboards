@@ -8,13 +8,15 @@ PENTAHO_LIB="${PENTAHO_LIB:-$HOME/Downloads/pentaho-server/tomcat/webapps/pentah
 PENTAHO_VERSION="${PENTAHO_VERSION:-$(ls "$PENTAHO_LIB" | sed -n 's/^pentaho-platform-core-\(.*\)\.jar$/\1/p' | head -1)}"
 JACKSON_VERSION="${JACKSON_VERSION:-$(ls "$PENTAHO_LIB" | sed -n 's/^jackson-databind-\(.*\)\.jar$/\1/p' | head -1)}"
 MVN_SETTINGS="${MVN_SETTINGS:-$ROOT/../maven-config/settings.xml}"
-COMMON_JAR="${COMMON_JAR:-$HOME/.m2/repository/org/pentaho/studio/studio-common/0.1.0/studio-common-0.1.0.jar}"
+# The studio-common version to bundle: the sibling checkout's VERSION (0.1.0 for one from before VERSION existed).
+COMMON_VERSION="${COMMON_VERSION:-$(tr -d ' \t\r\n' 2>/dev/null < "$ROOT/../pentaho-studio-common/VERSION" || echo 0.1.0)}"
+COMMON_JAR="${COMMON_JAR:-$HOME/.m2/repository/org/pentaho/studio/studio-common/$COMMON_VERSION/studio-common-$COMMON_VERSION.jar}"
 JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null || true)}"
 export JAVA_HOME
 
 if [[ "${SKIP_BACKEND:-0}" != "1" ]]; then
   (cd "$ROOT/backend" && mvn -q -B ${MVN_SETTINGS:+-s "$MVN_SETTINGS"} -Dpentaho.lib="$PENTAHO_LIB" \
-    -Dpentaho.version="$PENTAHO_VERSION" -Djackson.version="$JACKSON_VERSION" package)
+    -Dpentaho.version="$PENTAHO_VERSION" -Djackson.version="$JACKSON_VERSION" -Dstudio-common.version="$COMMON_VERSION" package)
 fi
 if [[ "${SKIP_WEB:-0}" != "1" ]]; then
   # unit and component tests, with the coverage gate on params.ts / exec.ts (vite.config.ts); SKIP_TESTS=1 skips
@@ -31,5 +33,11 @@ cp "$ROOT/backend/target/studio-dashboards-backend.jar" "$COMMON_JAR" "$OUT/lib/
 # the widget assistant's Anthropic SDK and what it needs (CWBA-151)
 cp "$ROOT/backend/target/lib/"*.jar "$OUT/lib/"
 cp -R "$ROOT/frontend/dist/." "$OUT/resources/web/"
+# version.xml (the Pentaho plugin convention) says which build is installed: VERSION, branch and commit.
+VERSION="$(tr -d ' \t\r\n' < "$ROOT/VERSION")"
+BUILD_BRANCH="${BUILD_BRANCH:-$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo local)}"
+BUILD_ID="${BUILD_ID:-$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo local)}"
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<version branch="%s" buildId="%s">%s</version>\n' \
+  "$BUILD_BRANCH" "$BUILD_ID" "$VERSION" > "$OUT/version.xml"
 (cd "$ROOT/dist" && rm -f studio-dashboards.zip && zip -qr studio-dashboards.zip studio-dashboards)
 echo "Assembled $OUT and dist/studio-dashboards.zip"

@@ -22,16 +22,38 @@ on:
         description: pentaho-platform branch for @helix/ui
         default: helix-rebrand
 
+  # The release workflow (release.yml) builds through here with the version it releases.
+  workflow_call:
+    inputs:
+      version:
+        description: Version to build (X.Y.Z[-pre]); written into VERSION and every versioned file first
+        type: string
+        default: ''
+      common_ref:
+        description: pentaho-studio-common tag or branch
+        type: string
+        default: ''
+      platform_ref:
+        description: pentaho-platform branch for @helix/ui
+        type: string
+        default: helix-rebrand
+    outputs:
+      version:
+        description: The version built
+        value: ${{ jobs.build.outputs.version }}
+
 permissions:
   contents: read
 
 concurrency:
-  group: studio-dashboards-${{ github.ref }}
-  cancel-in-progress: true
+  group: studio-dashboards-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     timeout-minutes: 45
     defaults:
       run:
@@ -84,6 +106,16 @@ jobs:
             pentaho-studio-common/web/package-lock.json
             pentaho-platform/helix-console/package-lock.json
 
+      # VERSION holds X.Y.Z-SNAPSHOT; a release passes the version it releases. Fails when a pom or
+      # package.json disagrees with VERSION (fix with scripts/version.sh sync).
+      - name: Version
+        id: version
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          [ -z "$RELEASE_VERSION" ] || scripts/version.sh set "$RELEASE_VERSION" >/dev/null
+          echo "version=$(scripts/version.sh check)" >> "$GITHUB_OUTPUT"
+
       - name: Server jars from the helix-rebrand-latest Pentaho Server CE zip
         id: server
         working-directory: .
@@ -117,6 +149,7 @@ jobs:
       # MVN_SETTINGS points at an empty settings file: these builds only need Maven Central.
       - name: Build with build.sh
         env:
+          BUILD_BRANCH: ${{ github.head_ref || github.ref_name }}
           PENTAHO_LIB: ${{ steps.server.outputs.lib }}
           PENTAHO_VERSION: ${{ steps.server.outputs.version }}
           JACKSON_VERSION: ${{ steps.server.outputs.jackson }}
@@ -129,9 +162,60 @@ jobs:
         working-directory: pentaho-studio-dashboards/frontend
         run: npx vitest run --passWithNoTests
 
+      - name: Versioned zip, checksum and build notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          COMMON_REF: ${{ steps.common.outputs.ref }}
+          PLATFORM_REF: ${{ inputs.platform_ref || 'helix-rebrand' }}
+          PENTAHO_LIB: ${{ steps.server.outputs.lib }}
+        run: |
+          server=$(ls "$PENTAHO_LIB" | sed -n 's/^pentaho-platform-core-\(.*\)\.jar$/\1/p' | head -1)
+          common=$(tr -d ' \t\r\n' 2>/dev/null < ../pentaho-studio-common/VERSION || echo 0.1.0)
+          mkdir -p dist/out
+          cp dist/studio-dashboards.zip "dist/out/studio-dashboards-$VERSION.zip"
+          (cd dist/out && sha256sum "studio-dashboards-$VERSION.zip" > "studio-dashboards-$VERSION.zip.sha256")
+          cat > dist/out/build-info.md <<EOF
+          | Built from | |
+          |---|---|
+          | studio-dashboards | $VERSION ($GITHUB_SHA) |
+          | pentaho-studio-common | $common ($COMMON_REF) |
+          | Pentaho Server jars | $server (pentaho-platform release helix-rebrand-latest) |
+          | @helix/ui | pentaho-platform@$PLATFORM_REF |
+          EOF
+
       - uses: actions/upload-artifact@v4
         with:
           name: studio-dashboards-${{ github.sha }}
-          path: pentaho-studio-dashboards/dist/studio-dashboards.zip
+          path: pentaho-studio-dashboards/dist/out/
           retention-days: 14
           if-no-files-found: error
+
+  # Each push to main replaces the rolling "snapshot" pre-release with this build.
+  snapshot:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: studio-dashboards-snapshot
+      cancel-in-progress: true
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-dashboards-${{ github.sha }}
+          path: out
+      - name: Replace the snapshot pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          { echo "Rolling development build of \`$GITHUB_REF_NAME\` at $GITHUB_SHA, replaced on every push. Not a release."
+            echo; cat out/build-info.md; } > notes.md
+          gh release delete snapshot --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+          for attempt in 1 2 3; do
+            gh release create snapshot --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "studio-dashboards $VERSION" --notes-file notes.md out/*.zip out/*.sha256 && exit 0
+            sleep 10
+          done
+          exit 1

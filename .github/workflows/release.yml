@@ -1,0 +1,123 @@
+name: release
+
+# Cuts a release of studio-dashboards (see RELEASING.md). Run it from main (Actions > release > Run workflow).
+#   1. checks the version: X.Y.Z or X.Y.Z-pre (semver); by default VERSION without -SNAPSHOT; its tag must be new
+#   2. builds and tests that exact version through studio-dashboards.yml, against the studio-common release it bundles
+#   3. commits "Release X.Y.Z", tags it vX.Y.Z, commits the next X.Y.Z-SNAPSHOT, and pushes both commits and the
+#      tag in one atomic push (so nothing is published if main moved meanwhile: run it again)
+#   4. publishes the GitHub release vX.Y.Z with studio-dashboards-X.Y.Z.zip, the checksums and generated notes
+# A pre-release (1.2.0-rc.1) is published as a pre-release, and main goes on with 1.2.0-SNAPSHOT.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, X.Y.Z or X.Y.Z-rc.N (empty = VERSION without -SNAPSHOT)
+        default: ''
+      next:
+        description: Next development version on main after a final release
+        type: choice
+        options: [minor, patch, major]
+        default: minor
+      common_ref:
+        description: pentaho-studio-common tag or branch to bundle (empty = its latest release, else main)
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      next: ${{ steps.v.outputs.next }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      common_ref: ${{ steps.common.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Release and next versions
+        id: v
+        env:
+          REQUESTED: ${{ inputs.version }}
+          NEXT: ${{ inputs.next }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ] || { echo "::error::Run the release from $DEFAULT_BRANCH, not $GITHUB_REF_NAME"; exit 1; }
+          scripts/version.sh check >/dev/null
+          version="${REQUESTED#v}"
+          version="${version:-$(scripts/version.sh release)}"
+          scripts/version.sh valid "$version" >/dev/null
+          case "$version" in *-SNAPSHOT) echo "::error::$version is a snapshot version"; exit 1 ;; esac
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "::error::Tag v$version already exists"; exit 1
+          fi
+          if [[ "$version" == *-* ]]; then
+            prerelease=true; next="${version%%-*}-SNAPSHOT"
+          else
+            prerelease=false; next="$(scripts/version.sh next "$NEXT" "$version")"
+          fi
+          echo "Releasing $version; $DEFAULT_BRANCH goes on with $next"
+          { echo "version=$version"; echo "next=$next"; echo "prerelease=$prerelease"; } >> "$GITHUB_OUTPUT"
+      # Releases bundle a released studio-common: the one asked for, else its latest release (main if none yet).
+      - name: pentaho-studio-common to bundle
+        id: common
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.common_ref }}
+        run: |
+          ref="$REQUESTED"
+          [ -n "$ref" ] || ref="$(gh release view --repo rmansoor/pentaho-studio-common --json tagName -q .tagName 2>/dev/null || true)"
+          if [ -z "$ref" ]; then
+            ref=main
+            echo "::warning::pentaho-studio-common has no release yet: bundling its main branch"
+          fi
+          echo "Bundling pentaho-studio-common@$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    uses: ./.github/workflows/studio-dashboards.yml
+    permissions:
+      contents: write
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      common_ref: ${{ needs.prepare.outputs.common_ref }}
+
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-dashboards-${{ github.sha }}
+          path: ${{ runner.temp }}/release
+      - name: Commit, tag and push
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          NEXT: ${{ needs.prepare.outputs.next }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898231+github-actions[bot]@users.noreply.github.com'
+          scripts/version.sh set "$VERSION" >/dev/null
+          git commit -qam "Release $VERSION"
+          git tag -a "v$VERSION" -m "studio-dashboards $VERSION"
+          scripts/version.sh set "$NEXT" >/dev/null
+          git diff --quiet || git commit -qam "Next development version: $NEXT"
+          git push --atomic origin "HEAD:refs/heads/$GITHUB_REF_NAME" "refs/tags/v$VERSION"
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          cd "$RUNNER_TEMP/release"
+          flags=(--latest)
+          [ "$PRERELEASE" = true ] && flags=(--prerelease --latest=false)
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" \
+            --title "studio-dashboards $VERSION" --notes-file build-info.md --generate-notes *.zip *.sha256
