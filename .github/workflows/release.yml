@@ -116,8 +116,14 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
+          # Notes list the changes since the previous vX.Y.Z tag: left to itself, GitHub would compare against the
+          # rolling "snapshot" pre-release. The first release has no previous tag.
+          prev=$(git ls-remote --tags --refs origin 'refs/tags/v*' | sed 's#.*refs/tags/##' \
+            | { cat; echo "v$VERSION"; } | sort -uV | grep -x -B1 "v$VERSION" | head -1)
+          notes=(--generate-notes --notes-start-tag "$prev")
+          [ "$prev" != "v$VERSION" ] || { notes=(); printf '\nFirst release.\n' >> "$RUNNER_TEMP/release/build-info.md"; }
           cd "$RUNNER_TEMP/release"
           flags=(--latest)
           [ "$PRERELEASE" = true ] && flags=(--prerelease --latest=false)
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" \
-            --title "studio-dashboards $VERSION" --notes-file build-info.md --generate-notes *.zip *.sha256
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" ${notes[@]+"${notes[@]}"} \
+            --title "studio-dashboards $VERSION" --notes-file build-info.md *.zip *.sha256
