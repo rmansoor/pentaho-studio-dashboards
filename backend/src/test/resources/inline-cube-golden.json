@@ -1,0 +1,4176 @@
+{
+  "about": "CWBA-350: the query a PDF or schedule runs for a cube chart or KPI tile built in the dashboard. `expected` is what the browser's dashboardExec (frontend/src/dashboard/exec.ts) makes for each widget, or null when it makes none; InlineCubeGoldenTest checks that the server's InlineExec makes the same (and refuses where the browser makes none). Regenerate `expected` with UPDATE_GOLDEN=1 npx vitest run src/dashboard/inlineCubeGolden.test.ts.",
+  "meta": {
+    "catalog": "SteelWheels",
+    "cube": "SteelWheelsSales",
+    "caption": "SteelWheelsSales",
+    "measures": [
+      {
+        "uniqueName": "[Measures].[Sales]",
+        "name": "Sales",
+        "caption": "Sales",
+        "aggregator": "sum",
+        "calculated": false
+      },
+      {
+        "uniqueName": "[Measures].[Quantity]",
+        "name": "Quantity",
+        "caption": "Quantity",
+        "aggregator": "sum",
+        "calculated": false
+      },
+      {
+        "uniqueName": "[Measures].[Customers]",
+        "name": "Distinct Customers",
+        "caption": "Distinct Customers",
+        "aggregator": "distinct-count",
+        "calculated": false
+      },
+      {
+        "uniqueName": "[Measures].[Price]",
+        "name": "Average Price",
+        "caption": "Average Price",
+        "aggregator": "avg",
+        "calculated": false
+      }
+    ],
+    "dimensions": [
+      {
+        "uniqueName": "[Time]",
+        "name": "Time",
+        "caption": "Time",
+        "type": "Standard",
+        "hierarchies": [
+          {
+            "uniqueName": "[Time]",
+            "name": "Time",
+            "caption": "Time",
+            "hasAll": true,
+            "levels": [
+              {
+                "uniqueName": "[Time].[(All)]",
+                "name": "(All)",
+                "caption": "(All)",
+                "depth": 0,
+                "levelType": "All",
+                "cardinality": 10
+              },
+              {
+                "uniqueName": "[Time].[Years]",
+                "name": "Years",
+                "caption": "Years",
+                "depth": 1,
+                "levelType": "TimeYears",
+                "cardinality": 10,
+                "dateFormat": "[yyyy]"
+              },
+              {
+                "uniqueName": "[Time].[Quarters]",
+                "name": "Quarters",
+                "caption": "Quarters",
+                "depth": 2,
+                "levelType": "TimeQuarters",
+                "cardinality": 10,
+                "dateFormat": "[yyyy].['QTR'q]"
+              },
+              {
+                "uniqueName": "[Time].[Months]",
+                "name": "Months",
+                "caption": "Months",
+                "depth": 3,
+                "levelType": "TimeMonths",
+                "cardinality": 10,
+                "dateFormat": "[yyyy].['QTR'q].[MMM]"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uniqueName": "[Ship Time]",
+        "name": "Ship Time",
+        "caption": "Ship Time",
+        "type": "Standard",
+        "hierarchies": [
+          {
+            "uniqueName": "[Ship Time]",
+            "name": "Ship Time",
+            "caption": "Ship Time",
+            "hasAll": true,
+            "levels": [
+              {
+                "uniqueName": "[Ship Time].[(All)]",
+                "name": "(All)",
+                "caption": "(All)",
+                "depth": 0,
+                "levelType": "All",
+                "cardinality": 10
+              },
+              {
+                "uniqueName": "[Ship Time].[Years]",
+                "name": "Years",
+                "caption": "Years",
+                "depth": 1,
+                "levelType": "TimeYears",
+                "cardinality": 10,
+                "dateFormat": "[yyyy]"
+              },
+              {
+                "uniqueName": "[Ship Time].[Months]",
+                "name": "Months",
+                "caption": "Months",
+                "depth": 2,
+                "levelType": "TimeMonths",
+                "cardinality": 10,
+                "dateFormat": "[yyyy].[MMM]"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uniqueName": "[Markets]",
+        "name": "Markets",
+        "caption": "Markets",
+        "type": "Standard",
+        "hierarchies": [
+          {
+            "uniqueName": "[Markets]",
+            "name": "Markets",
+            "caption": "Markets",
+            "hasAll": true,
+            "levels": [
+              {
+                "uniqueName": "[Markets].[(All)]",
+                "name": "(All)",
+                "caption": "(All)",
+                "depth": 0,
+                "levelType": "All",
+                "cardinality": 10
+              },
+              {
+                "uniqueName": "[Markets].[Territory]",
+                "name": "Territory",
+                "caption": "Territory",
+                "depth": 1,
+                "levelType": "Regular",
+                "cardinality": 10
+              },
+              {
+                "uniqueName": "[Markets].[Country]",
+                "name": "Country",
+                "caption": "Country",
+                "depth": 2,
+                "levelType": "Regular",
+                "cardinality": 10
+              },
+              {
+                "uniqueName": "[Markets].[State Province]",
+                "name": "State Province",
+                "caption": "State Province",
+                "depth": 3,
+                "levelType": "Regular",
+                "cardinality": 10
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uniqueName": "[Product]",
+        "name": "Product",
+        "caption": "Product",
+        "type": "Standard",
+        "hierarchies": [
+          {
+            "uniqueName": "[Product]",
+            "name": "Product",
+            "caption": "Product",
+            "hasAll": true,
+            "levels": [
+              {
+                "uniqueName": "[Product].[(All)]",
+                "name": "(All)",
+                "caption": "(All)",
+                "depth": 0,
+                "levelType": "All",
+                "cardinality": 10
+              },
+              {
+                "uniqueName": "[Product].[Line]",
+                "name": "Line",
+                "caption": "Line",
+                "depth": 1,
+                "levelType": "Regular",
+                "cardinality": 10
+              },
+              {
+                "uniqueName": "[Product].[Vendor]",
+                "name": "Vendor",
+                "caption": "Vendor",
+                "depth": 2,
+                "levelType": "Regular",
+                "cardinality": 10
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "a plain chart by month",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "rows and columns on two hierarchies, sorted, with totals and empty rows shown",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "sort": "DESC"
+                  },
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]",
+                    "sort": "DESC"
+                  },
+                  {
+                    "id": "m2",
+                    "kind": "base",
+                    "caption": "Quantity",
+                    "base": "[Measures].[Quantity]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": true,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  CrossJoin(Hierarchize([Time].[Years].Members), {[Measures].[Sales], [Measures].[Quantity]}) ON COLUMNS,\n  Order(Order([Markets].[Country].Members, [Markets].CurrentMember.Caption, DESC), [Measures].[Sales], DESC) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": "SELECT\n  CrossJoin(Hierarchize([Time].[Years].Members), {[Measures].[Sales], [Measures].[Quantity]}) ON COLUMNS\nFROM [SteelWheelsSales]",
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales",
+            "[Measures].[Quantity]": "Quantity"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "a flat axis sorted by a measure, ascending, with totals",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]",
+                    "sort": "ASC"
+                  },
+                  {
+                    "id": "m2",
+                    "kind": "base",
+                    "caption": "Quantity",
+                    "base": "[Measures].[Quantity]",
+                    "sort": "DESC"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[Quantity]} ON COLUMNS,\n  NON EMPTY Order(Hierarchize([Markets].[Territory].Members), [Measures].[Sales], BASC) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": "SELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[Quantity]} ON COLUMNS\nFROM [SteelWheelsSales]",
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales",
+            "[Measures].[Quantity]": "Quantity"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "derived measures: percent of, rank, running sums, trends and formats",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "pct",
+                    "kind": "pctOf",
+                    "caption": "Share",
+                    "base": "[Measures].[Sales]",
+                    "format": {
+                      "category": "percent",
+                      "decimals": 1
+                    }
+                  },
+                  {
+                    "id": "rk",
+                    "kind": "rank",
+                    "caption": "Rank",
+                    "base": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "rs",
+                    "kind": "runningSum",
+                    "caption": "Running",
+                    "base": "[Measures].[Sales]",
+                    "format": {
+                      "category": "currency",
+                      "decimals": 2,
+                      "currencySymbol": "€"
+                    }
+                  },
+                  {
+                    "id": "prs",
+                    "kind": "pctRunningSum",
+                    "caption": "Running %",
+                    "base": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "t1",
+                    "kind": "trend",
+                    "caption": "Prev",
+                    "base": "[Measures].[Sales]",
+                    "trend": {
+                      "type": "prev",
+                      "level": "[Time].[Months]",
+                      "hierarchy": "[Time]",
+                      "periods": 1
+                    }
+                  },
+                  {
+                    "id": "t2",
+                    "kind": "trend",
+                    "caption": "Delta",
+                    "base": "[Measures].[Sales]",
+                    "trend": {
+                      "type": "delta",
+                      "level": "[Time].[Months]",
+                      "hierarchy": "[Time]",
+                      "periods": 12
+                    },
+                    "format": {
+                      "category": "number",
+                      "decimals": 0
+                    }
+                  },
+                  {
+                    "id": "t3",
+                    "kind": "trend",
+                    "caption": "Change",
+                    "base": "[Measures].[Sales]",
+                    "trend": {
+                      "type": "pctChange",
+                      "level": "[Time].[Months]",
+                      "hierarchy": "[Time]",
+                      "periods": 1
+                    }
+                  },
+                  {
+                    "id": "t4",
+                    "kind": "trend",
+                    "caption": "Avg3",
+                    "base": "[Measures].[Sales]",
+                    "trend": {
+                      "type": "avg",
+                      "level": "[Time].[Months]",
+                      "hierarchy": "[Time]",
+                      "periods": 3
+                    },
+                    "format": {
+                      "category": "default",
+                      "decimals": 2
+                    }
+                  },
+                  {
+                    "id": "t5",
+                    "kind": "trend",
+                    "caption": "Sum3",
+                    "base": "[Measures].[Sales]",
+                    "trend": {
+                      "type": "sum",
+                      "level": "[Time].[Months]",
+                      "hierarchy": "[Time]",
+                      "periods": 3
+                    }
+                  },
+                  {
+                    "id": "c1",
+                    "kind": "calc",
+                    "caption": "Per unit",
+                    "expression": "[Measures].[Sales] / [Measures].[Quantity]",
+                    "format": {
+                      "category": "currency",
+                      "decimals": 0
+                    }
+                  },
+                  {
+                    "id": "c2",
+                    "kind": "calc",
+                    "caption": "Plus",
+                    "expression": "[Measures].[Sales] * (1 + Param( \"growth\" , -2.5 ) / 100)"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": true,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  SET [__rows] AS NonEmpty(Hierarchize([Time].[Months].Members), {[Measures].[Sales]})\n  MEMBER [Measures].[__pct] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, [Measures].[Sales] / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.0%\"\n  SET [__ranked_rk] AS Order([__rows], [Measures].[Sales], BDESC)\n  MEMBER [Measures].[__rk] AS IIf(IsEmpty([Measures].[Sales]), NULL, Rank([Time].CurrentMember, [__ranked_rk])), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]), FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]) / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t1] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\n  MEMBER [Measures].[__t2] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(12))), NULL, [Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(12))), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(1))) OR ([Measures].[Sales], [Time].CurrentMember.Lag(1)) = 0, NULL, ([Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(1))) / ([Measures].[Sales], [Time].CurrentMember.Lag(1))), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t4] AS Avg(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__t5] AS Sum(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Markets].[Territory].Members), {[Measures].[Sales], [Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__t1], [Measures].[__t2], [Measures].[__t3], [Measures].[__t4], [Measures].[__t5], [Measures].[__c1], [Measures].[__c2]}) ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": "WITH\n  MEMBER [Measures].[__pct] AS IIf([Measures].[Sales] = 0, NULL, 1), FORMAT_STRING = \"0.0%\"\n  MEMBER [Measures].[__rk] AS 1, FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS [Measures].[Sales], FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS 1, FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t1] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\n  MEMBER [Measures].[__t2] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(12))), NULL, [Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(12))), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(1))) OR ([Measures].[Sales], [Time].CurrentMember.Lag(1)) = 0, NULL, ([Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(1))) / ([Measures].[Sales], [Time].CurrentMember.Lag(1))), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t4] AS Avg(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__t5] AS Sum(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Markets].[Territory].Members), {[Measures].[Sales], [Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__t1], [Measures].[__t2], [Measures].[__t3], [Measures].[__t4], [Measures].[__t5], [Measures].[__c1], [Measures].[__c2]}) ON COLUMNS\nFROM [SteelWheelsSales]",
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales",
+            "[Measures].[__pct]": "Share",
+            "[Measures].[__rk]": "Rank",
+            "[Measures].[__rs]": "Running",
+            "[Measures].[__prs]": "Running %",
+            "[Measures].[__t1]": "Prev",
+            "[Measures].[__t2]": "Delta",
+            "[Measures].[__t3]": "Change",
+            "[Measures].[__t4]": "Avg3",
+            "[Measures].[__t5]": "Sum3",
+            "[Measures].[__c1]": "Per unit",
+            "[Measures].[__c2]": "Plus"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "derived measures with no rows",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [],
+                "columns": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "pct",
+                    "kind": "pctOf",
+                    "caption": "Share",
+                    "base": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "rk",
+                    "kind": "rank",
+                    "caption": "Rank",
+                    "base": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "rs",
+                    "kind": "runningSum",
+                    "caption": "Running",
+                    "base": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "prs",
+                    "kind": "pctRunningSum",
+                    "caption": "Running %",
+                    "base": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "rk2",
+                    "kind": "rank",
+                    "caption": "Rank of default"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Measures].[__pct] AS IIf([Measures].[Sales] = 0, NULL, 1), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__rk] AS 1, FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS [Measures].[Sales]\n  MEMBER [Measures].[__prs] AS 1, FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__rk2] AS 1, FORMAT_STRING = \"#,##0\"\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Time].[Years].Members), {[Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__rk2]}) ON COLUMNS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[__pct]": "Share",
+            "[Measures].[__rk]": "Rank",
+            "[Measures].[__rs]": "Running",
+            "[Measures].[__prs]": "Running %",
+            "[Measures].[__rk2]": "Rank of default"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "every kind of filter on a hierarchy shown on the rows",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  },
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "f1",
+                    "kind": "members",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "mode": "include",
+                    "members": [
+                      {
+                        "u": "[Markets].[NA]",
+                        "c": "NA"
+                      },
+                      {
+                        "u": "[Markets].[EMEA]",
+                        "c": "EMEA"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "f2",
+                    "kind": "members",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country",
+                    "mode": "exclude",
+                    "members": [
+                      {
+                        "u": "[Markets].[NA].[USA]",
+                        "c": "USA"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "f3",
+                    "kind": "captions",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country",
+                    "mode": "include",
+                    "captions": [
+                      "France",
+                      "Say \"hi\"",
+                      "Spain",
+                      "Italy"
+                    ]
+                  },
+                  {
+                    "id": "f4",
+                    "kind": "contains",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country",
+                    "text": "an",
+                    "negate": true
+                  },
+                  {
+                    "id": "f5",
+                    "kind": "topN",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country",
+                    "mode": "top",
+                    "count": 5,
+                    "measure": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "f6",
+                    "kind": "measure",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country",
+                    "measure": "[Measures].[Sales]",
+                    "op": "BETWEEN",
+                    "values": [
+                      100,
+                      2500.5
+                    ]
+                  },
+                  {
+                    "id": "f7",
+                    "kind": "lastN",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country",
+                    "from": "last",
+                    "count": 3,
+                    "measure": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "f8",
+                    "kind": "measure",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "measure": "[Measures].[Quantity]",
+                    "op": "GTE",
+                    "values": [
+                      10
+                    ]
+                  },
+                  {
+                    "id": "f9",
+                    "kind": "topN",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "mode": "bottom",
+                    "count": 2,
+                    "measure": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "f10",
+                    "kind": "lastN",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "from": "first",
+                    "count": 2,
+                    "measure": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "f11",
+                    "kind": "relativeDate",
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months",
+                    "count": 6,
+                    "includeCurrent": true,
+                    "dateFormat": "[yyyy].['QTR'q].[MMM]",
+                    "asOf": "2005-05-17"
+                  },
+                  {
+                    "id": "f12",
+                    "kind": "relativeDate",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "count": 2,
+                    "includeCurrent": false,
+                    "dateFormat": "[yyyy]",
+                    "asOf": "2005-05-17"
+                  },
+                  {
+                    "id": "f13",
+                    "kind": "members",
+                    "level": "[Markets].[State Province]",
+                    "hierarchy": "[Markets]",
+                    "caption": "State Province",
+                    "mode": "include",
+                    "members": [
+                      {
+                        "u": "[Markets].[NA].[USA].[CA]",
+                        "c": "CA"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "f14",
+                    "kind": "captions",
+                    "level": "[Markets].[State Province]",
+                    "hierarchy": "[Markets]",
+                    "caption": "State Province",
+                    "mode": "exclude",
+                    "captions": [
+                      "NV"
+                    ]
+                  },
+                  {
+                    "id": "f15",
+                    "kind": "contains",
+                    "level": "[Markets].[State Province]",
+                    "hierarchy": "[Markets]",
+                    "caption": "State Province",
+                    "text": "o\"x"
+                  },
+                  {
+                    "id": "f16",
+                    "kind": "topN",
+                    "level": "[Markets].[State Province]",
+                    "hierarchy": "[Markets]",
+                    "caption": "State Province",
+                    "mode": "top",
+                    "count": 3,
+                    "measure": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "f17",
+                    "kind": "lastN",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "from": "last",
+                    "count": 2,
+                    "measure": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "f18",
+                    "kind": "topN",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "mode": "top",
+                    "count": 2,
+                    "measure": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "f19",
+                    "kind": "measure",
+                    "level": "[Time].[Quarters]",
+                    "hierarchy": "[Time]",
+                    "caption": "Quarters",
+                    "measure": "[Measures].[Sales]",
+                    "op": "LT",
+                    "values": [
+                      5
+                    ]
+                  },
+                  {
+                    "id": "f20",
+                    "kind": "members",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "mode": "include",
+                    "members": [
+                      {
+                        "u": "[Time].[2005]",
+                        "c": "2005"
+                      },
+                      {
+                        "u": "[Time].[2004]",
+                        "c": "2004"
+                      }
+                    ]
+                  }
+                ],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY CrossJoin(Hierarchize(Filter(Filter(Filter(Filter(Intersect(Intersect(Filter(Tail(Filter(Filter(TopCount(Filter(Filter(Except(Intersect([Markets].[Country].Members, Descendants(/*@p:f1*/{[Markets].[NA], [Markets].[EMEA]}/*@/p*/, [Markets].[Country])), Descendants(/*@p:f2*/{[Markets].[NA].[USA]}/*@/p*/, [Markets].[Country])), [Markets].CurrentMember.Caption = \"France\" OR [Markets].CurrentMember.Caption = \"Say \"\"hi\"\"\" OR [Markets].CurrentMember.Caption = \"Spain\" OR [Markets].CurrentMember.Caption = \"Italy\"), InStr([Markets].CurrentMember.Caption, \"an\") = 0), 5, [Measures].[Sales]), [Measures].[Sales] >= 100 AND [Measures].[Sales] <= 2500.5), NOT IsEmpty([Measures].[Sales])), 3), (Ancestor([Markets].CurrentMember, [Markets].[Territory]), [Measures].[Quantity]) >= 10), Descendants(BottomCount([Markets].[Territory].Members, 2, [Measures].[Sales]), [Markets].[Country])), Descendants(Head(Filter([Markets].[Territory].Members, NOT IsEmpty([Measures].[Sales])), 2), [Markets].[Country])), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), /*@p:f13*/{[Markets].[NA].[USA].[CA]}/*@/p*/)) > 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), Filter([Markets].[State Province].Members, NOT ([Markets].CurrentMember.Caption = \"NV\")))) > 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), Filter([Markets].[State Province].Members, InStr([Markets].CurrentMember.Caption, \"o\"\"x\") > 0))) > 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), TopCount([Markets].[State Province].Members, 3, [Measures].[Sales]))) > 0)), Hierarchize(Intersect(Filter(Intersect(Intersect(Intersect(Intersect([Time].[Months].Members, Descendants({[Time].[2005].[QTR2].[May].Lag(5) : [Time].[2005].[QTR2].[May]}, [Time].[Months])), Descendants({[Time].[2005].Lag(2) : [Time].[2005].Lag(1)}, [Time].[Months])), Descendants(Tail(Filter([Time].[Years].Members, NOT IsEmpty([Measures].[Sales])), 2), [Time].[Months])), Descendants(TopCount([Time].[Years].Members, 2, [Measures].[Sales]), [Time].[Months])), (Ancestor([Time].CurrentMember, [Time].[Quarters]), [Measures].[Sales]) < 5), Descendants(/*@p:f20*/{[Time].[2005], [Time].[2004]}/*@/p*/, [Time].[Months])))) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "Territory is NA, EMEA; Country is not USA; Country is France, Say \"hi\", Spain +1; Country excludes “an”; Top 5 Country by Sales; Country where Sales between 100 and 2500.5; Last 3 Country; Territory where Quantity ≥ 10; Bottom 2 Territory by Sales; First 2 Territory; Months: last 6 as of 2005-05-17; Years: last 2 before current as of 2005-05-17; State Province is CA; State Province is not NV; State Province contains “o\"x”; Top 3 State Province by Sales; Last 2 Years; Top 2 Years by Sales; Quarters where Sales < 5; Years is 2005, 2004",
+          "filterParts": [
+            {
+              "param": "f1",
+              "text": "Territory is NA, EMEA"
+            },
+            {
+              "param": "f2",
+              "text": "Country is not USA"
+            },
+            {
+              "text": "Country is France, Say \"hi\", Spain +1"
+            },
+            {
+              "text": "Country excludes “an”"
+            },
+            {
+              "text": "Top 5 Country by Sales"
+            },
+            {
+              "text": "Country where Sales between 100 and 2500.5"
+            },
+            {
+              "text": "Last 3 Country"
+            },
+            {
+              "text": "Territory where Quantity ≥ 10"
+            },
+            {
+              "text": "Bottom 2 Territory by Sales"
+            },
+            {
+              "text": "First 2 Territory"
+            },
+            {
+              "text": "Months: last 6 as of 2005-05-17"
+            },
+            {
+              "text": "Years: last 2 before current as of 2005-05-17"
+            },
+            {
+              "param": "f13",
+              "text": "State Province is CA"
+            },
+            {
+              "text": "State Province is not NV"
+            },
+            {
+              "text": "State Province contains “o\"x”"
+            },
+            {
+              "text": "Top 3 State Province by Sales"
+            },
+            {
+              "text": "Last 2 Years"
+            },
+            {
+              "text": "Top 2 Years by Sales"
+            },
+            {
+              "text": "Quarters where Sales < 5"
+            },
+            {
+              "param": "f20",
+              "text": "Years is 2005, 2004"
+            }
+          ],
+          "params": [
+            {
+              "name": "f1",
+              "label": "Territory",
+              "level": "[Markets].[Territory]",
+              "hierarchy": "[Markets]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Markets].[NA]",
+                  "c": "NA"
+                },
+                {
+                  "u": "[Markets].[EMEA]",
+                  "c": "EMEA"
+                }
+              ]
+            },
+            {
+              "name": "f2",
+              "label": "Country",
+              "level": "[Markets].[Country]",
+              "hierarchy": "[Markets]",
+              "mode": "exclude",
+              "values": [
+                {
+                  "u": "[Markets].[NA].[USA]",
+                  "c": "USA"
+                }
+              ]
+            },
+            {
+              "name": "f13",
+              "label": "State Province",
+              "level": "[Markets].[State Province]",
+              "hierarchy": "[Markets]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Markets].[NA].[USA].[CA]",
+                  "c": "CA"
+                }
+              ]
+            },
+            {
+              "name": "f20",
+              "label": "Years",
+              "level": "[Time].[Years]",
+              "hierarchy": "[Time]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Time].[2005]",
+                  "c": "2005"
+                },
+                {
+                  "u": "[Time].[2004]",
+                  "c": "2004"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "filters on hierarchies that aren't on an axis go to the slicer",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "p1",
+                    "kind": "members",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "mode": "include",
+                    "members": [
+                      {
+                        "u": "[Markets].[NA]",
+                        "c": "NA"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "p2",
+                    "kind": "contains",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country",
+                    "text": "Fr"
+                  },
+                  {
+                    "id": "p3",
+                    "kind": "captions",
+                    "level": "[Product].[Line]",
+                    "hierarchy": "[Product]",
+                    "caption": "Line",
+                    "mode": "exclude",
+                    "captions": [
+                      "Trains"
+                    ]
+                  },
+                  {
+                    "id": "p4",
+                    "kind": "topN",
+                    "level": "[Product].[Vendor]",
+                    "hierarchy": "[Product]",
+                    "caption": "Vendor",
+                    "mode": "top",
+                    "count": 3,
+                    "measure": "[Measures].[Quantity]"
+                  },
+                  {
+                    "id": "p5",
+                    "kind": "relativeDate",
+                    "level": "[Ship Time].[Months]",
+                    "hierarchy": "[Ship Time]",
+                    "caption": "Months",
+                    "count": 3,
+                    "includeCurrent": true,
+                    "dateFormat": "[yyyy].[MMM]",
+                    "asOf": "2005-01-31"
+                  }
+                ],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE CrossJoin(CrossJoin({Intersect(/*@p:p1*/{[Markets].[NA]}/*@/p*/, Filter([Markets].[Country].Members, InStr([Markets].CurrentMember.Caption, \"Fr\") > 0))}, {Intersect(Filter([Product].[Line].Members, NOT ([Product].CurrentMember.Caption = \"Trains\")), TopCount([Product].[Vendor].Members, 3, [Measures].[Quantity]))}), {{[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}})",
+          "totalsMdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS\nFROM [SteelWheelsSales]\nWHERE CrossJoin(CrossJoin({Intersect(/*@p:p1*/{[Markets].[NA]}/*@/p*/, Filter([Markets].[Country].Members, InStr([Markets].CurrentMember.Caption, \"Fr\") > 0))}, {Intersect(Filter([Product].[Line].Members, NOT ([Product].CurrentMember.Caption = \"Trains\")), TopCount([Product].[Vendor].Members, 3, [Measures].[Quantity]))}), {{[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}})",
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "Territory is NA; Country contains “Fr”; Line is not Trains; Top 3 Vendor by Quantity; Months: last 3 as of 2005-01-31",
+          "filterParts": [
+            {
+              "param": "p1",
+              "text": "Territory is NA"
+            },
+            {
+              "text": "Country contains “Fr”"
+            },
+            {
+              "text": "Line is not Trains"
+            },
+            {
+              "text": "Top 3 Vendor by Quantity"
+            },
+            {
+              "text": "Months: last 3 as of 2005-01-31"
+            }
+          ],
+          "params": [
+            {
+              "name": "p1",
+              "label": "Territory",
+              "level": "[Markets].[Territory]",
+              "hierarchy": "[Markets]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Markets].[NA]",
+                  "c": "NA"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a single slicer filter",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "p1",
+                    "kind": "captions",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "mode": "include",
+                    "captions": [
+                      "EMEA"
+                    ]
+                  }
+                ],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE {Filter([Markets].[Territory].Members, [Markets].CurrentMember.Caption = \"EMEA\")}",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "Territory is EMEA",
+          "filterParts": [
+            {
+              "text": "Territory is EMEA"
+            }
+          ],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "an own member filter whose level is bound to a dashboard parameter is replaced by the binding",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "territory",
+            "label": "Territory",
+            "type": "members",
+            "defaults": [
+              {
+                "u": "[Markets].[NA]",
+                "c": "NA"
+              },
+              {
+                "u": "[Markets].[EMEA]",
+                "c": "EMEA"
+              }
+            ]
+          },
+          {
+            "name": "name",
+            "label": "Name",
+            "type": "members",
+            "defaults": []
+          },
+          {
+            "name": "when",
+            "label": "When",
+            "type": "date",
+            "defaults": [
+              {
+                "u": "d:2005-01-01",
+                "c": "Jan 1"
+              }
+            ]
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "own",
+                    "kind": "members",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "mode": "include",
+                    "members": [
+                      {
+                        "u": "[Markets].[NA]",
+                        "c": "NA"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "cap",
+                    "kind": "captions",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "mode": "include",
+                    "captions": [
+                      "APAC"
+                    ]
+                  },
+                  {
+                    "id": "keep",
+                    "kind": "contains",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "text": "A"
+                  },
+                  {
+                    "id": "lin",
+                    "kind": "members",
+                    "level": "[Product].[Line]",
+                    "hierarchy": "[Product]",
+                    "caption": "Line",
+                    "mode": "exclude",
+                    "members": [
+                      {
+                        "u": "[Product].[Trains]",
+                        "c": "Trains"
+                      }
+                    ]
+                  }
+                ],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "bindings": [
+              {
+                "parameter": "territory",
+                "target": {
+                  "kind": "olapLevel",
+                  "level": "[Markets].[Territory]",
+                  "hierarchy": "[Markets]",
+                  "caption": "Markets › Territory"
+                }
+              },
+              {
+                "parameter": "name",
+                "target": {
+                  "kind": "metaColumn",
+                  "column": "X",
+                  "category": "c",
+                  "caption": "X",
+                  "dataType": "STRING"
+                }
+              },
+              {
+                "parameter": "when",
+                "target": {
+                  "kind": "olapLevel",
+                  "level": "[Time].[Years]",
+                  "hierarchy": "[Time]",
+                  "caption": "Time › Years"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE CrossJoin({Intersect(Filter([Markets].[Territory].Members, InStr([Markets].CurrentMember.Caption, \"A\") > 0), /*@p:territory*/{[Markets].[NA], [Markets].[EMEA]}/*@/p*/)}, {Except([Product].[Line].Members, /*@p:lin*/{[Product].[Trains]}/*@/p*/)})",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "Territory contains “A”; Line is not Trains; Markets › Territory is NA, EMEA",
+          "filterParts": [
+            {
+              "text": "Territory contains “A”"
+            },
+            {
+              "param": "lin",
+              "text": "Line is not Trains"
+            },
+            {
+              "param": "territory",
+              "text": "Markets › Territory is NA, EMEA"
+            }
+          ],
+          "params": [
+            {
+              "name": "lin",
+              "label": "Line",
+              "level": "[Product].[Line]",
+              "hierarchy": "[Product]",
+              "mode": "exclude",
+              "values": [
+                {
+                  "u": "[Product].[Trains]",
+                  "c": "Trains"
+                }
+              ]
+            },
+            {
+              "name": "territory",
+              "label": "Territory",
+              "level": "[Markets].[Territory]",
+              "hierarchy": "[Markets]",
+              "values": [
+                {
+                  "u": "[Markets].[NA]",
+                  "c": "NA"
+                },
+                {
+                  "u": "[Markets].[EMEA]",
+                  "c": "EMEA"
+                }
+              ],
+              "allowAll": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a bound parameter with values that aren't member names filters by caption",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "t",
+            "label": "T",
+            "type": "members",
+            "defaults": [
+              {
+                "u": "North America",
+                "c": "North \"America\""
+              },
+              {
+                "u": "EMEA",
+                "c": "EMEA"
+              }
+            ]
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "bindings": [
+              {
+                "parameter": "t",
+                "target": {
+                  "kind": "olapLevel",
+                  "level": "[Markets].[Territory]",
+                  "hierarchy": "[Markets]",
+                  "caption": "Markets › Territory"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE {/*@p:t*/Filter([Markets].[Territory].Members, [Markets].CurrentMember.Caption = \"North \"\"America\"\"\" OR [Markets].CurrentMember.Caption = \"EMEA\")/*@/p*/}",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "Markets › Territory is North \"America\", EMEA",
+          "filterParts": [
+            {
+              "param": "t",
+              "text": "Markets › Territory is North \"America\", EMEA"
+            }
+          ],
+          "params": [
+            {
+              "name": "t",
+              "label": "T",
+              "level": "[Markets].[Territory]",
+              "hierarchy": "[Markets]",
+              "values": [
+                {
+                  "u": "North America",
+                  "c": "North \"America\""
+                },
+                {
+                  "u": "EMEA",
+                  "c": "EMEA"
+                }
+              ],
+              "allowAll": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a bound parameter with no values means all members",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "t",
+            "label": "",
+            "type": "members",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "bindings": [
+              {
+                "parameter": "t",
+                "target": {
+                  "kind": "olapLevel",
+                  "level": "[Markets].[Territory]",
+                  "hierarchy": "[Markets]",
+                  "caption": "Markets › Territory"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Markets].[Territory].Members, Descendants(/*@p:t*/{[Markets].[Territory].Members}/*@/p*/, [Markets].[Territory]))), {[Measures].[Sales]}) ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "Markets › Territory is ",
+          "filterParts": [
+            {
+              "param": "t",
+              "text": "Markets › Territory is "
+            }
+          ],
+          "params": [
+            {
+              "name": "t",
+              "label": "t",
+              "level": "[Markets].[Territory]",
+              "hierarchy": "[Markets]",
+              "values": [],
+              "allowAll": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "what-if parameters become markers with the slider's default and bounds",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "price_change",
+            "label": "Price change %",
+            "type": "scenario",
+            "defaults": [
+              {
+                "u": "n:7.5",
+                "c": "7.5"
+              }
+            ]
+          },
+          {
+            "name": "churn",
+            "label": "Churn",
+            "type": "scenario",
+            "defaults": [
+              {
+                "u": "n:-40",
+                "c": "-40"
+              }
+            ]
+          },
+          {
+            "name": "other",
+            "label": "Other",
+            "type": "members",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "c1",
+                    "kind": "calc",
+                    "caption": "Projected",
+                    "expression": "[Measures].[Sales] * (1 + Param(\"price_change\", 0) / 100)"
+                  },
+                  {
+                    "id": "c2",
+                    "kind": "calc",
+                    "caption": "Churned",
+                    "expression": "[Measures].[Sales] * (1 - Param(\"churn\", 5) / 100) + Param(\"price_change\", 0) + Param(\"other\", -3)"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          },
+          {
+            "id": "s1",
+            "type": "prompt",
+            "title": "Slider",
+            "showTitle": true,
+            "prompt": {
+              "parameter": "price_change",
+              "control": "scenario",
+              "multi": false,
+              "source": {
+                "kind": "none"
+              },
+              "range": {
+                "min": -10,
+                "max": 25,
+                "step": 0.5
+              }
+            }
+          },
+          {
+            "id": "s2",
+            "type": "prompt",
+            "title": "Slider",
+            "showTitle": true,
+            "prompt": {
+              "parameter": "churn",
+              "control": "scenario",
+              "multi": false,
+              "source": {
+                "kind": "none"
+              },
+              "range": {
+                "min": 0,
+                "max": 10
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] * (1 + /*@p:price_change*/7.5/*@/p*/ / 100)\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 - /*@p:churn*/0/*@/p*/ / 100) + /*@p:price_change*/7.5/*@/p*/ + (-3)\nSELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[__c1], [Measures].[__c2]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales",
+            "[Measures].[__c1]": "Projected",
+            "[Measures].[__c2]": "Churned"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": [
+            {
+              "name": "price_change",
+              "label": "Price change %",
+              "type": "number",
+              "values": [
+                {
+                  "u": "n:7.5",
+                  "c": "7.5"
+                }
+              ],
+              "min": -10,
+              "max": 25
+            },
+            {
+              "name": "churn",
+              "label": "Churn",
+              "type": "number",
+              "values": [
+                {
+                  "u": "n:0",
+                  "c": "0"
+                }
+              ],
+              "min": 0,
+              "max": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a what-if default of 1234.5678 is written in en-US with three decimals",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "big",
+            "label": "Big",
+            "type": "scenario",
+            "defaults": [
+              {
+                "u": "n:1234.5678",
+                "c": "x"
+              }
+            ]
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "c1",
+                    "kind": "calc",
+                    "caption": "P",
+                    "expression": "[Measures].[Sales] * Param(\"big\", 1)"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] * /*@p:big*/1234.5678/*@/p*/\nSELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[__c1]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales",
+            "[Measures].[__c1]": "P"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": [
+            {
+              "name": "big",
+              "label": "Big",
+              "type": "number",
+              "values": [
+                {
+                  "u": "n:1234.5678",
+                  "c": "1,234.568"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "the dashboard period on a chart that shows months",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "dateRange",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  },
+                  {
+                    "id": "m2",
+                    "kind": "base",
+                    "caption": "Distinct Customers",
+                    "base": "[Measures].[Customers]"
+                  },
+                  {
+                    "id": "m3",
+                    "kind": "base",
+                    "caption": "Average Price",
+                    "base": "[Measures].[Price]"
+                  },
+                  {
+                    "id": "c1",
+                    "kind": "calc",
+                    "caption": "Calc",
+                    "expression": "[Measures].[Sales] * 2"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ],
+        "time": {
+          "parameter": "period",
+          "compare": "previous"
+        }
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Measures].[__m1] AS Aggregate(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] * 2\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Markets].[Territory].Members), {[Measures].[__m1], [Measures].[Customers], [Measures].[Price], [Measures].[__c1]}) ON COLUMNS,\n  NON EMPTY Hierarchize(Intersect([Time].[Months].Members, Descendants(/*@p:period*/{[Time].[Months].Members}/*@/p*/, [Time].[Months]))) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[__m1]": "Sales",
+            "[Measures].[Customers]": "Distinct Customers (whole periods)",
+            "[Measures].[Price]": "Average Price (whole periods)",
+            "[Measures].[__c1]": "Calc"
+          },
+          "filterText": "Time › Months is ",
+          "filterParts": [
+            {
+              "param": "period",
+              "text": "Time › Months is "
+            }
+          ],
+          "params": [
+            {
+              "name": "period",
+              "label": "Period",
+              "level": "[Time].[Months]",
+              "hierarchy": "[Time]",
+              "values": [],
+              "allowAll": true
+            }
+          ],
+          "period": {
+            "param": "period",
+            "kind": "olap",
+            "level": "[Time].[Months]",
+            "hierarchy": "[Time]",
+            "dateFormat": "[yyyy].['QTR'q].[MMM]",
+            "onRows": true
+          }
+        }
+      }
+    },
+    {
+      "name": "the dashboard period on a chart that shows years, with a member parameter bound too",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "dateRange",
+            "defaults": []
+          },
+          {
+            "name": "t",
+            "label": "Territory",
+            "type": "members",
+            "defaults": [
+              {
+                "u": "[Markets].[EMEA]",
+                "c": "EMEA"
+              }
+            ]
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "f",
+                    "kind": "members",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "mode": "include",
+                    "members": [
+                      {
+                        "u": "[Markets].[NA]",
+                        "c": "NA"
+                      }
+                    ]
+                  }
+                ],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "bindings": [
+              {
+                "parameter": "t",
+                "target": {
+                  "kind": "olapLevel",
+                  "level": "[Markets].[Territory]",
+                  "hierarchy": "[Markets]",
+                  "caption": "Markets › Territory"
+                }
+              }
+            ]
+          }
+        ],
+        "time": {
+          "parameter": "period"
+        }
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Measures].[__m1] AS Aggregate(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/), [Measures].[Sales])\nSELECT\n  NON EMPTY {[Measures].[__m1]} ON COLUMNS,\n  NON EMPTY Hierarchize(Filter([Time].[Years].Members, Count(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/)) > 0)) ON ROWS\nFROM [SteelWheelsSales]\nWHERE {/*@p:t*/{[Markets].[EMEA]}/*@/p*/}",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[__m1]": "Sales"
+          },
+          "filterText": "Markets › Territory is EMEA; Time › Months is ",
+          "filterParts": [
+            {
+              "param": "t",
+              "text": "Markets › Territory is EMEA"
+            },
+            {
+              "param": "period",
+              "text": "Time › Months is "
+            }
+          ],
+          "params": [
+            {
+              "name": "t",
+              "label": "Territory",
+              "level": "[Markets].[Territory]",
+              "hierarchy": "[Markets]",
+              "values": [
+                {
+                  "u": "[Markets].[EMEA]",
+                  "c": "EMEA"
+                }
+              ],
+              "allowAll": true
+            },
+            {
+              "name": "period",
+              "label": "Period",
+              "level": "[Time].[Months]",
+              "hierarchy": "[Time]",
+              "values": [],
+              "allowAll": true
+            }
+          ],
+          "period": {
+            "param": "period",
+            "kind": "olap",
+            "level": "[Time].[Months]",
+            "hierarchy": "[Time]",
+            "dateFormat": "[yyyy].['QTR'q].[MMM]",
+            "onRows": true
+          }
+        }
+      }
+    },
+    {
+      "name": "the period goes on the hierarchy the chart shows (Ship Time) when there is a choice",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "dateRange",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Ship Time].[Months]",
+                    "hierarchy": "[Ship Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ],
+        "time": {
+          "parameter": "period",
+          "asOf": "2005-06-30"
+        }
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Measures].[__m1] AS Aggregate(Intersect(Descendants([Ship Time].CurrentMember, [Ship Time].[Months]), /*@p:period*/{[Ship Time].[Months].Members}/*@/p*/), [Measures].[Sales])\nSELECT\n  NON EMPTY {[Measures].[__m1]} ON COLUMNS,\n  NON EMPTY Hierarchize(Intersect([Ship Time].[Months].Members, Descendants(/*@p:period*/{[Ship Time].[Months].Members}/*@/p*/, [Ship Time].[Months]))) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[__m1]": "Sales"
+          },
+          "filterText": "Ship Time › Months is ",
+          "filterParts": [
+            {
+              "param": "period",
+              "text": "Ship Time › Months is "
+            }
+          ],
+          "params": [
+            {
+              "name": "period",
+              "label": "Period",
+              "level": "[Ship Time].[Months]",
+              "hierarchy": "[Ship Time]",
+              "values": [],
+              "allowAll": true
+            }
+          ],
+          "period": {
+            "param": "period",
+            "kind": "olap",
+            "level": "[Ship Time].[Months]",
+            "hierarchy": "[Ship Time]",
+            "dateFormat": "[yyyy].[MMM]",
+            "onRows": true
+          }
+        }
+      }
+    },
+    {
+      "name": "a chart with no time hierarchy on an axis still gets the period, on the cube's finest dated level",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "dateRange",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ],
+        "time": {
+          "parameter": "period"
+        }
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Markets].[Territory].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE {/*@p:period*/{[Time].[Months].Members}/*@/p*/}",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "Time › Months is ",
+          "filterParts": [
+            {
+              "param": "period",
+              "text": "Time › Months is "
+            }
+          ],
+          "params": [
+            {
+              "name": "period",
+              "label": "Period",
+              "level": "[Time].[Months]",
+              "hierarchy": "[Time]",
+              "values": [],
+              "allowAll": true
+            }
+          ],
+          "period": {
+            "param": "period",
+            "kind": "olap",
+            "level": "[Time].[Months]",
+            "hierarchy": "[Time]",
+            "dateFormat": "[yyyy].['QTR'q].[MMM]",
+            "onRows": false
+          }
+        }
+      }
+    },
+    {
+      "name": "a widget bound to the period itself uses its own level",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "dateRange",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "bindings": [
+              {
+                "parameter": "period",
+                "target": {
+                  "kind": "olapLevel",
+                  "level": "[Time].[Quarters]",
+                  "hierarchy": "[Time]",
+                  "caption": "Time › Quarters"
+                }
+              }
+            ]
+          }
+        ],
+        "time": {
+          "parameter": "period"
+        }
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Measures].[__m1] AS Aggregate(Intersect(Descendants([Time].CurrentMember, [Time].[Quarters]), /*@p:period*/{[Time].[Quarters].Members}/*@/p*/), [Measures].[Sales])\nSELECT\n  NON EMPTY {[Measures].[__m1]} ON COLUMNS,\n  NON EMPTY Hierarchize(Intersect([Time].[Months].Members, Descendants(/*@p:period*/{[Time].[Quarters].Members}/*@/p*/, [Time].[Months]))) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[__m1]": "Sales"
+          },
+          "filterText": "Time › Quarters is ",
+          "filterParts": [
+            {
+              "param": "period",
+              "text": "Time › Quarters is "
+            }
+          ],
+          "params": [
+            {
+              "name": "period",
+              "label": "Period",
+              "level": "[Time].[Quarters]",
+              "hierarchy": "[Time]",
+              "values": [],
+              "allowAll": true
+            }
+          ],
+          "period": {
+            "param": "period",
+            "kind": "olap",
+            "level": "[Time].[Quarters]",
+            "hierarchy": "[Time]",
+            "dateFormat": "[yyyy].['QTR'q]",
+            "onRows": true
+          }
+        }
+      }
+    },
+    {
+      "name": "a widget bound to the period on a report column has no period on the cube",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "dateRange",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "bindings": [
+              {
+                "parameter": "period",
+                "target": {
+                  "kind": "metaColumn",
+                  "column": "D",
+                  "category": "c",
+                  "caption": "D",
+                  "dataType": "DATE"
+                }
+              }
+            ]
+          }
+        ],
+        "time": {
+          "parameter": "period"
+        }
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "a widget bound to the period on a level without a date format has no period",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "dateRange",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "bindings": [
+              {
+                "parameter": "period",
+                "target": {
+                  "kind": "olapLevel",
+                  "level": "[Markets].[Territory]",
+                  "hierarchy": "[Markets]",
+                  "caption": "Markets › Territory"
+                }
+              }
+            ]
+          }
+        ],
+        "time": {
+          "parameter": "period"
+        }
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "a KPI tile: total",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "kpi",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "kpi": {
+              "measure": "[Measures].[Sales]",
+              "label": "Revenue"
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Revenue"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "a KPI tile: previous period, sparkline, thresholds",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "kpi",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "f",
+                    "kind": "captions",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "mode": "exclude",
+                    "captions": [
+                      "APAC"
+                    ]
+                  }
+                ],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "kpi": {
+              "measure": "[Measures].[Sales]",
+              "compareLevel": "[Time].[Months]",
+              "compare": "previous",
+              "sparkline": true,
+              "higherIsBetter": true,
+              "thresholds": {
+                "good": 5,
+                "warn": 0
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Measures].[__kpi_cmp] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\nSELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[__kpi_cmp]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE {Filter([Markets].[Territory].Members, NOT ([Markets].CurrentMember.Caption = \"APAC\"))}",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales",
+            "[Measures].[__kpi_cmp]": "Compared with"
+          },
+          "filterText": "Territory is not APAC",
+          "filterParts": [
+            {
+              "text": "Territory is not APAC"
+            }
+          ],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "a KPI tile: a year earlier, by quarter",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "kpi",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "kpi": {
+              "measure": "[Measures].[Quantity]",
+              "compareLevel": "[Time].[Quarters]",
+              "compare": "yearAgo"
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Measures].[__kpi_cmp] AS ([Measures].[Quantity], [Time].CurrentMember.Lag(4))\nSELECT\n  NON EMPTY {[Measures].[Quantity], [Measures].[__kpi_cmp]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Quarters].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Quantity]": "Quantity",
+            "[Measures].[__kpi_cmp]": "Compared with"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "a KPI tile: a target",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "kpi",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "kpi": {
+              "measure": "[Measures].[Sales]",
+              "compare": "target",
+              "target": 1500000.5
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "a KPI tile under the dashboard period",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "dateRange",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "kpi",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "kpi": {
+              "measure": "[Measures].[Sales]",
+              "compareLevel": "[Time].[Months]",
+              "compare": "previous",
+              "sparkline": true,
+              "label": "Rev"
+            }
+          }
+        ],
+        "time": {
+          "parameter": "period",
+          "compare": "yearAgo"
+        }
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS\nFROM [SteelWheelsSales]\nWHERE {/*@p:period*/{[Time].[Months].Members}/*@/p*/}",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Rev"
+          },
+          "filterText": "Time › Months is ",
+          "filterParts": [
+            {
+              "param": "period",
+              "text": "Time › Months is "
+            }
+          ],
+          "params": [
+            {
+              "name": "period",
+              "label": "Period",
+              "level": "[Time].[Months]",
+              "hierarchy": "[Time]",
+              "values": [],
+              "allowAll": true
+            }
+          ],
+          "period": {
+            "param": "period",
+            "kind": "olap",
+            "level": "[Time].[Months]",
+            "hierarchy": "[Time]",
+            "dateFormat": "[yyyy].['QTR'q].[MMM]",
+            "onRows": true,
+            "kpi": {
+              "measure": "[Measures].[Sales]",
+              "compare": "none",
+              "sparkline": false,
+              "label": "Rev"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "a KPI tile under the dashboard period with a target",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "dateRange",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "kpi",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "kpi": {
+              "measure": "[Measures].[Sales]",
+              "compare": "target",
+              "target": 10
+            }
+          }
+        ],
+        "time": {
+          "parameter": "period"
+        }
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS\nFROM [SteelWheelsSales]\nWHERE {/*@p:period*/{[Time].[Months].Members}/*@/p*/}",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "Time › Months is ",
+          "filterParts": [
+            {
+              "param": "period",
+              "text": "Time › Months is "
+            }
+          ],
+          "params": [
+            {
+              "name": "period",
+              "label": "Period",
+              "level": "[Time].[Months]",
+              "hierarchy": "[Time]",
+              "values": [],
+              "allowAll": true
+            }
+          ],
+          "period": {
+            "param": "period",
+            "kind": "olap",
+            "level": "[Time].[Months]",
+            "hierarchy": "[Time]",
+            "dateFormat": "[yyyy].['QTR'q].[MMM]",
+            "onRows": false,
+            "kpi": {
+              "measure": "[Measures].[Sales]",
+              "compare": "target",
+              "target": 10,
+              "sparkline": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "a KPI tile on a level that isn't in the cube can't run",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "kpi",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "kpi": {
+              "measure": "[Measures].[Sales]",
+              "compareLevel": "[Time].[Weeks]",
+              "compare": "previous"
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": null
+      }
+    },
+    {
+      "name": "a KPI tile asking a comparison with no level can't run",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "kpi",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "kpi": {
+              "measure": "[Measures].[Sales]",
+              "compare": "previous"
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": null
+      }
+    },
+    {
+      "name": "a KPI tile asking a year earlier on a level without dates can't run",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "kpi",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "kpi": {
+              "measure": "[Measures].[Sales]",
+              "compareLevel": "[Markets].[Territory]",
+              "compare": "yearAgo"
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": null
+      }
+    },
+    {
+      "name": "a KPI tile with a target that isn't a number can't run",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "kpi",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            },
+            "kpi": {
+              "measure": "[Measures].[Sales]",
+              "compare": "target"
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": null
+      }
+    },
+    {
+      "name": "a chart with no measures can't run",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": null
+      }
+    },
+    {
+      "name": "a calculated measure with no formula can't run",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "c1",
+                    "kind": "calc",
+                    "caption": "Empty",
+                    "expression": "  "
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": null
+      }
+    },
+    {
+      "name": "a trend measure that isn't set up can't run",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "t1",
+                    "kind": "trend",
+                    "caption": "Trend",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "expected": {
+        "w1": null
+      }
+    },
+    {
+      "name": "two widgets on one dashboard",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T w1",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Sales",
+                    "base": "[Measures].[Sales]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          },
+          {
+            "id": "w2",
+            "type": "analysis",
+            "title": "T w2",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Chart",
+                "catalog": "SteelWheels",
+                "cube": "SteelWheelsSales",
+                "rows": [
+                  {
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "m1",
+                    "kind": "base",
+                    "caption": "Quantity",
+                    "base": "[Measures].[Quantity]"
+                  }
+                ],
+                "filters": [],
+                "view": "column",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "default",
+                  "emptyCellText": "",
+                  "autoRefresh": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1",
+        "w2"
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Sales]": "Sales"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        },
+        "w2": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Quantity]} ON COLUMNS,\n  NON EMPTY Hierarchize([Markets].[Territory].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Quantity]": "Quantity"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    }
+  ]
+}
