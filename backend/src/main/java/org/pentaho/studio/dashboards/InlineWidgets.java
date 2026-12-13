@@ -60,28 +60,56 @@ final class InlineWidgets {
     return out;
   }
 
+  private static final java.util.regex.Pattern NUMERIC = java.util.regex.Pattern.compile( "(?i)NUMERIC|NUMBER|INTEGER|DECIMAL|DOUBLE|FLOAT" );
+
   /** A table built in the dashboard: checked, built and run here, as {@code POST /builder/table} with its 5,000 rows. */
-  static TableData table( JsonNode widget, StudioParams params, BuilderResource.Reports reports ) throws Refused {
+  static InlineTableData table( JsonNode widget, StudioParams params, BuilderResource.Reports reports ) throws Refused {
     JsonNode query = widget.path( "query" );
     try {
       String[] src = InlineTables.source( query );
       Map<String, JsonNode> model = model( reports, src );
       ObjectNode body = InlineTables.body( query, model, filters( widget, params ), InlineTables.TABLE_ROWS );
       JsonNode res = InlineTables.capped( reports.run( body ), InlineTables.rows( query, InlineTables.TABLE_ROWS ), InlineTables.TABLE_ROWS );
-      // the columns in the body's order: groups, then columns
+      // the columns in the body's order: groups, then columns; each with what it shows (CWBA-351): its data type,
+      // number or date format and own style, as the browser shows the table
       JsonNode spec = query.path( "spec" );
-      List<String[]> cols = new ArrayList<>();
-      spec.path( "groups" ).forEach( g -> cols.add( new String[] { Json.text( g, "caption", Json.text( g, "column", "" ) ), Json.text( g, "column", "" ), "NONE",
-        Json.text( model.get( Json.text( g, "column", "" ) ), "dataType", "" ) } ) );
-      spec.path( "columns" ).forEach( c -> cols.add( new String[] { Json.text( c, "caption", Json.text( c, "column", "" ) ), Json.text( c, "column", "" ),
-        Json.text( c, "aggregation", "NONE" ), Json.text( model.get( Json.text( c, "column", "" ) ), "dataType", "" ) } ) );
-      TableData t = new TableData();
-      for ( String[] c : cols ) {
-        t.headers.add( c[0] );
-        t.keys.add( c[1] );
-        t.numeric.add( !"NONE".equals( c[2] ) || c[3].matches( "(?i)NUMERIC|NUMBER|INTEGER|DECIMAL|DOUBLE|FLOAT" ) );
+      InlineTableData t = new InlineTableData();
+      List<String> types = new ArrayList<>();
+      List<JsonNode> formats = new ArrayList<>();
+      for ( JsonNode g : spec.path( "groups" ) ) {
+        String column = Json.text( g, "column", "" );
+        String type = Json.text( g, "dataType", Json.text( model.get( column ), "dataType", "" ) );
+        t.headers.add( Json.text( g, "caption", column ) );
+        t.keys.add( column );
+        t.numeric.add( NUMERIC.matcher( type ).matches() );
+        t.styles.add( null );
+        types.add( type );
+        formats.add( null );
       }
-      rows( t, res.path( "rows" ), cols.size() );
+      for ( JsonNode c : spec.path( "columns" ) ) {
+        String column = Json.text( c, "column", "" );
+        String type = Json.text( c, "dataType", Json.text( model.get( column ), "dataType", "" ) );
+        t.headers.add( Json.text( c, "caption", column ) );
+        t.keys.add( column );
+        t.numeric.add( !"NONE".equals( Json.text( c, "aggregation", "NONE" ) ) || NUMERIC.matcher( type ).matches() );
+        t.styles.add( c.path( "style" ).isObject() ? c.path( "style" ) : null );
+        types.add( type );
+        formats.add( c.path( "format" ).isObject() ? c.path( "format" ) : null );
+      }
+      List<JsonNode> rows = new ArrayList<>();
+      res.path( "rows" ).forEach( rows::add );
+      for ( JsonNode r : rows ) {
+        List<String> cells = new ArrayList<>();
+        List<Object> raw = new ArrayList<>();
+        for ( int j = 0; j < t.headers.size(); j++ ) {
+          JsonNode v = r.path( j );
+          raw.add( v.isNumber() ? v.asDouble() : null );
+          cells.add( InlineTableStyle.text( v, types.get( j ), formats.get( j ) ) );
+        }
+        t.addRow( TableData.RowKind.DATA, cells, raw );
+      }
+      // conditional formatting over every row the table holds, as on screen, though the PDF shows the first ones
+      t.effects.putAll( InlineTableStyle.evaluate( spec, rows ) );
       t.truncated = res.path( "truncated" ).asBoolean( false );
       t.view = "table";
       return t;
@@ -173,10 +201,6 @@ final class InlineWidgets {
     } catch ( PluginQueries.Failure e ) {
       throw new Refused( NO_ACCESS );
     }
-  }
-
-  private static void rows( TableData t, JsonNode in, int width ) {
-    rows( t, in, width, Integer.MAX_VALUE );
   }
 
   private static void rows( TableData t, JsonNode in, int width, int max ) {
