@@ -369,9 +369,10 @@ public class DashboardRenderer {
             return;
           }
           if ( "analysis".equals( inlineKind ) ) {
-            // a cube chart built in the dashboard: its spec and saved MDX checked against the cube as the owner reads it
+            // a cube chart built in the dashboard: the spec is checked against the cube as the owner reads it and the
+            // server builds the query itself; what the dashboard saved in exec.widgets is never used (CWBA-350)
             try {
-              ObjectNode checked = InlineWidgets.cubeChartFile( w, snap, cubes );
+              ObjectNode checked = InlineWidgets.cubeChartFile( w, dash, cubes, today );
               snap = checked.path( "exec" );
               file = checked;
             } catch ( InlineWidgets.Refused e ) {

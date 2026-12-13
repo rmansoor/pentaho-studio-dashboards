@@ -428,6 +428,12 @@ Choose the calendar icon (**Schedule…**) in the toolbar.
 The schedule runs the saved version of the file, so save first. Manage all schedules in the console under
 **Schedules**.
 
+A chart or KPI tile you built in the dashboard on a cube is rebuilt on the server for every PDF, from its settings and
+the cube as the schedule's owner sees it. What you saved with the dashboard doesn't decide the query. If a chart can't
+run, for example because it uses a level the owner can't see, or a calculated measure whose formula isn't a single
+expression (no comments, semicolons, commas outside brackets, or `LookupCube`), the PDF says why in the chart's place.
+A relative date filter with no fixed date counts back from the day the PDF is made.
+
 The PDF prints each page under its title, with sections and containers laid out.
 
 ---

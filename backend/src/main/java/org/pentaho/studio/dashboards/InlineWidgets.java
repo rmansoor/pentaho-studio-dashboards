@@ -8,6 +8,7 @@ import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.render.TableData;
 import org.pentaho.studio.util.Json;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -18,9 +19,9 @@ import java.util.Map;
  * the builder's endpoints check it ({@link InlineTables} for tables, {@link InlineCharts} for cube charts,
  * {@link InlineModelCharts} for charts on a model), against the source as the owner reads it, and capped the same way.
  *
- * <p>Tables and model charts are built and run here. A cube chart runs the MDX snapshot the dashboard saved (as a
- * file widget does), after checking the spec against the cube and that the snapshot reads that cube; the analytics
- * plugin applies the schedule's parameters to it.</p>
+ * <p>Tables and model charts are built and run here. A cube chart is run from a snapshot the server builds itself
+ * from the checked spec (CWBA-350, {@link InlineExec}); the analytics plugin applies the schedule's parameters to it.
+ * The MDX the dashboard saved for the widget is not used.</p>
  */
 final class InlineWidgets {
   private InlineWidgets() {
@@ -125,30 +126,24 @@ final class InlineWidgets {
   }
 
   /**
-   * A cube chart's file for the analytics plugin: the inline spec, checked against the cube as the owner reads it,
-   * with the dashboard's saved MDX snapshot as its exec once that snapshot is shown to read the spec's cube.
+   * A cube chart's or KPI tile's file for the analytics plugin: the inline spec, checked against the cube as the owner
+   * reads it, with a snapshot ({@code exec}) the server builds from that spec and the dashboard's parameters
+   * ({@link InlineExec}). The snapshot the dashboard saved in {@code exec.widgets[id]} is never read, so what it holds
+   * can't change what runs. A widget that can't be built is refused with the reason, which the PDF prints.
    */
-  static ObjectNode cubeChartFile( JsonNode widget, JsonNode snapshot, BuilderResource.Cubes cubes ) throws Refused {
+  static ObjectNode cubeChartFile( JsonNode widget, JsonNode dash, BuilderResource.Cubes cubes, LocalDate today ) throws Refused {
     JsonNode query = widget.path( "query" );
     try {
       String[] src = InlineCharts.source( query );
-      JsonNode meta;
+      InlineCharts.Cube cube;
       try {
-        meta = cubes.describe( src[0], src[1] );
+        cube = new InlineCharts.Cube( cubes.describe( src[0], src[1] ) );
       } catch ( PluginQueries.Failure e ) {
         throw new Refused( NO_ACCESS );
       }
-      InlineCharts.check( query, new InlineCharts.Cube( meta ) );
-      if ( !snapshot.isObject() ) {
-        throw new Refused( "Save the dashboard again so this chart can run on the server." );
-      }
-      InlineCharts.checkMdx( Json.text( snapshot, "mdx", "" ), src[1] );
-      String totals = Json.text( snapshot, "totalsMdx", "" );
-      if ( !totals.isEmpty() ) {
-        InlineCharts.checkMdx( totals, src[1] );
-      }
+      InlineCharts.check( query, cube );
       ObjectNode file = ( (ObjectNode) query.path( "spec" ) ).deepCopy();
-      file.set( "exec", snapshot );
+      file.set( "exec", InlineExec.build( widget, dash, cube, today ) );
       return file;
     } catch ( InlineTables.Invalid e ) {
       throw new Refused( e.getMessage() );
