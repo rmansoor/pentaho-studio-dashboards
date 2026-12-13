@@ -44,8 +44,10 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
   const memberParam = (name: string) => name !== time?.parameter && (spec.parameters.find((p) => p.name === name)?.type ?? 'members') === 'members';
   const scenarios = spec.parameters.some((p) => p.type === 'scenario');
   for (const w of spec.widgets) {
-    // a cube chart built in the dashboard (CWBA-308) always gets a snapshot: it has no file whose exec the server
-    // could fall back on. Tables and charts on a model are built on the server, so they need none.
+    // a cube chart built in the dashboard (CWBA-308) always gets a snapshot here. The server doesn't run it: since
+    // CWBA-350 it builds the same snapshot itself from the checked spec (InlineExec.java, equal to this code's output
+    // by inlineCubeGolden.test.ts), so a saved copy can't change what a PDF or schedule runs. Tables and charts on a
+    // model are built on the server, so they need none.
     const inline = !w.path && w.query?.kind === 'analysis' ? w.query.spec : null;
     if (!(w.path || inline) || !['analysis', 'kpi', 'report'].includes(w.type)) continue;
     // a configured KPI tile always needs its derived query on the server; other widgets when bound or time-aware

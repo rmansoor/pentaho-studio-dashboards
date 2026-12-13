@@ -7,6 +7,7 @@ import org.pentaho.studio.render.TableData;
 import org.pentaho.studio.util.Json;
 
 import java.io.ByteArrayOutputStream;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -85,18 +86,25 @@ class InlineWidgetsTest {
     assertEquals( "column", InlineWidgets.modelChart( widget( query.toString(), ",\"viewOverride\":\"column\"" ), StudioParams.none(), asSuzy ).view );
   }
 
+  static final LocalDate TODAY = LocalDate.of( 2005, 5, 17 );
+  static final String EMPTY_DASH = "{\"version\":2,\"kind\":\"dashboard\",\"parameters\":[],\"widgets\":[]}";
+  /** What the server builds for {@link BuilderChartTest#SPEC}: one slicer filter that is a parameter. */
+  static final String BUILT = "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]"
+    + "\nWHERE {/*@p:p-t*/{[Markets].[Territory].Members}/*@/p*/}";
+
   @Test
-  void aCubeChartRunsItsSavedMdxOnlyAfterTheSpecAndTheMdxAreChecked() throws Exception {
+  void aCubeChartRunsMdxTheServerBuiltFromTheCheckedSpec() throws Exception {
     BuilderChartTest.FakeCubes cubes = new BuilderChartTest.FakeCubes();
     String q = "{\"kind\":\"analysis\",\"spec\":" + BuilderChartTest.SPEC + "}";
-    JsonNode snap = Json.parse( "{\"mdx\":" + Json.MAPPER.valueToTree( BuilderChartTest.MDX ) + "}" );
-    JsonNode file = InlineWidgets.cubeChartFile( widget( q, "" ), snap, cubes );
-    assertEquals( BuilderChartTest.MDX, file.path( "exec" ).path( "mdx" ).asText() );
-    assertTrue( assertThrows( InlineWidgets.Refused.class, () -> InlineWidgets.cubeChartFile( widget( q, "" ), Json.parse( "{}" ).path( "x" ), cubes ) ).getMessage().contains( "Save the dashboard again" ) );
-    assertThrows( InlineWidgets.Refused.class, () -> InlineWidgets.cubeChartFile( widget( q, "" ), Json.parse( "{\"mdx\":\"SELECT {} ON 0 FROM [HR]\"}" ), cubes ) );
-    assertThrows( InlineWidgets.Refused.class, () -> InlineWidgets.cubeChartFile( widget( q.replace( "[Time].[Months]", "[Time].[Weeks]" ), "" ), snap, cubes ) );
+    JsonNode file = InlineWidgets.cubeChartFile( widget( q, "" ), Json.parse( EMPTY_DASH ), cubes, TODAY );
+    assertEquals( BUILT, file.path( "exec" ).path( "mdx" ).asText() );
+    assertEquals( "p-t", file.path( "exec" ).path( "params" ).path( 0 ).path( "name" ).asText() );
+    assertEquals( "line", file.path( "view" ).asText(), "the plugin gets the spec as well" );
+    // what doesn't check out against the cube as the owner reads it is refused with the reason
+    assertTrue( assertThrows( InlineWidgets.Refused.class, () -> InlineWidgets.cubeChartFile( widget( q.replace( "[Time].[Months]", "[Time].[Weeks]" ), "" ), Json.parse( EMPTY_DASH ), cubes, TODAY ) )
+      .getMessage().contains( "isn't one of this cube's" ) );
     cubes.readable = false;
-    assertEquals( InlineWidgets.NO_ACCESS, assertThrows( InlineWidgets.Refused.class, () -> InlineWidgets.cubeChartFile( widget( q, "" ), snap, cubes ) ).getMessage() );
+    assertEquals( InlineWidgets.NO_ACCESS, assertThrows( InlineWidgets.Refused.class, () -> InlineWidgets.cubeChartFile( widget( q, "" ), Json.parse( EMPTY_DASH ), cubes, TODAY ) ).getMessage() );
   }
 
   @Test

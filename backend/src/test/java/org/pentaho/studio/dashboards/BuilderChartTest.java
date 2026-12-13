@@ -58,7 +58,7 @@ class BuilderChartTest {
   static final String SPEC = "{\"kind\":\"analysis\",\"catalog\":\"SteelWheels\",\"cube\":\"SteelWheelsSales\","
     + "\"rows\":[{\"level\":\"[Time].[Months]\",\"hierarchy\":\"[Time]\"}],\"columns\":[],"
     + "\"measures\":[{\"id\":\"m1\",\"kind\":\"base\",\"base\":\"[Measures].[Sales]\"}],"
-    + "\"filters\":[{\"id\":\"p-t\",\"kind\":\"members\",\"level\":\"[Markets].[Territory]\",\"hierarchy\":\"[Markets]\",\"members\":[]}],\"view\":\"line\"}";
+    + "\"filters\":[{\"id\":\"p-t\",\"kind\":\"members\",\"mode\":\"include\",\"level\":\"[Markets].[Territory]\",\"hierarchy\":\"[Markets]\",\"members\":[]}],\"view\":\"line\"}";
   static final String MDX = "SELECT {[Measures].[Sales]} ON COLUMNS, [Time].[Months].Members ON ROWS FROM [SteelWheelsSales]";
 
   static String body( String spec, String mdx ) {
