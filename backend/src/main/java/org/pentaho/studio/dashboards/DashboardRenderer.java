@@ -139,7 +139,8 @@ public class DashboardRenderer {
       cell.addElement( new Paragraph( "No data.", soft ) );
       return;
     }
-    cell.addElement( TableRenderer.table( t, MAX_TABLE_ROWS, 7 ) );
+    // a built table keeps its formats, colour rules and data bars (CWBA-351)
+    cell.addElement( t instanceof InlineTableData inline ? InlineTablePdf.table( inline, MAX_TABLE_ROWS, 7 ) : TableRenderer.table( t, MAX_TABLE_ROWS, 7 ) );
     if ( t.truncated ) {
       cell.addElement( new Paragraph( "More rows than the PDF shows.", soft ) );
     }

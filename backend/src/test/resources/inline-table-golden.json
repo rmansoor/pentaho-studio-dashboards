@@ -1,0 +1,609 @@
+{
+  "about": "Tables built in the dashboard (CWBA-351): what the browser shows (studio-common formatValue and evaluateRules) and the PDF must show. Cases are written by hand; 'expected' is what the browser's own code computes (frontend inlineTableGolden.test.ts writes it with UPDATE_GOLDEN=1, and checks it otherwise). Columns are the groups (laid out as columns), then the table's columns; rows are the query's.",
+  "cases": [
+    {
+      "name": "number, currency, percent, date and other formats",
+      "spec": {
+        "groups": [],
+        "columns": [
+          {
+            "column": "QTY",
+            "dataType": "NUMERIC"
+          },
+          {
+            "column": "PRICE",
+            "dataType": "NUMERIC"
+          },
+          {
+            "column": "REVENUE",
+            "dataType": "NUMERIC",
+            "format": {
+              "category": "number",
+              "decimals": 1,
+              "scale": "K"
+            }
+          },
+          {
+            "column": "PROFIT",
+            "dataType": "NUMERIC",
+            "format": {
+              "category": "currency",
+              "decimals": 2,
+              "currencySymbol": "€"
+            }
+          },
+          {
+            "column": "SHARE",
+            "dataType": "NUMERIC",
+            "format": {
+              "category": "percent",
+              "decimals": 1
+            }
+          },
+          {
+            "column": "ORDERED",
+            "dataType": "DATE",
+            "format": {
+              "category": "default",
+              "decimals": 0,
+              "date": "iso"
+            }
+          },
+          {
+            "column": "ACTIVE",
+            "dataType": "BOOLEAN"
+          },
+          {
+            "column": "NAME",
+            "dataType": "STRING"
+          }
+        ]
+      },
+      "rows": [
+        [
+          1234567,
+          3.14159,
+          1234567.89,
+          -1234.5,
+          0.12345,
+          "2026-12-09T00:00:00",
+          true,
+          "Alpha"
+        ],
+        [
+          0,
+          2.5,
+          999,
+          0.005,
+          1,
+          "2026-01-31",
+          false,
+          null
+        ],
+        [
+          null,
+          -0.5,
+          -2500,
+          12,
+          -0.004,
+          null,
+          null,
+          "Beta, Inc."
+        ]
+      ],
+      "expected": {
+        "text": [
+          [
+            "1,234,567",
+            "3.14",
+            "1,234.6K",
+            "-€1,234.50",
+            "12.3%",
+            "2026-12-09",
+            "Yes",
+            "Alpha"
+          ],
+          [
+            "0",
+            "2.5",
+            "1.0K",
+            "€0.01",
+            "100.0%",
+            "2026-01-31",
+            "No",
+            ""
+          ],
+          [
+            "",
+            "-0.5",
+            "-2.5K",
+            "€12.00",
+            "-0.4%",
+            "",
+            "",
+            "Beta, Inc."
+          ]
+        ],
+        "effects": {}
+      }
+    },
+    {
+      "name": "colour rules: first matching rule wins per property",
+      "spec": {
+        "groups": [],
+        "columns": [
+          {
+            "column": "REGION",
+            "dataType": "STRING"
+          },
+          {
+            "column": "AMOUNT",
+            "dataType": "NUMERIC",
+            "rules": [
+              {
+                "id": "r1",
+                "kind": "value",
+                "op": "GT",
+                "values": [
+                  100
+                ],
+                "style": {
+                  "color": "#c62828",
+                  "bold": true
+                }
+              },
+              {
+                "id": "r2",
+                "kind": "value",
+                "op": "BETWEEN",
+                "values": [
+                  50,
+                  200
+                ],
+                "style": {
+                  "color": "#1565c0",
+                  "background": "#e3f2fd",
+                  "italic": true
+                }
+              },
+              {
+                "id": "r3",
+                "kind": "value",
+                "op": "EQ",
+                "values": [
+                  10
+                ],
+                "style": {
+                  "background": "#fff3e0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        [
+          "NA",
+          150
+        ],
+        [
+          "EMEA",
+          75
+        ],
+        [
+          "APAC",
+          10
+        ],
+        [
+          "LATAM",
+          5
+        ]
+      ],
+      "expected": {
+        "text": [
+          [
+            "NA",
+            "150"
+          ],
+          [
+            "EMEA",
+            "75"
+          ],
+          [
+            "APAC",
+            "10"
+          ],
+          [
+            "LATAM",
+            "5"
+          ]
+        ],
+        "effects": {
+          "0:1": {
+            "color": "#c62828",
+            "bold": true,
+            "background": "#e3f2fd",
+            "italic": true
+          },
+          "1:1": {
+            "color": "#1565c0",
+            "background": "#e3f2fd",
+            "italic": true
+          },
+          "2:1": {
+            "background": "#fff3e0"
+          },
+          "3:1": {}
+        }
+      }
+    },
+    {
+      "name": "rank, colour scale, data bars and icons",
+      "spec": {
+        "groups": [],
+        "columns": [
+          {
+            "column": "REGION",
+            "dataType": "STRING"
+          },
+          {
+            "column": "SALES",
+            "dataType": "NUMERIC",
+            "rules": [
+              {
+                "id": "a",
+                "kind": "rank",
+                "rank": {
+                  "dir": "top",
+                  "n": 2,
+                  "percent": false
+                },
+                "style": {
+                  "bold": true
+                }
+              },
+              {
+                "id": "b",
+                "kind": "scale",
+                "scale": {
+                  "low": "#fde0dc",
+                  "high": "#c8e6c9"
+                }
+              }
+            ]
+          },
+          {
+            "column": "UNITS",
+            "dataType": "NUMERIC",
+            "rules": [
+              {
+                "id": "c",
+                "kind": "bar",
+                "bar": {
+                  "color": "#9ecae1"
+                }
+              }
+            ]
+          },
+          {
+            "column": "CHANGE",
+            "dataType": "NUMERIC",
+            "rules": [
+              {
+                "id": "d",
+                "kind": "bar"
+              },
+              {
+                "id": "e",
+                "kind": "icons",
+                "icons": "arrows"
+              },
+              {
+                "id": "f",
+                "kind": "rank",
+                "rank": {
+                  "dir": "bottom",
+                  "n": 25,
+                  "percent": true
+                },
+                "style": {
+                  "italic": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        [
+          "NA",
+          400,
+          120,
+          -5
+        ],
+        [
+          "EMEA",
+          300,
+          60,
+          0
+        ],
+        [
+          "APAC",
+          100,
+          0,
+          12
+        ],
+        [
+          "LATAM",
+          250,
+          30,
+          3
+        ],
+        [
+          "ANZ",
+          400,
+          10,
+          -1
+        ]
+      ],
+      "expected": {
+        "text": [
+          [
+            "NA",
+            "400",
+            "120",
+            "-5"
+          ],
+          [
+            "EMEA",
+            "300",
+            "60",
+            "0"
+          ],
+          [
+            "APAC",
+            "100",
+            "0",
+            "12"
+          ],
+          [
+            "LATAM",
+            "250",
+            "30",
+            "3"
+          ],
+          [
+            "ANZ",
+            "400",
+            "10",
+            "-1"
+          ]
+        ],
+        "effects": {
+          "0:1": {
+            "bold": true,
+            "background": "#c8e6c9"
+          },
+          "0:2": {
+            "bar": {
+              "length": 1,
+              "color": "#9ecae1"
+            }
+          },
+          "0:3": {
+            "bar": {
+              "length": 0.04,
+              "color": "#9ecae1"
+            },
+            "icon": "▼",
+            "color": "#c62828",
+            "italic": true
+          },
+          "1:1": {
+            "background": "#d5e5ce"
+          },
+          "1:2": {
+            "bar": {
+              "length": 0.5,
+              "color": "#9ecae1"
+            }
+          },
+          "1:3": {
+            "bar": {
+              "length": 0.29411764705882354,
+              "color": "#9ecae1"
+            },
+            "icon": "▼",
+            "color": "#c62828"
+          },
+          "2:1": {
+            "background": "#fde0dc"
+          },
+          "2:2": {
+            "bar": {
+              "length": 0.04,
+              "color": "#9ecae1"
+            }
+          },
+          "2:3": {
+            "bar": {
+              "length": 1,
+              "color": "#9ecae1"
+            },
+            "icon": "▲",
+            "color": "#2e7d32"
+          },
+          "3:1": {
+            "background": "#e3e3d3"
+          },
+          "3:2": {
+            "bar": {
+              "length": 0.25,
+              "color": "#9ecae1"
+            }
+          },
+          "3:3": {
+            "bar": {
+              "length": 0.47058823529411764,
+              "color": "#9ecae1"
+            },
+            "icon": "►",
+            "color": "#b26a00"
+          },
+          "4:1": {
+            "bold": true,
+            "background": "#c8e6c9"
+          },
+          "4:2": {
+            "bar": {
+              "length": 0.08333333333333333,
+              "color": "#9ecae1"
+            }
+          },
+          "4:3": {
+            "bar": {
+              "length": 0.23529411764705882,
+              "color": "#9ecae1"
+            },
+            "icon": "▼",
+            "color": "#c62828",
+            "italic": true
+          }
+        }
+      }
+    },
+    {
+      "name": "within the innermost group that shows summaries",
+      "spec": {
+        "groups": [
+          {
+            "column": "YEAR",
+            "dataType": "NUMERIC",
+            "showSummary": true
+          },
+          {
+            "column": "REGION",
+            "dataType": "STRING",
+            "showSummary": false
+          }
+        ],
+        "columns": [
+          {
+            "column": "SALES",
+            "dataType": "NUMERIC",
+            "format": {
+              "category": "number",
+              "decimals": 0
+            },
+            "rules": [
+              {
+                "id": "s",
+                "kind": "scale"
+              },
+              {
+                "id": "b",
+                "kind": "bar",
+                "bar": {
+                  "color": "#a8dbb5"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        [
+          2025,
+          "NA",
+          100
+        ],
+        [
+          2025,
+          "EMEA",
+          300
+        ],
+        [
+          2026,
+          "NA",
+          1000
+        ],
+        [
+          2026,
+          "EMEA",
+          500
+        ],
+        [
+          2026,
+          "APAC",
+          750
+        ]
+      ],
+      "expected": {
+        "text": [
+          [
+            "2,025",
+            "NA",
+            "100"
+          ],
+          [
+            "2,025",
+            "EMEA",
+            "300"
+          ],
+          [
+            "2,026",
+            "NA",
+            "1,000"
+          ],
+          [
+            "2,026",
+            "EMEA",
+            "500"
+          ],
+          [
+            "2,026",
+            "APAC",
+            "750"
+          ]
+        ],
+        "effects": {
+          "0:2": {
+            "bar": {
+              "length": 0.3333333333333333,
+              "color": "#a8dbb5"
+            },
+            "background": "#fde0dc"
+          },
+          "1:2": {
+            "bar": {
+              "length": 1,
+              "color": "#a8dbb5"
+            },
+            "background": "#c8e6c9"
+          },
+          "2:2": {
+            "bar": {
+              "length": 1,
+              "color": "#a8dbb5"
+            },
+            "background": "#c8e6c9"
+          },
+          "3:2": {
+            "bar": {
+              "length": 0.5,
+              "color": "#a8dbb5"
+            },
+            "background": "#fde0dc"
+          },
+          "4:2": {
+            "bar": {
+              "length": 0.75,
+              "color": "#a8dbb5"
+            },
+            "background": "#e3e3d3"
+          }
+        }
+      }
+    }
+  ]
+}
