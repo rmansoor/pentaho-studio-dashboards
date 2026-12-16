@@ -318,7 +318,9 @@ final class MdxBuilder {
       String unused = null;
       for ( Map.Entry<String, Boolean> h : cube.hasAll.entrySet() ) {
         if ( !h.getValue() ) {
-          noAll.add( h.getKey() );
+          if ( !"[Measures]".equals( h.getKey() ) ) {
+            noAll.add( h.getKey() );
+          }
         } else if ( unused == null && group( groups, h.getKey() ) == null && !compared.contains( h.getKey() ) ) {
           unused = h.getKey();
         }
@@ -490,6 +492,13 @@ final class MdxBuilder {
       };
     }
 
+    /** The members of {@code g} that its filters leave, worked out once when that takes a measure. */
+    private String filtered( Group g, boolean inWhere ) throws InlineTables.Invalid {
+      List<JsonNode> fs = ordered( g.hierarchy );
+      String set = apply( g.hierarchy, deepest( g ), fs, inWhere );
+      return fs.stream().anyMatch( f -> stage( f ) > 0 ) ? share( set, inWhere ) : set;
+    }
+
     /** Members of level {@code d} that pass these filters on {@code h}, in this order. */
     private String apply( String h, String d, List<JsonNode> fs, boolean inWhere ) throws InlineTables.Invalid {
       String cur = h + ".CurrentMember";
@@ -549,7 +558,7 @@ final class MdxBuilder {
     }
 
     String axis( Group g ) throws InlineTables.Invalid {
-      String set = apply( g.hierarchy, deepest( g ), ordered( g.hierarchy ), false );
+      String set = filtered( g, false );
       for ( JsonNode l : g.levels ) {
         if ( !text( l, "sort" ).isEmpty() ) {
           return "Order(" + set + ", " + g.hierarchy + ".CurrentMember.Caption, " + text( l, "sort" ) + ")";
@@ -592,7 +601,7 @@ final class MdxBuilder {
           }
           where.add( acc );
         } else {
-          where.add( apply( h, deepest( g ), fs, true ) );
+          where.add( filtered( g, true ) );
         }
       }
       // a total over rows with no All member covers every one of them, not the first
@@ -792,7 +801,14 @@ final class MdxBuilder {
       boolean flat = rowGroups.size() == 1 && rowGroups.get( 0 ).levels.size() == 1;
       boolean desc = "DESC".equals( text( sortMeasure, "sort" ) );
       String dir = desc ? ( flat ? "BDESC" : "DESC" ) : flat ? "BASC" : "ASC";
-      rows = "Order(" + rows + ", " + sets.acrossColumns( measureName( sortMeasure ) ) + ", " + dir + ")";
+      String by = sets.acrossColumns( measureName( sortMeasure ) ) + ", " + dir;
+      if ( sets.noAll.isEmpty() ) {
+        rows = "Order(" + rows + ", " + by + ")";
+      } else {
+        // worked out once, see share; without its empty rows, or a large cross join never ends
+        withs.add( "SET [__sorted] AS Order(" + ( showEmpty ? rows : "NonEmpty(" + rows + ", " + columns + ")" ) + ", " + by + ")" );
+        rows = "[__sorted]";
+      }
     }
 
     String where = sets.slicer();
