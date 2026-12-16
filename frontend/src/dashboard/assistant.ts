@@ -40,6 +40,13 @@ export const PROVIDERS: Record<Provider, { label: string; defaultModel: string }
   openai: { label: 'OpenAI', defaultModel: '' },
 };
 
+/** The models a key can use (CWBA-207), while they load and when they can't be had. */
+export interface ModelList {
+  models?: string[];
+  loading?: boolean;
+  error?: string;
+}
+
 const base = () => `${pluginApi('dashboard')}/assistant`;
 
 export const assistantApi = {
@@ -50,6 +57,9 @@ export const assistantApi = {
     if (!res.ok) throw new ApiError(res.status, (json as { error?: string }).error ?? `${res.status} ${res.statusText}`);
     return json as AssistantStatus;
   },
+  /** Administrators: the models the entered key, or else the saved one, can use. */
+  models: async (provider: Provider, apiKey: string) =>
+    (await postJson<{ models: string[] }>(`${base()}/models`, { provider, ...(apiKey ? { apiKey } : {}) })).models,
   /** The server describes `source` itself, as the user: the browser never says what the model sees. */
   widget: (body: { request: string; source: SourceRef; previous?: unknown; error?: string }, signal?: AbortSignal) =>
     postJson<{ answer: Answer }>(`${base()}/widget`, body, signal),
