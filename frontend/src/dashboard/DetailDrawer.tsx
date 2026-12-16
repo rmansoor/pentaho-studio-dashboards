@@ -1,14 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { Download, X } from 'lucide-react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ErrorBox, IconButton, Spinner } from '@studio/common/components/ui';
+import { describeFilter } from '@studio/common/analyzer/describe';
 import { olapApi } from '@studio/common/lib/api';
+import { detailsQuery, sameNumber, type DetailsPlan } from '@studio/common/lib/details';
 import { formatValue } from '@studio/common/lib/format';
-import type { ReportSpec } from '@studio/common/lib/types';
+import type { CubeMeta, ReportSpec } from '@studio/common/lib/types';
 import { useReportResult } from '@studio/common/report/ReportView';
+import { detailFields } from './drill';
 
 /** What the drawer lists: a cube cell's fact rows (drill-through), or the rows behind a report line. */
-export type DetailSource = { kind: 'olap'; catalog: string; mdx: string; fields?: string[] } | { kind: 'report'; spec: ReportSpec };
+export type DetailSource = { kind: 'olap'; catalog: string; plan: DetailsPlan; value: number | null; meta: CubeMeta } | { kind: 'report'; spec: ReportSpec };
 
 export const DETAIL_LIMIT = 500;
 
@@ -60,25 +64,64 @@ export function DetailDrawer({ source, title, note, onClose }: { source: DetailS
   );
 }
 
+/** What the details endpoint may add: a short text when the rows and the number don't match. */
+type DrillAnswer = Awaited<ReturnType<typeof olapApi.drillThrough>> & { note?: string };
+
 function OlapRows({ source, note, file }: { source: Extract<DetailSource, { kind: 'olap' }>; note?: string; file: string }) {
-  const q = useQuery({
-    queryKey: ['drill', source.catalog, source.mdx, source.fields],
-    // with the columns asked for; if the cube can't return them, the rows Mondrian gives by default
+  const { catalog, plan, value, meta } = source;
+  // "without this filter" holds for the number it was said about
+  const [agreed, setAgreed] = useState<DetailsPlan | null>(null);
+  // every filter the viewer sees, those by value looked up first, and what the cube gives for the rows' cell
+  const found = useQuery({
+    queryKey: ['details', catalog, plan],
     queryFn: async () => {
-      if (!source.fields?.length) return { ...(await olapApi.drillThrough(source.catalog, source.mdx, DETAIL_LIMIT)), narrow: false };
-      try {
-        return { ...(await olapApi.drillThrough(source.catalog, source.mdx, DETAIL_LIMIT, source.fields)), narrow: false };
-      } catch {
-        return { ...(await olapApi.drillThrough(source.catalog, source.mdx, DETAIL_LIMIT)), narrow: true };
-      }
+      const d = await detailsQuery(plan, (mdx) => olapApi.query(catalog, mdx));
+      return { ...d, value: d.mdx ? (await olapApi.query(catalog, d.mdx)).cells[0]?.[0]?.[0] ?? null : null };
     },
     retry: false,
     staleTime: 60_000,
   });
-  if (q.error) return <div className="p-4"><ErrorBox error={q.error} /></div>;
-  if (!q.data) return <div className="p-4"><Spinner label="Fetching rows…" /></div>;
-  return <Rows table={q.data} file={file} note={[q.data.narrow ? 'only the levels this value is split by' : '', note ?? ''].filter(Boolean).join(' · ') || undefined} />;
+  const leftOut = found.data?.leftOut.map((f) => describeFilter(f, (u) => meta.measures.find((m) => m.uniqueName === u)?.caption ?? u)).join('; ');
+  const mdx = found.data?.mdx && (!leftOut || agreed === plan) ? found.data.mdx : null;
+  const q = useQuery({
+    queryKey: ['drill', catalog, mdx],
+    // with every column; if the cube can't return them, the rows Mondrian gives by default
+    queryFn: async (): Promise<DrillAnswer & { narrow: boolean }> => {
+      try {
+        return { ...(await olapApi.drillThrough(catalog, mdx!, DETAIL_LIMIT, detailFields(meta))), narrow: false };
+      } catch {
+        return { ...(await olapApi.drillThrough(catalog, mdx!, DETAIL_LIMIT)), narrow: true };
+      }
+    },
+    enabled: !!mdx,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const error = found.error ?? q.error;
+  if (error) return <div className="p-4"><ErrorBox error={error} /></div>;
+  if (!found.data || (mdx && !q.data)) return <div className="p-4"><Spinner label="Fetching rows…" /></div>;
+  if (!found.data.mdx) return <p className="p-4 text-sm text-ink-soft">The filters leave no rows behind this number.</p>;
+  const number = (v: unknown) => (typeof v === 'number' ? v.toLocaleString() : 'an empty value');
+  return (
+    <>
+      {leftOut && (
+        <Notice>
+          <p>This filter keeps too many members to apply to the rows: {leftOut}. Without it the list includes rows that aren’t part of this number.</p>
+          {!mdx && <Button className="mt-2" size="sm" onClick={() => setAgreed(plan)}>Show rows without this filter</Button>}
+        </Notice>
+      )}
+      {!leftOut && !sameNumber(found.data.value, value) && (
+        <Notice>These rows make {number(found.data.value)}, not the {number(value)} you clicked, so they may not be the ones behind it. Refresh the dashboard and try again.</Notice>
+      )}
+      {q.data?.note && <Notice>{q.data.note}</Notice>}
+      {q.data && <Rows table={q.data} file={file} note={[q.data.narrow ? 'only the levels this value is split by' : '', note ?? ''].filter(Boolean).join(' · ') || undefined} />}
+    </>
+  );
 }
+
+const Notice = ({ children }: { children: React.ReactNode }) => (
+  <div role="alert" className="mx-4 mt-3 rounded-md border border-line bg-sunken p-3 text-sm text-ink">{children}</div>
+);
 
 function ReportRows({ spec, note, file }: { spec: ReportSpec; note?: string; file: string }) {
   const res = useReportResult(spec);

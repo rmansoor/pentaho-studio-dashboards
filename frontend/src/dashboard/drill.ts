@@ -1,6 +1,8 @@
 import { formatValue } from '@studio/common/lib/format';
-import { drillThroughMdx } from '@studio/common/lib/mdx';
+import { cellMembers, detailsPlan, type DetailsPlan } from '@studio/common/lib/details';
 import type { PivotModel } from '@studio/common/lib/pivot';
+import { isAdditive } from '@studio/common/lib/totals';
+import { depthLookup } from '@studio/common/analyzer/useAnalysis';
 import type { AnalysisSpec, CubeMeta, LevelField, OlapFilter, OlapMember, ReportColumn, ReportFilter, ReportSpec } from '@studio/common/lib/types';
 
 /**
@@ -53,38 +55,43 @@ export function drillCrumbs(steps: DrillStep[]): string[] {
   return steps.length ? [`All ${steps[0].from.caption}`, ...steps.map((s) => s.member.c)] : [];
 }
 
+/** The rows behind one number: how to find them, the number, and what to say about them. */
+export interface CellDetails {
+  plan: DetailsPlan;
+  value: number | null;
+  title: string;
+  note?: string;
+}
+
 /**
- * The drill-through query for one number of a pivot: the deepest member of every hierarchy on its row and column,
- * plus filters that keep a single member of another hierarchy (several members can't go into a drill-through
- * slicer; `skipped` counts those). Null for totals and for measures that aren't stored in the cube.
+ * Details of one number of a pivot, with every filter the viewer sees (CWBA-420): `spec` is the analysis as it ran, with
+ * the dashboard's filters in it. Null for totals and for measures that aren't stored in the cube.
  */
-export function detailQuery(
-  model: PivotModel,
-  rowIndex: number | null,
-  colIndex: number | null,
-  cube: string,
-  filters: OlapFilter[],
-): { mdx: string; title: string; skipped: number } | null {
+export function cellDetails(model: PivotModel, rowIndex: number | null, colIndex: number | null, spec: AnalysisSpec, meta: CubeMeta): CellDetails | null {
   const row = rowIndex === null ? null : model.rows[rowIndex];
   const col = colIndex === null ? null : model.columns[colIndex];
   if (!row || row.kind !== 'data' || !col || col.key.startsWith('coltotal-')) return null;
-  if (col.measure.kind !== 'base' || !col.measure.base) return null;
-  const byHier = new Map<string, OlapMember>();
-  const take = (m?: OlapMember) => {
-    if (!m) return;
-    const cur = byHier.get(m.h);
-    if (!cur || m.d > cur.d) byHier.set(m.h, m);
-  };
-  row.headers.forEach((h) => take(h.member));
-  col.path.forEach((p) => take(p.member));
-  const members = [...byHier.values()];
-  const others = filters.filter((f) => !byHier.has(f.hierarchy));
-  const single = others.filter((f): f is Extract<OlapFilter, { kind: 'members' }> => f.kind === 'members' && f.mode === 'include' && f.members.length === 1);
+  const m = col.measure;
+  // a stored measure that the dashboard's period limits is a formula over it
+  if (!m.base || (m.kind !== 'base' && !m.window)) return null;
+  const at = cellMembers(model, rowIndex!, colIndex!);
   return {
-    mdx: drillThroughMdx(cube, col.measure.base, members.map((m) => m.u), single.map((f) => f.members[0].u)),
-    title: `${col.measure.caption} · ${members.map((m) => m.c).join(' · ') || 'All'}`,
-    skipped: others.length - single.length,
+    plan: detailsPlan(m.window ? withPeriodShown(spec, m.window.filter) : spec, meta, depthLookup(meta), m.base, at),
+    value: row.values[colIndex!],
+    title: `${m.caption} · ${at.map((x) => x.c).join(' · ') || 'All'}`,
+    note: isAdditive(m, meta) ? undefined : "this number isn't a sum, so the rows don't add up to it",
   };
+}
+
+/**
+ * The analysis with the period's own level beside the one it shows: under "January and February", the number of 2004 is
+ * those two months' and not the year's, so its rows are too.
+ */
+function withPeriodShown(spec: AnalysisSpec, filter: string): AnalysisSpec {
+  const f = spec.filters.find((x) => x.id === filter);
+  if (!f) return spec;
+  const add = (axis: LevelField[]) => (axis.some((l) => l.hierarchy === f.hierarchy) && !axis.some((l) => l.level === f.level) ? [...axis, { level: f.level, hierarchy: f.hierarchy, caption: f.caption }] : axis);
+  return { ...spec, rows: add(spec.rows), columns: add(spec.columns) };
 }
 
 /** A value as a filter takes it: a date as yyyy-mm-dd, anything else as text. */

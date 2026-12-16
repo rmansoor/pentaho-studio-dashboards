@@ -38,7 +38,7 @@ class FilterOrderTest {
   private static Connection db;
   private static URLClassLoader mondrian;
   private static ClassLoader before;
-  private static OlapConnection olap;
+  static OlapConnection olap;
 
   @BeforeAll
   static void start() throws Exception {
@@ -72,6 +72,10 @@ class FilterOrderTest {
     Thread.currentThread().setContextClassLoader( before );
     if ( olap != null ) {
       olap.close();
+    }
+    try ( Statement s = db.createStatement() ) {
+      // another test may make its own database by this name
+      s.execute( "SHUTDOWN" );
     }
     db.close();
     if ( mondrian != null ) {
