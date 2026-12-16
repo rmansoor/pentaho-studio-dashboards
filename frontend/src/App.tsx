@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { HelixBar } from '@studio/common/components/HelixBar';
 import { Spinner, Toaster } from '@studio/common/components/ui';
 import { parseRoute } from '@studio/common/lib/route';
 
@@ -9,6 +10,7 @@ export function App() {
   const route = parseRoute();
   return (
     <div className="flex h-full flex-col bg-canvas text-ink">
+      <HelixBar />
       <Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner label="Loading…" /></div>}>
         <DashboardApp path={route.kind === 'dashboard' ? route.path : null} mode={route.mode} />
       </Suspense>
