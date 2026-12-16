@@ -107,7 +107,8 @@ Shift-click points.
 ![After drilling down: countries within EMEA, with the breadcrumb](images/dashboard-drill-down.jpg)
 
 **Show details** opens a side drawer with the rows behind the number, up to the first 500. **Download CSV**
-saves them.
+saves them. The rows follow every filter you see: several chosen values, left-out values, dates and rankings too. If a
+filter keeps more than 1,000 members, the drawer names it and asks before it shows rows without it.
 
 ![Details: the rows behind a number](images/dashboard-details.jpg)
 

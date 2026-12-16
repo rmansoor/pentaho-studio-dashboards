@@ -1,0 +1,455 @@
+{
+  "about": "Show details of one number in a dashboard (CWBA-420). details.test.ts checks what the browser asks for, DetailsRunTest runs it on a real cube, whose facts give `rows` by hand. To refresh: UPDATE_GOLDEN=1 on the first, -Dupdate.golden=true on the second, then UPDATE_GOLDEN=1 again.",
+  "cases": [
+    {
+      "name": "two countries chosen on the dashboard",
+      "spec": {
+        "version": 1,
+        "kind": "analysis",
+        "title": "T",
+        "catalog": "Filter lab",
+        "cube": "Lab",
+        "rows": [
+          {
+            "level": "[Product].[Line]",
+            "hierarchy": "[Product]",
+            "caption": "Line"
+          }
+        ],
+        "columns": [],
+        "measures": [
+          {
+            "id": "amount",
+            "kind": "base",
+            "base": "[Measures].[Amount]",
+            "caption": "Amount"
+          }
+        ],
+        "filters": [
+          {
+            "id": "p-c",
+            "kind": "members",
+            "mode": "include",
+            "members": [
+              {
+                "u": "[Markets].[EMEA].[France]",
+                "c": "France"
+              },
+              {
+                "u": "[Markets].[NA].[USA]",
+                "c": "USA"
+              }
+            ],
+            "level": "[Markets].[Country]",
+            "hierarchy": "[Markets]",
+            "caption": "Country"
+          }
+        ],
+        "view": "table",
+        "options": {
+          "showEmpty": false,
+          "grandTotalRows": false,
+          "grandTotalCols": false,
+          "legend": "top",
+          "dataLabels": false,
+          "palette": "studio",
+          "emptyCellText": "",
+          "autoRefresh": true
+        }
+      },
+      "cell": {
+        "u": "[Product].[Cars]",
+        "c": "Cars",
+        "h": "[Product]",
+        "l": "[Product].[Line]",
+        "d": 1
+      },
+      "rows": [
+        150,
+        700,
+        1000
+      ],
+      "lookups": [],
+      "query": "SELECT {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE CrossJoin({[Product].[Cars]}, {{[Markets].[EMEA].[France], [Markets].[NA].[USA]}})",
+      "found": []
+    },
+    {
+      "name": "a territory left out",
+      "spec": {
+        "version": 1,
+        "kind": "analysis",
+        "title": "T",
+        "catalog": "Filter lab",
+        "cube": "Lab",
+        "rows": [
+          {
+            "level": "[Product].[Line]",
+            "hierarchy": "[Product]",
+            "caption": "Line"
+          }
+        ],
+        "columns": [],
+        "measures": [
+          {
+            "id": "amount",
+            "kind": "base",
+            "base": "[Measures].[Amount]",
+            "caption": "Amount"
+          }
+        ],
+        "filters": [
+          {
+            "id": "x",
+            "kind": "members",
+            "mode": "exclude",
+            "members": [
+              {
+                "u": "[Markets].[EMEA]",
+                "c": "EMEA"
+              }
+            ],
+            "level": "[Markets].[Territory]",
+            "hierarchy": "[Markets]",
+            "caption": "Territory"
+          }
+        ],
+        "view": "table",
+        "options": {
+          "showEmpty": false,
+          "grandTotalRows": false,
+          "grandTotalCols": false,
+          "legend": "top",
+          "dataLabels": false,
+          "palette": "studio",
+          "emptyCellText": "",
+          "autoRefresh": true
+        }
+      },
+      "cell": {
+        "u": "[Product].[Cars]",
+        "c": "Cars",
+        "h": "[Product]",
+        "l": "[Product].[Line]",
+        "d": 1
+      },
+      "rows": [
+        40,
+        60,
+        700
+      ],
+      "lookups": [],
+      "query": "SELECT {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE CrossJoin({[Product].[Cars]}, {Except([Markets].[Territory].Members, {[Markets].[EMEA]})})",
+      "found": []
+    },
+    {
+      "name": "the top territory, not shown",
+      "spec": {
+        "version": 1,
+        "kind": "analysis",
+        "title": "T",
+        "catalog": "Filter lab",
+        "cube": "Lab",
+        "rows": [
+          {
+            "level": "[Product].[Line]",
+            "hierarchy": "[Product]",
+            "caption": "Line"
+          }
+        ],
+        "columns": [],
+        "measures": [
+          {
+            "id": "amount",
+            "kind": "base",
+            "base": "[Measures].[Amount]",
+            "caption": "Amount"
+          }
+        ],
+        "filters": [
+          {
+            "id": "t",
+            "kind": "topN",
+            "mode": "top",
+            "count": 1,
+            "measure": "[Measures].[Amount]",
+            "level": "[Markets].[Territory]",
+            "hierarchy": "[Markets]",
+            "caption": "Territory"
+          }
+        ],
+        "view": "table",
+        "options": {
+          "showEmpty": false,
+          "grandTotalRows": false,
+          "grandTotalCols": false,
+          "legend": "top",
+          "dataLabels": false,
+          "palette": "studio",
+          "emptyCellText": "",
+          "autoRefresh": true
+        }
+      },
+      "cell": {
+        "u": "[Product].[Cars]",
+        "c": "Cars",
+        "h": "[Product]",
+        "l": "[Product].[Line]",
+        "d": 1
+      },
+      "rows": [
+        80,
+        150,
+        500,
+        1000
+      ],
+      "lookups": [
+        "WITH\n  SET [__s1] AS TopCount([Markets].[Territory].Members, 1, [Measures].[Amount])\nSELECT\n  {[Measures].[Amount]} ON COLUMNS,\n  {[__s1]} ON ROWS\nFROM [Lab]"
+      ],
+      "query": "SELECT {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE CrossJoin({[Product].[Cars]}, {[Markets].[EMEA]})",
+      "found": [
+        [
+          [
+            {
+              "u": "[Markets].[EMEA]",
+              "c": "EMEA"
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "a date filter counted back from a fixed day",
+      "spec": {
+        "version": 1,
+        "kind": "analysis",
+        "title": "T",
+        "catalog": "Filter lab",
+        "cube": "Lab",
+        "rows": [
+          {
+            "level": "[Product].[Line]",
+            "hierarchy": "[Product]",
+            "caption": "Line"
+          }
+        ],
+        "columns": [],
+        "measures": [
+          {
+            "id": "amount",
+            "kind": "base",
+            "base": "[Measures].[Amount]",
+            "caption": "Amount"
+          }
+        ],
+        "filters": [
+          {
+            "id": "d",
+            "kind": "relativeDate",
+            "count": 1,
+            "includeCurrent": true,
+            "dateFormat": "[yyyy]",
+            "asOf": "2003-06-01",
+            "level": "[Time].[Years]",
+            "hierarchy": "[Time]",
+            "caption": "Years"
+          }
+        ],
+        "view": "table",
+        "options": {
+          "showEmpty": false,
+          "grandTotalRows": false,
+          "grandTotalCols": false,
+          "legend": "top",
+          "dataLabels": false,
+          "palette": "studio",
+          "emptyCellText": "",
+          "autoRefresh": true
+        }
+      },
+      "cell": {
+        "u": "[Product].[Cars]",
+        "c": "Cars",
+        "h": "[Product]",
+        "l": "[Product].[Line]",
+        "d": 1
+      },
+      "rows": [
+        40,
+        80,
+        150,
+        700,
+        1000
+      ],
+      "lookups": [],
+      "query": "SELECT {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE CrossJoin({[Product].[Cars]}, {{[Time].[2003].Lag(0) : [Time].[2003]}})",
+      "found": []
+    },
+    {
+      "name": "a year under a dashboard period of January: that month of it",
+      "spec": {
+        "version": 1,
+        "kind": "analysis",
+        "title": "T",
+        "catalog": "Filter lab",
+        "cube": "Lab",
+        "rows": [
+          {
+            "level": "[Time].[Years]",
+            "hierarchy": "[Time]",
+            "caption": "Years"
+          }
+        ],
+        "columns": [],
+        "measures": [
+          {
+            "id": "amount",
+            "kind": "base",
+            "base": "[Measures].[Amount]",
+            "caption": "Amount"
+          }
+        ],
+        "filters": [
+          {
+            "id": "p-period",
+            "kind": "members",
+            "mode": "include",
+            "members": [
+              {
+                "u": "[Time].[2003].[1]",
+                "c": "1"
+              },
+              {
+                "u": "[Time].[2004].[1]",
+                "c": "1"
+              }
+            ],
+            "level": "[Time].[Months]",
+            "hierarchy": "[Time]",
+            "caption": "Months"
+          }
+        ],
+        "view": "table",
+        "options": {
+          "showEmpty": false,
+          "grandTotalRows": false,
+          "grandTotalCols": false,
+          "legend": "top",
+          "dataLabels": false,
+          "palette": "studio",
+          "emptyCellText": "",
+          "autoRefresh": true
+        }
+      },
+      "period": "p-period",
+      "cell": {
+        "u": "[Time].[2003]",
+        "c": "2003",
+        "h": "[Time]",
+        "l": "[Time].[Years]",
+        "d": 1
+      },
+      "rows": [
+        40,
+        80,
+        150,
+        700
+      ],
+      "lookups": [],
+      "query": "SELECT {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE Intersect(Descendants([Time].[2003], [Time].[Months]), Hierarchize(Intersect([Time].[Months].Members, Descendants({[Time].[2003].[1], [Time].[2004].[1]}, [Time].[Months]))))",
+      "found": []
+    },
+    {
+      "name": "a year, with months and a top line chosen",
+      "spec": {
+        "version": 1,
+        "kind": "analysis",
+        "title": "T",
+        "catalog": "Filter lab",
+        "cube": "Lab",
+        "rows": [
+          {
+            "level": "[Time].[Years]",
+            "hierarchy": "[Time]",
+            "caption": "Years"
+          }
+        ],
+        "columns": [],
+        "measures": [
+          {
+            "id": "amount",
+            "kind": "base",
+            "base": "[Measures].[Amount]",
+            "caption": "Amount"
+          }
+        ],
+        "filters": [
+          {
+            "id": "p-period",
+            "kind": "members",
+            "mode": "include",
+            "members": [
+              {
+                "u": "[Time].[2003].[1]",
+                "c": "1"
+              },
+              {
+                "u": "[Time].[2003].[2]",
+                "c": "2"
+              }
+            ],
+            "level": "[Time].[Months]",
+            "hierarchy": "[Time]",
+            "caption": "Months"
+          },
+          {
+            "id": "t",
+            "kind": "topN",
+            "mode": "top",
+            "count": 1,
+            "measure": "[Measures].[Amount]",
+            "level": "[Markets].[Country]",
+            "hierarchy": "[Markets]",
+            "caption": "Country"
+          }
+        ],
+        "view": "table",
+        "options": {
+          "showEmpty": false,
+          "grandTotalRows": false,
+          "grandTotalCols": false,
+          "legend": "top",
+          "dataLabels": false,
+          "palette": "studio",
+          "emptyCellText": "",
+          "autoRefresh": true
+        }
+      },
+      "period": "p-period",
+      "cell": {
+        "u": "[Time].[2003]",
+        "c": "2003",
+        "h": "[Time]",
+        "l": "[Time].[Years]",
+        "d": 1
+      },
+      "rows": [
+        150,
+        1000
+      ],
+      "lookups": [
+        "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin({[Time].[2003].[1], [Time].[2003].[2]}, {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s1] AS TopCount([Markets].[Country].Members, 1, ([Product].[__f1], [Measures].[Amount]))\nSELECT\n  {[Measures].[Amount]} ON COLUMNS,\n  {[__s1]} ON ROWS\nFROM [Lab]"
+      ],
+      "query": "SELECT {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE CrossJoin(Intersect(Descendants([Time].[2003], [Time].[Months]), Hierarchize(Intersect([Time].[Months].Members, Descendants({[Time].[2003].[1], [Time].[2003].[2]}, [Time].[Months])))), {[Markets].[EMEA].[France]})",
+      "found": [
+        [
+          [
+            {
+              "u": "[Markets].[EMEA].[France]",
+              "c": "France"
+            }
+          ]
+        ]
+      ]
+    }
+  ]
+}

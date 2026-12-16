@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PivotModel } from '@studio/common/lib/pivot';
 import type { AnalysisSpec, CubeMeta, ReportSpec } from '@studio/common/lib/types';
-import { applyDrill, detailFields, detailQuery, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec } from './drill';
+import { applyDrill, cellDetails, detailFields, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec } from './drill';
 import { csvCell, csvName, toCsv } from './DetailDrawer';
 
 const meta = {
@@ -78,24 +78,27 @@ describe('detailFields', () => {
   });
 });
 
-describe('detailQuery', () => {
-  it('builds the drill-through for EMEA · 2004 with single-member filters on other hierarchies', () => {
-    const filters = [
-      { kind: 'members', mode: 'include', hierarchy: '[Product]', level: '[Product].[Line]', members: [{ u: '[Product].[Planes]', c: 'Planes' }] },
-      { kind: 'members', mode: 'include', hierarchy: '[Markets]', level: '[Markets].[Territory]', members: [{ u: '[Markets].[EMEA]', c: 'EMEA' }] },
-      { kind: 'members', mode: 'include', hierarchy: '[Customers]', level: '[Customers].[Customer]', members: [{ u: 'a', c: 'a' }, { u: 'b', c: 'b' }] },
-    ] as never;
-    const q = detailQuery(model, 0, 0, 'SteelWheelsSales', filters)!;
-    expect(q.mdx).toBe('SELECT {[Measures].[Sales]} ON COLUMNS FROM [SteelWheelsSales] WHERE ([Markets].[EMEA], [Time].[2004], [Product].[Planes])');
-    expect(q.title).toBe('Sales · EMEA · 2004');
-    expect(q.skipped).toBe(1);
+describe('cellDetails', () => {
+  const full = { ...meta, measures: [{ uniqueName: '[Measures].[Sales]', aggregator: 'SUM' }] } as unknown as CubeMeta;
+  it('takes the number, its members and a title from the cell', () => {
+    const d = cellDetails(model, 0, 0, spec, full)!;
+    expect(d.title).toBe('Sales · EMEA · 2004');
+    expect(d.value).toBe(1);
+    expect(d.plan).toMatchObject({ cube: 'SteelWheelsSales', measure: '[Measures].[Sales]' });
+    expect(d.plan.parts.map((p) => p.set)).toEqual(['{[Markets].[EMEA]}', '{[Time].[2004]}']);
+  });
+
+  it('says when the rows can’t add up to the number', () => {
+    expect(cellDetails(model, 0, 0, spec, full)!.note).toBeUndefined();
+    const average = { ...full, measures: [{ uniqueName: '[Measures].[Sales]', aggregator: 'AVG' }] } as unknown as CubeMeta;
+    expect(cellDetails(model, 0, 0, spec, average)!.note).toContain("isn't a sum");
   });
 
   it('offers no details for totals or calculated measures', () => {
-    expect(detailQuery(model, 1, 0, 'C', [])).toBeNull();
-    expect(detailQuery(model, 0, 1, 'C', [])).toBeNull();
-    expect(detailQuery(model, 0, 2, 'C', [])).toBeNull();
-    expect(detailQuery(model, null, 0, 'C', [])).toBeNull();
+    expect(cellDetails(model, 1, 0, spec, full)).toBeNull();
+    expect(cellDetails(model, 0, 1, spec, full)).toBeNull();
+    expect(cellDetails(model, 0, 2, spec, full)).toBeNull();
+    expect(cellDetails(model, null, 0, spec, full)).toBeNull();
   });
 });
 

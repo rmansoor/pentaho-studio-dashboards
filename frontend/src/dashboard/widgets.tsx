@@ -13,7 +13,7 @@ import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
 import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, valueText, type ParamState } from './params';
 import { MAX_SELECTED, selectionValue, toggleValue } from './select';
-import { applyDrill, detailFields, detailQuery, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec, type DrillStep } from './drill';
+import { applyDrill, cellDetails, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec, type DrillStep } from './drill';
 import { DetailDrawer, type DetailSource } from './DetailDrawer';
 import { canWindow, compareLabel, compareShort, dateColumnOf, periodKpiConfig, timeLevelOf, windowMeasures, withTimeBinding, type DashboardTime } from './time';
 import { periodKpi, reportComparison, withComparison } from './compare';
@@ -232,12 +232,12 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
     }
     const next = cell && m ? nextLevel(meta.data, cell.level.level) : null;
     if (cell && m && next) items.push({ label: `Drill down to ${next.caption}`, hint: m.c, icon: <ChevronsDown size={14} />, onSelect: () => setSteps((s) => [...s, { from: cell.level, member: { u: m.u, c: m.c }, to: next }]) });
-    const q = ref && res.effective && meta.data ? detailQuery(model, ref.rowIndex, ref.columnIndex, meta.data.cube, res.effective.filters) : null;
-    if (q)
+    const d = ref && res.effective && meta.data ? cellDetails(model, ref.rowIndex, ref.columnIndex, res.effective, meta.data) : null;
+    if (d)
       items.push({
         label: 'Show details',
         icon: <Rows3 size={14} />,
-        onSelect: () => setDetails({ source: { kind: 'olap', catalog: file.data!.catalog, mdx: q.mdx, fields: detailFields(meta.data!) }, title: q.title, note: q.skipped ? 'filters with several values are not applied to details' : undefined }),
+        onSelect: () => setDetails({ source: { kind: 'olap', catalog: file.data!.catalog, plan: d.plan, value: d.value, meta: meta.data! }, title: d.title, note: d.note }),
       });
     if (items.length === 1) items[0].onSelect?.();
     else if (items.length) setMenu({ items, at });
