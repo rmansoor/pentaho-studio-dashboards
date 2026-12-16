@@ -394,11 +394,11 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
   const widget = useMemo(() => withTimeBinding(own, time, time ? dateColumnOf(file.data) : null), [own, time, file.data]);
   const timed = !!time && (widget.bindings ?? []).some((b) => b.parameter === time.parameter);
   const extra = useMemo(() => reportFiltersFor(widget, params), [widget, params]);
-  const saved = useReportResult(inline ? null : file.data, undefined, extra);
+  const saved = useReportResult(inline ? null : file.data, undefined, extra, widget.path);
   const built = useInlineTable(inline, extra);
   const res = inline ? built : saved;
   const compareExtra = useMemo(() => (timed && compareParams ? reportFiltersFor(widget, compareParams) : null), [timed, widget, compareParams]);
-  const savedCmp = useReportResult(compareExtra && !inline ? file.data : null, undefined, compareExtra ?? undefined);
+  const savedCmp = useReportResult(compareExtra && !inline ? file.data : null, undefined, compareExtra ?? undefined, widget.path);
   const builtCmp = useInlineTable(compareExtra && inline ? inline : null, compareExtra ?? undefined);
   const cmp = inline ? builtCmp : savedCmp;
   useEffect(() => setPage(0), [res.data]);
