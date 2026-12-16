@@ -148,10 +148,14 @@ final class Insights {
     return out;
   }
 
-  /** The facts behind a caption; unit is the period the rows run over, or null for a breakdown. */
-  static List<Map<String, Object>> facts( Table t, String unit, boolean sum ) {
+  /**
+   * The facts behind a caption; unit is the period the rows run over, or null for a breakdown. {@code sum}: the value
+   * columns are one measure. {@code adds}: that measure's values may be added up (a sum or a count, every row there);
+   * without it there are no shares, and nothing to say about several columns together (CWBA-411).
+   */
+  static List<Map<String, Object>> facts( Table t, String unit, boolean sum, boolean adds ) {
     List<Map<String, Object>> facts = new ArrayList<>();
-    if ( t.values.isEmpty() ) {
+    if ( t.values.isEmpty() || sum && !adds && t.values.size() > 1 ) {
       return facts;
     }
     int n = t.labels.size();
@@ -258,7 +262,7 @@ final class Insights {
       }
       return facts;
     }
-    Double total = 0d;
+    Double total = adds ? 0d : null;
     for ( Point p : points ) {
       total = total == null || p.v < 0 ? null : total + p.v;
     }

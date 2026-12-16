@@ -26,6 +26,11 @@ export interface InsightInput {
   unit: PeriodUnit | null;
   /** The value columns add up (one measure across a breakdown, e.g. sales by territory across); else the first is used. */
   sum: boolean;
+  /**
+   * The measure's values may be added up: a sum or a count, with every row there (CWBA-411). Shares, drivers and a
+   * total across columns need that; an average or a ratio has none, and unknown counts as no.
+   */
+  adds: boolean;
 }
 
 export type Fact =
@@ -82,7 +87,9 @@ function outliers(points: { i: number; v: number }[], skip: Set<number>, min: nu
 
 /** The facts behind a widget's caption. */
 export function insightFacts(input: InsightInput): Fact[] {
-  const { table: t, unit } = input;
+  const { table: t, unit, adds } = input;
+  // one measure across several columns, and no total to describe: any one column would pass for the whole
+  if (input.sum && !adds && t.series.length > 1) return [];
   const main = mainSeries(t, input.sum);
   const points = main.values.flatMap((v, i) => (typeof v === 'number' && Number.isFinite(v) ? [{ i, v }] : []));
   if (points.length < 2) return [];
@@ -117,7 +124,7 @@ export function insightFacts(input: InsightInput): Fact[] {
     return facts;
   }
 
-  const total = points.every((p) => p.v >= 0) ? points.reduce((a, p) => a + p.v, 0) : null;
+  const total = adds && points.every((p) => p.v >= 0) ? points.reduce((a, p) => a + p.v, 0) : null;
   const share = (v: number) => (total ? pct((v / total) * 100) : null);
   const top = points.reduce((a, b) => (b.v > a.v ? b : a));
   facts.push({ kind: 'top', label: label(top.i), value: shown(top.i), share: share(top.v) });
@@ -211,7 +218,7 @@ export function tableFromCellSet(cs: CellSetJson, measureCaption: (u: string) =>
   };
 }
 
-/** Whether a cube query's value columns add up: a single measure across them. */
+/** Whether a cube query's value columns are one measure (its total across them, if the measure adds up). */
 export function columnsAddUp(cs: CellSetJson): boolean {
   const measures = new Set(cs.columns.flatMap((t) => t.filter((m) => m.u.startsWith('[Measures]')).map((m) => m.u)));
   return measures.size <= 1;

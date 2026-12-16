@@ -43,8 +43,11 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -434,7 +437,7 @@ public class DashboardRenderer {
           if ( kpiTile ) {
             cell.addElement( KpiTile.render( t, kpi, width ) );
           } else if ( "kpi".equals( type ) ) {
-            cell.addElement( kpiTiles( t ) );
+            cell.addElement( kpiTiles( t, addsRows( t ) ? additiveColumns( file ) : Set.of() ) );
           } else if ( "analysis".equals( type ) && ChartImages.supports( t.view ) ) {
             byte[] png = ChartImages.png( t, Math.round( width ), Math.round( height ) );
             if ( png != null ) {
@@ -457,7 +460,7 @@ public class DashboardRenderer {
             cell.addElement( p );
           }
           if ( "analysis".equals( type ) && w.path( "insight" ).path( "show" ).asBoolean( false ) ) {
-            String caption = insight( w.path( "insight" ), file, own );
+            String caption = insight( w.path( "insight" ), file, own, additiveColumns( file ) );
             if ( !caption.isEmpty() ) {
               Paragraph p = new Paragraph( caption, FontFactory.getFont( FontFactory.HELVETICA, 8, Font.NORMAL, TableRenderer.SOFT ) );
               p.setSpacingBefore( 4 );
@@ -513,12 +516,13 @@ public class DashboardRenderer {
    * A widget's narrative caption (CWBA-153), as the browser shows it: the facts from its rows in the template, or
    * worded by the assistant when the widget asks for it, it's on, and its wording keeps to the facts' numbers.
    */
-  static String insight( JsonNode cfg, JsonNode file, TableData t ) {
+  static String insight( JsonNode cfg, JsonNode file, TableData t, Set<String> additive ) {
     String unit = Json.text( cfg, "unit", null );
     String measure = Json.text( file.path( "measures" ).path( 0 ), "caption", "" );
     java.util.Set<String> captions = new java.util.HashSet<>();
     file.path( "measures" ).forEach( m -> captions.add( Json.text( m, "caption", "" ) ) );
-    List<Map<String, Object>> facts = Insights.facts( Insights.fromTableData( t, captions ), unit, Insights.addsUp( t ) );
+    boolean adds = !t.truncated && t.labelColumns < t.headers.size() && additive.contains( columnKey( t, Math.max( 0, t.labelColumns ) ) );
+    List<Map<String, Object>> facts = Insights.facts( Insights.fromTableData( t, captions ), unit, Insights.addsUp( t ), adds );
     if ( facts.isEmpty() ) {
       return "";
     }
@@ -632,7 +636,39 @@ public class DashboardRenderer {
     return rows;
   }
 
-  static PdfPTable kpiTiles( TableData t ) {
+  /**
+   * The columns of an analysis whose rows may be added up to a total (CWBA-411): its stored sums and counts, as the
+   * owner's cube describes them, under their own name and the one they have when limited to the dashboard period. Empty
+   * when the cube can't be read: what isn't known to add up isn't added up.
+   */
+  private Set<String> additiveColumns( JsonNode file ) {
+    Set<String> out = new HashSet<>();
+    try {
+      InlineCharts.Cube cube = new InlineCharts.Cube( cubes.describe( Json.text( file, "catalog", "" ), Json.text( file, "cube", "" ) ) );
+      for ( JsonNode m : file.path( "measures" ) ) {
+        String base = Json.text( m, "base", "" );
+        String aggregator = cube.measureAggregators.getOrDefault( base, "" ).toUpperCase( Locale.ROOT );
+        if ( "base".equals( Json.text( m, "kind", "" ) ) && ( "SUM".equals( aggregator ) || "COUNT".equals( aggregator ) ) ) {
+          out.add( base );
+          out.add( "[Measures].[__" + Json.text( m, "id", "" ).replace( "]", "]]" ) + "]" );
+        }
+      }
+    } catch ( Exception | LinkageError e ) {
+      LOG.warn( "the cube " + Json.text( file, "cube", "" ) + " couldn't be described, so its rows aren't added up: " + e );
+    }
+    return out;
+  }
+
+  /** Whether tiles would have to add up rows: several, and no total from the cube. */
+  private static boolean addsRows( TableData t ) {
+    return t.rows.stream().filter( r -> r.kind == TableData.RowKind.DATA ).count() > 1 && t.rows.stream().noneMatch( r -> r.kind == TableData.RowKind.TOTAL );
+  }
+
+  /**
+   * One tile per value column: its single row, the cube's total, or the sum of the rows when the column is one of
+   * {@code additive} and every row is there; else a dash, since adding up averages or ratios gives a wrong number.
+   */
+  static PdfPTable kpiTiles( TableData t, Set<String> additive ) {
     List<Integer> cols = new ArrayList<>();
     for ( int i = t.labelColumns; i < t.headers.size(); i++ ) {
       if ( Boolean.TRUE.equals( t.numeric.get( i ) ) ) {
@@ -658,13 +694,15 @@ public class DashboardRenderer {
         value = data.get( 0 ).cells.get( c );
       } else if ( total != null && c < total.cells.size() && !total.cells.get( c ).isEmpty() ) {
         value = total.cells.get( c );
-      } else {
+      } else if ( !data.isEmpty() && !t.truncated && additive.contains( columnKey( t, c ) ) ) {
         double sum = 0;
         for ( TableData.Row r : data ) {
           Object v = c < r.raw.size() ? r.raw.get( c ) : null;
           sum += v instanceof Number ? ( (Number) v ).doubleValue() : 0;
         }
-        value = data.isEmpty() ? "—" : AlertRule.fmt( sum );
+        value = AlertRule.fmt( sum );
+      } else {
+        value = "—";
       }
       PdfPCell tile = new PdfPCell();
       tile.setBorder( Rectangle.BOX );
@@ -677,6 +715,12 @@ public class DashboardRenderer {
     }
     tiles.completeRow();
     return tiles;
+  }
+
+  /** What a column measures; a comparison column adds up like the one it compares, a change in percent ("delta:") never. */
+  private static String columnKey( TableData t, int c ) {
+    String key = c < t.keys.size() && t.keys.get( c ) != null ? t.keys.get( c ) : "";
+    return key.startsWith( "cmp:" ) ? key.substring( 4 ) : key;
   }
 
   /** Reads a Studio JSON document from the repository as the current (schedule owner's) session. */

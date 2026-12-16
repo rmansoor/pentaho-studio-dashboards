@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
 import { useMemo } from 'react';
+import { isAdditive } from '@studio/common/lib/totals';
 import type { AnalysisSpec, CellSetJson, CubeMeta, DashboardWidget } from '@studio/common/lib/types';
 import { assistantApi } from './assistant';
 import { columnsAddUp, insightFacts, numbersOutside, phrase, rowsUnit, tableFromCellSet } from './insights';
@@ -16,7 +17,7 @@ export function InsightCaption({ widget, spec, meta, cellSet }: { widget: Dashbo
   const facts = useMemo(() => {
     if (!cellSet) return [];
     const caption = (u: string) => spec.measures.find((m) => m.base === u)?.caption ?? meta?.measures.find((m) => m.uniqueName === u)?.caption ?? '';
-    return insightFacts({ table: tableFromCellSet(cellSet, caption), measure, unit, sum: columnsAddUp(cellSet) });
+    return insightFacts({ table: tableFromCellSet(cellSet, caption), measure, unit, sum: columnsAddUp(cellSet), adds: !cellSet.truncated && !!spec.measures[0] && isAdditive(spec.measures[0], meta) });
   }, [cellSet, spec.measures, meta, measure, unit]);
   const template = useMemo(() => phrase(facts, measure, unit), [facts, measure, unit]);
   const wantAssistant = widget.insight?.style === 'assistant' && facts.length > 0;

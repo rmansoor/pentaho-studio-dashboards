@@ -33,6 +33,7 @@ export function withComparison(model: PivotModel, cmp: PivotModel | null | undef
   const deltas: PivotColumn[] = opts.delta
     ? cols.map(({ c }) => ({
         ...c,
+        additive: false, // a change in percent
         key: `delta:${c.key}`,
         measure: { ...c.measure, id: `delta-${c.measure.id}`, kind: 'calc', base: undefined, caption: `${c.measure.caption} Δ %`, sort: undefined, hideInChart: true },
         measureIndex: c.measureIndex + 2 * offset,
