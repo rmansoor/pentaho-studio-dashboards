@@ -304,7 +304,7 @@ export function KpiWidget({ widget, params, refreshKey, time, compareParams }: W
       const base = { ...file.data, filters: [...file.data.filters.filter((f) => !(replaced.has(f.level) && (f.kind === 'members' || f.kind === 'captions'))), ...filters] };
       try {
         const spec = kpiSpec(base, meta.data, kpi);
-        return { mdx: buildMdx(spec, meta.data.cube, depthLookup(meta.data)).mdx, spec };
+        return { mdx: buildMdx(spec, meta.data.cube, depthLookup(meta.data), meta.data).mdx, spec };
       } catch (e) {
         return { problem: (e as Error).message };
       }
