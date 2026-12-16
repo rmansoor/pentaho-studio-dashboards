@@ -61,6 +61,8 @@ final class DashboardQuestions {
     "    of worked-out values (of: those values, column null), each of which must also be a figure in this answer. Use",
     "    the list form for \"grew the most\": list each candidate's difference as a figure, then max over them.",
     "  Every figure is recomputed from the results; one that doesn't match comes back to you. Leave queries empty.",
+    "  Every number in text, labels and problem is checked too: it must be one of the figures (rounded is fine), or come",
+    "  from the question, a filter, a query or a name in the results. A sentence with any other number is left out.",
     "",
     "Rules:",
     "- The viewer's filters are already applied to every query you run. Don't repeat them as filters; mention them",
@@ -195,6 +197,7 @@ final class DashboardQuestions {
     boolean last = steps.size() == MAX_STEPS;
     String error = null;
     NotAddable refused = null;
+    JsonNode kept = null;
     for ( int attempt = 0; attempt < 2; attempt++ ) {
       String text = model.complete( INSTRUCTIONS, message( question, catalog, context, steps, last, error ), schema( catalog ) );
       try {
@@ -205,6 +208,16 @@ final class DashboardQuestions {
           throw new WidgetAssistant.Unusable( "The step couldn't be read as JSON." );
         }
         check( step, names, steps, last, catalog );
+        if ( "answer".equals( Json.text( step, "action", "" ) ) && ( refused == null || !mentions( Json.text( step, "text", "" ), refused.value ) ) ) {
+          AnswerNumbers numbers = new AnswerNumbers( question, context, steps, step.path( "figures" ), catalog );
+          Set<String> unbacked = unbacked( step, numbers );
+          step = onlyBacked( step, numbers );
+          if ( attempt == 0 && !unbacked.isEmpty() ) {
+            kept = step;
+            throw new WidgetAssistant.Unusable( "The answer states " + clip( String.join( ", ", unbacked ), 200 ) + ", but no figure, question, filter or name in the results has "
+              + ( unbacked.size() == 1 ? "that number" : "those numbers" ) + ". List each as a figure from a query, correct it, or leave it out." );
+          }
+        }
         return refused == null ? step : explained( step, refused, steps );
       } catch ( WidgetAssistant.Unusable e ) {
         if ( e instanceof NotAddable n ) {
@@ -213,6 +226,10 @@ final class DashboardQuestions {
         if ( attempt == 1 && refused != null ) {
           return refusal( refused );
         }
+        if ( attempt == 1 && kept != null ) {
+          // the second try is no use at all: the first answer, less what nothing backs
+          return kept;
+        }
         if ( attempt == 1 ) {
           throw e;
         }
@@ -220,6 +237,37 @@ final class DashboardQuestions {
       }
     }
     throw new WidgetAssistant.Unusable( "The assistant couldn't answer." );
+  }
+
+  // ------------------------------------------------------------------ numbers in the answer's sentences (CWBA-421)
+
+  /** The numbers an answer states in words of its own that nothing backs. */
+  private static Set<String> unbacked( JsonNode step, AnswerNumbers numbers ) {
+    Set<String> out = new java.util.LinkedHashSet<>( numbers.unbacked( Json.text( step, "text", "" ) ) );
+    out.addAll( numbers.unbacked( Json.text( step, "problem", "" ) ) );
+    step.path( "figures" ).forEach( f -> out.addAll( numbers.unbacked( Json.text( f, "label", "" ) ) ) );
+    return out;
+  }
+
+  /** The answer without the sentences, labels and problem that state such a number, and a note when a sentence is gone. */
+  private static JsonNode onlyBacked( JsonNode step, AnswerNumbers numbers ) {
+    com.fasterxml.jackson.databind.node.ObjectNode out = step.deepCopy();
+    AnswerNumbers.Kept kept = numbers.keep( Json.text( step, "text", "" ) );
+    if ( kept.leftOut() > 0 ) {
+      String note = kept.text().isEmpty() ? "I can’t give an answer that the data backs. Try asking for one number, or about a shorter period."
+        : kept.text() + "\n\n" + ( kept.leftOut() == 1 ? "I left out a sentence because the data I read doesn’t back a number in it."
+          : "I left out " + kept.leftOut() + " sentences because the data I read doesn’t back the numbers in them." );
+      out.put( "text", note ).put( "leftOut", kept.leftOut() );
+    }
+    if ( !numbers.unbacked( Json.text( step, "problem", "" ) ).isEmpty() ) {
+      out.putNull( "problem" );
+    }
+    for ( JsonNode f : out.path( "figures" ) ) {
+      if ( !numbers.unbacked( Json.text( f, "label", "" ) ).isEmpty() ) {
+        ( (com.fasterxml.jackson.databind.node.ObjectNode) f ).put( "label", "Figure" );
+      }
+    }
+    return out;
   }
 
   /** A step is usable when its queries name only the cube's own fields, and its answer's figures are query results. */
@@ -739,7 +787,9 @@ final class DashboardQuestions {
       fields.remove( "" );
       out.append( ", " ).append( WidgetAssistant.oneLine( Json.text( q, "id", "?" ) ) ).append( " on " ).append( WidgetAssistant.oneLine( String.join( " ", fields ) ) );
     }
-    return out.append( ", " ).append( step.path( "figures" ).size() ).append( " figures" ).toString();
+    out.append( ", " ).append( step.path( "figures" ).size() ).append( " figures" );
+    int left = step.path( "leftOut" ).asInt( 0 );
+    return left == 0 ? out.toString() : out.append( ", left out " ).append( left ).append( left == 1 ? " sentence" : " sentences" ).append( " with numbers nothing backs" ).toString();
   }
 
   /**
