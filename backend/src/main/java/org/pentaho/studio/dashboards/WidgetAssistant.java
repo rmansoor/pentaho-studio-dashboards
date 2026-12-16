@@ -35,7 +35,7 @@ final class WidgetAssistant {
   }
 
   /** Thrown when the model's answer names something the source lacks, or the model can't help. */
-  static final class Unusable extends Exception {
+  static class Unusable extends Exception {
     Unusable( String message ) {
       super( message );
     }

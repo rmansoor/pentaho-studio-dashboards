@@ -7,7 +7,8 @@ import { FieldList, LayoutPanel } from '@studio/common/analyzer/FieldPanels';
 import { removeLevel, removeMeasure, setLevelSort, setMeasureSort, type DragItem, type Zone } from '@studio/common/analyzer/fields';
 import { useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { Button, Modal, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
-import { CHART_TYPES, PALETTES } from '@studio/common/lib/chart';
+import { ChartTypeSelect } from '@studio/common/components/ChartTypeSelect';
+import { PALETTES, chartMeasures } from '@studio/common/lib/chart';
 import type { AnalysisSpec, ChartType, InlineQuery } from '@studio/common/lib/types';
 import { NO_ACCESS, inlineChartRunner, isNoAccess } from './builder';
 import { applyDrop } from './cubeDrop';
@@ -163,9 +164,7 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
                 <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Look</h3>
                 <SuggestedViews shape={cubeShape(spec, meta.data)} current={spec.view} onPick={(v) => { setLastChart(v); set((s) => ({ ...s, view: v })); }} />
                 <label className="block text-xs">Chart type
-                  <select className={sel} value={spec.view} onChange={(e) => { const v = e.target.value as ChartType; setLastChart(v); set((s) => ({ ...s, view: v })); }} aria-label="Chart type">
-                    {CHART_TYPES.filter((c) => c.id !== 'table').map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                  </select>
+                  <ChartTypeSelect<ChartType> className={sel} value={spec.view} measures={chartMeasures(spec, meta.data)} onChange={(v) => { setLastChart(v); set((s) => ({ ...s, view: v })); }} />
                 </label>
                 <label className="block text-xs">Colours
                   <select className={sel} value={options.palette} onChange={(e) => setOptions({ palette: e.target.value })} aria-label="Colours">
