@@ -25,6 +25,14 @@ class WidgetAssistantTest {
     + "\"columns\":[{\"id\":\"BC_CUSTOMER_W_TER_COUNTRY\",\"category\":\"BC_CUSTOMER_W_TER_\",\"caption\":\"Country\",\"dataType\":\"STRING\"},"
     + "{\"id\":\"BC_ORDERFACT_TOTAL\",\"category\":\"BC_ORDERFACT\",\"caption\":\"Total\",\"dataType\":\"NUMERIC\"}]}" );
 
+  /** Providers that accept every key and model, without a call (ProviderModelsTest has the checks). */
+  static final ProviderModels ANY_KEY = new ProviderModels() {
+    @Override
+    void check( String provider, String key, String model ) {
+      // accepted
+    }
+  };
+
   /** A model that answers fixed JSON and records what it was asked. */
   static final class Stub implements WidgetAssistant.Model {
     final List<String> users = new ArrayList<>();
@@ -133,7 +141,7 @@ class WidgetAssistantTest {
   @Test
   void onlyAdministratorsChangeTheSettingsAndTheKeyNeverLeaves() {
     MemoryStore store = new MemoryStore();
-    WidgetAssistantResource r = new WidgetAssistantResource( store, () -> false, s -> new Stub( GOOD ), () -> "suzy" );
+    WidgetAssistantResource r = new WidgetAssistantResource( store, () -> false, s -> new Stub( GOOD ), () -> "suzy", ANY_KEY );
     assertEquals( 403, r.save( "{\"enabled\":true,\"apiKey\":\"sk-test\"}", false ).status );
     LoadTimeQueryResource.Reply saved = r.save( "{\"enabled\":true,\"apiKey\":\"sk-test\",\"model\":\"claude-opus-5-5\"}", true );
     assertEquals( 200, saved.status );
@@ -253,7 +261,7 @@ class WidgetAssistantTest {
   @Test
   void anOpenAiKeyCanBeUsedInstead() throws Exception {
     MemoryStore store = new MemoryStore();
-    WidgetAssistantResource r = new WidgetAssistantResource( store, () -> true, s -> new Stub( GOOD ), () -> "admin" );
+    WidgetAssistantResource r = new WidgetAssistantResource( store, () -> true, s -> new Stub( GOOD ), () -> "admin", ANY_KEY );
     r.save( "{\"enabled\":true,\"apiKey\":\"sk-ant-test\"}", true );
     // switching service needs a model name for OpenAI: there is no default to fall back on
     assertEquals( 400, r.save( "{\"enabled\":true,\"provider\":\"openai\",\"apiKey\":\"sk-oai-test\"}", true ).status );

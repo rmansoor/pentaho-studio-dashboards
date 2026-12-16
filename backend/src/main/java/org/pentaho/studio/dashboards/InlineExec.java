@@ -89,6 +89,8 @@ final class InlineExec {
     String[] pl = time == null ? null : periodLevel( widget, timeParam, file, meta );
     // what-if references become markers the server fills with the schedule's number
     ObjectNode base = (ObjectNode) file.deepCopy();
+    // set below, by the period only: it holds MDX, so a saved dashboard's own is never read
+    base.path( "measures" ).forEach( m -> ( (ObjectNode) m ).remove( "window" ) );
     ArrayNode scenarioParams = Json.MAPPER.createArrayNode();
     if ( usesScenario( file ) ) {
       scenarioExec( base, dash, scenarioParams );
@@ -98,7 +100,7 @@ final class InlineExec {
     if ( time != null && pl != null ) {
       // no values: the server fills the marker with the window's periods
       bindings.add( new MdxBuilder.Binding( timeParam, label( parameters, timeParam ), pl[0], pl[1], pl[2], Json.MAPPER.createArrayNode() ) );
-      base = windowMeasuresOver( base, pl[1], pl[0], "/*@p:" + timeParam + "*/{" + pl[0] + ".Members}/*@/p*/", meta );
+      base = windowMeasuresOver( base, pl[1], pl[0], "/*@p:" + timeParam + "*/{" + pl[0] + ".Members}/*@/p*/", "p-" + timeParam, meta );
       if ( kpiTile ) {
         kpiNow = periodKpiConfig( kpi );
       }
@@ -321,7 +323,7 @@ final class InlineExec {
    * Measures limited to the period's window for a widget that shows its time hierarchy on an axis (windowMeasuresOver):
    * each stored measure that rolls up becomes the aggregate over the window's periods inside the shown one.
    */
-  static ObjectNode windowMeasuresOver( ObjectNode spec, String hierarchy, String level, String set, InlineCharts.Cube meta ) {
+  static ObjectNode windowMeasuresOver( ObjectNode spec, String hierarchy, String level, String set, String filter, InlineCharts.Cube meta ) {
     if ( !NAME.matcher( hierarchy ).matches() || !NAME.matcher( level ).matches() ) {
       return spec;
     }
@@ -345,6 +347,7 @@ final class InlineExec {
         m.put( "caption", text( m, "caption" ) + " (whole periods)" );
       } else {
         m.put( "kind", "calc" ).put( "expression", "Aggregate(" + within + ", " + text( m, "base" ) + ")" );
+        m.putObject( "window" ).put( "hierarchy", hierarchy ).put( "filter", filter ).put( "set", set );
       }
     }
     return out;

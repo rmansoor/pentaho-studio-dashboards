@@ -1,6 +1,7 @@
 package org.pentaho.studio.dashboards;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.pentaho.studio.render.RelativeDates;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.util.Json;
 
@@ -231,47 +232,10 @@ final class Periods {
     return bare.contains( "y" ) ? "year" : null;
   }
 
-  private static final String[] MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
-  private static final String[] MONTHS_LONG = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
-  private static final String[] TOKENS = { "yyyy", "MMMM", "MMM", "yy", "MM", "dd", "q", "M", "d" };
 
   /** A date written with an AnalyzerDateFormat, as formatDatePattern in mdx.ts: [yyyy].['QTR'q].[MMM]. */
   static String format( String pattern, LocalDate d ) {
-    StringBuilder out = new StringBuilder();
-    int i = 0;
-    while ( i < pattern.length() ) {
-      if ( pattern.charAt( i ) == '\'' ) {
-        int j = pattern.indexOf( '\'', i + 1 );
-        out.append( j < 0 ? pattern.substring( i + 1 ) : pattern.substring( i + 1, j ) );
-        i = j < 0 ? pattern.length() : j + 1;
-        continue;
-      }
-      String tok = null;
-      for ( String t : TOKENS ) {
-        if ( pattern.startsWith( t, i ) ) {
-          tok = t;
-          break;
-        }
-      }
-      if ( tok == null ) {
-        out.append( pattern.charAt( i++ ) );
-        continue;
-      }
-      int m = d.getMonthValue() - 1;
-      switch ( tok ) {
-        case "yyyy": out.append( d.getYear() ); break;
-        case "yy": out.append( String.format( "%02d", d.getYear() % 100 ) ); break;
-        case "q": out.append( m / 3 + 1 ); break;
-        case "MMMM": out.append( MONTHS_LONG[ m ] ); break;
-        case "MMM": out.append( MONTHS[ m ] ); break;
-        case "MM": out.append( String.format( "%02d", m + 1 ) ); break;
-        case "M": out.append( m + 1 ); break;
-        case "dd": out.append( String.format( "%02d", d.getDayOfMonth() ) ); break;
-        default: out.append( d.getDayOfMonth() ); break;
-      }
-      i += tok.length();
-    }
-    return out.toString();
+    return RelativeDates.format( pattern, d );
   }
 
   /** Most periods named one by one; a longer run is cut to its latest periods. */

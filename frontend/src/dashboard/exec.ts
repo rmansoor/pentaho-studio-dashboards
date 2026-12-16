@@ -67,13 +67,14 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
         const pl = time ? periodLevel(w, time, file, meta) : null;
         // what-if references become markers the server fills with the schedule's number
         const scen = usesScenario(file) ? scenarioExec(file, spec) : { spec: file, params: [] };
-        let base: AnalysisSpec = scen.spec;
+        // `window` is set below, by the period only: the server doesn't read a saved one either
+        let base: AnalysisSpec = { ...scen.spec, measures: scen.spec.measures.map(({ window: _, ...m }) => m) };
         let period: PeriodExec | undefined;
         let kpi = w.kpi;
         if (time && pl) {
           // no values: the server fills the marker with the window's periods
           bindings.push({ param: time.parameter, label: label(time.parameter), level: pl.level, hierarchy: pl.hierarchy, caption: pl.caption, values: [] });
-          base = windowMeasuresOver(base, pl.hierarchy, pl.level, `/*@p:${time.parameter}*/{${pl.level}.Members}/*@/p*/`, canWindow(meta));
+          base = windowMeasuresOver(base, pl.hierarchy, pl.level, `/*@p:${time.parameter}*/{${pl.level}.Members}/*@/p*/`, `p-${time.parameter}`, canWindow(meta));
           if (kpiTile) kpi = periodKpiConfig(w.kpi!);
           period = { param: time.parameter, kind: 'olap', level: pl.level, hierarchy: pl.hierarchy, dateFormat: pl.dateFormat, onRows: file.rows.some((l) => l.hierarchy === pl.hierarchy), ...(kpiTile ? { kpi } : {}) };
         }

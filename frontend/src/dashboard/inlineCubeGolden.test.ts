@@ -23,6 +23,8 @@ interface Case {
   name: string;
   dashboard: DashboardSpec;
   widgets: string[];
+  /** The cube it's on, when not the file's `meta`. */
+  meta?: string;
   expected?: Record<string, unknown>;
 }
 
@@ -43,13 +45,14 @@ it('formats dates and numbers in en-US, as the server writes them', () => {
 
 it("the browser's snapshots for built cube charts and KPI tiles are the golden file's", async () => {
   const fs = await fsModule();
-  const golden = JSON.parse(fs.readFileSync(GOLDEN(), 'utf8')) as { about: string; meta: CubeMeta; cases: Case[] };
+  const golden = JSON.parse(fs.readFileSync(GOLDEN(), 'utf8')) as { about: string; meta: CubeMeta; metas: Record<string, CubeMeta>; cases: Case[] };
+  const metaOf = (c: Case) => (c.meta ? golden.metas[c.meta] : golden.meta);
   if (node.env.UPDATE_GOLDEN) {
-    for (const c of golden.cases) c.expected = await browser(golden.meta, c);
+    for (const c of golden.cases) c.expected = await browser(metaOf(c), c);
     fs.writeFileSync(GOLDEN(), JSON.stringify(golden, null, 2) + '\n');
   }
   for (const c of golden.cases) {
     expect(c.expected, `${c.name}: run with UPDATE_GOLDEN=1 to fill in expected`).toBeDefined();
-    expect(await browser(golden.meta, c), c.name).toEqual(c.expected);
+    expect(await browser(metaOf(c), c), c.name).toEqual(c.expected);
   }
 });

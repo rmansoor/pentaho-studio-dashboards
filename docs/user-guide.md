@@ -399,8 +399,12 @@ What to know about the assistant:
   see that it is off. The administrator chooses:
   - **Let users ask for widgets**;
   - the service: Anthropic (Claude) or OpenAI;
-  - the model;
-  - the API key, which is never shown again after saving.
+  - the API key, which is never shown again after saving;
+  - the model, from a list of those the key can use. **Type a name…** takes any other model ID.
+
+  **Save** first asks the provider whether the key works and can use the model. If not, nothing is saved and the
+  dialog says why. The check only looks the model up; it doesn't generate text and costs nothing. An OpenAI key with
+  restricted permissions needs read access to models.
 - **Privacy.** The assistant sees only the source's names, captions and data types, never its data. The server
   reads them with your permissions, so the assistant only works on sources you can open.
 - **Safety.** The assistant never writes MDX or SQL. Your widget's query runs as you.
@@ -432,7 +436,8 @@ A chart or KPI tile you built in the dashboard on a cube is rebuilt on the serve
 the cube as the schedule's owner sees it. What you saved with the dashboard doesn't decide the query. If a chart can't
 run, for example because it uses a level the owner can't see, or a calculated measure whose formula isn't a single
 expression (no comments, semicolons, commas outside brackets, or `LookupCube`), the PDF says why in the chart's place.
-A relative date filter with no fixed date counts back from the day the PDF is made.
+A relative date filter with no fixed date counts back from the day the PDF is made, in the schedule's time zone, or the
+server's if it has none. This also applies to saved analyses on the dashboard, and the PDF names the periods they cover.
 
 The PDF prints each page under its title, with sections and containers laid out.
 
