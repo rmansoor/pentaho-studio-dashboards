@@ -29,6 +29,7 @@ import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.common.PluginTables;
 import org.pentaho.studio.render.AlertRule;
 import org.pentaho.studio.render.ChartImages;
+import org.pentaho.studio.render.RelativeDates;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.render.TableData;
 import org.pentaho.studio.render.TableRenderer;
@@ -400,10 +401,21 @@ public class DashboardRenderer {
             }
             file = copy;
           }
+          boolean dated = file.path( "exec" ).isObject() && !RelativeDates.of( file ).isEmpty();
+          if ( dated ) {
+            // its filters relative to today count back from this run's date (CWBA-407)
+            ObjectNode copy = file.deepCopy();
+            ( (ObjectNode) copy.path( "exec" ) ).put( RelativeDates.RUN_DATE, today.toString() );
+            file = copy;
+          }
           if ( dataAsOf == null ) {
             dataAsOf = new Date();
           }
           TableData t = tables.run( file, params );
+          if ( dated && t.subtitle != null && !t.subtitle.isBlank() ) {
+            // the periods it covers: "last 3 months" alone doesn't say which
+            cell.addElement( new Paragraph( t.subtitle, soft ) );
+          }
           if ( !inlineKind.isEmpty() ) {
             t = InlineWidgets.capCube( t, w );
           }
@@ -414,7 +426,11 @@ public class DashboardRenderer {
           if ( comparing ) {
             ObjectNode other = file.deepCopy();
             // (an inline chart's comparison runs the same checked snapshot over the other window)
-            other.set( "exec", PeriodRun.apply( snap, period.compare ) );
+            ObjectNode exec = PeriodRun.apply( snap, period.compare );
+            if ( dated ) {
+              exec.put( RelativeDates.RUN_DATE, today.toString() );
+            }
+            other.set( "exec", exec );
             TableData was = tables.run( other, params );
             boolean olap = "olap".equals( Json.text( snap.path( "period" ), "kind", "" ) );
             if ( kpiTile ) {

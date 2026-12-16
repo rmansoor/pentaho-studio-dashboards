@@ -3,6 +3,7 @@ package org.pentaho.studio.dashboards;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.pentaho.studio.render.RelativeDates;
 import org.pentaho.studio.util.Json;
 
 import java.math.BigDecimal;
@@ -181,10 +182,7 @@ final class MdxBuilder {
     if ( ref == null ) {
       throw new InlineTables.Invalid( "A date filter needs a date to count from." );
     }
-    String cur = text( f, "hierarchy" ) + "." + Periods.format( text( f, "dateFormat" ), ref );
-    String n = count( f );
-    String before = num( Math.max( 1, Math.floor( f.path( "count" ).asDouble() ) ) - 1 );
-    return f.path( "includeCurrent" ).asBoolean( false ) ? "{" + cur + ".Lag(" + before + ") : " + cur + "}" : "{" + cur + ".Lag(" + n + ") : " + cur + ".Lag(1)}";
+    return RelativeDates.set( f, ref );
   }
 
   private static String lastNSet( String set, JsonNode f, String measure ) throws InlineTables.Invalid {
@@ -853,10 +851,8 @@ final class MdxBuilder {
         return ( "top".equals( text( f, "mode" ) ) ? "Top" : "Bottom" ) + " " + num( f.path( "count" ).asDouble() ) + " " + caption + " by " + measureCaption.apply( text( f, "measure" ) );
       case "lastN":
         return ( "last".equals( text( f, "from" ) ) ? "Last" : "First" ) + " " + num( f.path( "count" ).asDouble() ) + " " + caption;
-      case "relativeDate": {
-        String asOf = text( f, "asOf" );
-        return caption + ": last " + num( f.path( "count" ).asDouble() ) + ( f.path( "includeCurrent" ).asBoolean( false ) ? "" : " before current" ) + ( asOf.isEmpty() ? "" : " as of " + asOf );
-      }
+      case "relativeDate":
+        return RelativeDates.describe( f );
       default: {
         Map<String, String> sym = Map.of( "GT", ">", "GTE", "\u2265", "LT", "<", "LTE", "\u2264", "EQ", "=", "NEQ", "\u2260" );
         String m = measureCaption.apply( text( f, "measure" ) );
@@ -985,6 +981,15 @@ final class MdxBuilder {
     }
     out.put( "filterText", list( texts, "; " ) );
     out.set( "filterParts", parts );
+    ArrayNode dates = Json.MAPPER.createArrayNode();
+    for ( JsonNode f : filterArray ) {
+      if ( "relativeDate".equals( text( f, "kind" ) ) ) {
+        dates.add( f.deepCopy() );
+      }
+    }
+    if ( !dates.isEmpty() ) {
+      out.set( "dates", dates );
+    }
     ArrayNode params = out.putArray( "params" );
     for ( ObjectNode f : own ) {
       if ( "members".equals( text( f, "kind" ) ) ) {

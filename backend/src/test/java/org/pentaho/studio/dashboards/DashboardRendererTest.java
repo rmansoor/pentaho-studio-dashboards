@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -154,5 +155,35 @@ class DashboardRendererTest {
     t.addRow( TableData.RowKind.TOTAL, new ArrayList<>( List.of( "Grand total", "16000.0" ) ),
       new ArrayList<>( java.util.Arrays.asList( "Grand total", 16000d ) ) );
     return t;
+  }
+
+  /** CWBA-407: the plugin that runs a saved analysis is told the run's date, and the PDF names the periods it used. */
+  @Test
+  void savedAnalysesCountBackFromTheRunsDate() throws Exception {
+    String file = "{\"kind\":\"analysis\",\"title\":\"A\",\"filters\":[{\"kind\":\"relativeDate\",\"hierarchy\":\"[Time]\",\"caption\":\"Month\",\"count\":3,\"includeCurrent\":true,"
+      + "\"dateFormat\":\"[yyyy].[M]\"}],\"exec\":{\"mdx\":\"SELECT\"}}";
+    java.util.List<JsonNode> ran = new java.util.ArrayList<>();
+    DashboardRenderer r = new DashboardRenderer( ( f, p ) -> {
+      ran.add( f );
+      TableData t = new TableData();
+      t.subtitle = "Month: last 3 (2026 10 to 2026 12)";
+      t.headers.add( "Territory" );
+      t.numeric.add( false );
+      t.keys.add( null );
+      t.labelColumns = 1;
+      t.view = "table";
+      t.addRow( TableData.RowKind.DATA, java.util.List.of( "EMEA" ), java.util.List.of( "EMEA" ) );
+      return t;
+    }, path -> Json.parse( path.endsWith( "plain.xview" ) ? "{\"kind\":\"analysis\",\"title\":\"B\",\"exec\":{\"mdx\":\"SELECT\"}}" : file ) );
+    r.today = java.time.LocalDate.of( 2026, 12, 16 );
+    String dash = "{\"version\":2,\"kind\":\"dashboard\",\"title\":\"D\",\"theme\":\"light\",\"rowHeight\":40,\"parameters\":[],\"pages\":[{\"id\":\"p1\",\"title\":\"P\",\"layouts\":{\"lg\":["
+      + "{\"i\":\"w1\",\"x\":0,\"y\":0,\"w\":6,\"h\":8},{\"i\":\"w2\",\"x\":6,\"y\":0,\"w\":6,\"h\":8}]}}],\"widgets\":["
+      + "{\"id\":\"w1\",\"type\":\"analysis\",\"title\":\"A\",\"path\":\"/a.xview\"},{\"id\":\"w2\",\"type\":\"analysis\",\"title\":\"B\",\"path\":\"/plain.xview\"}]}";
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    r.pdf( Json.parse( dash ), StudioParams.none(), out );
+    assertEquals( "2026-12-16", ran.get( 0 ).path( "exec" ).path( "runDate" ).asText() );
+    assertFalse( ran.get( 1 ).path( "exec" ).has( "runDate" ) );
+    String page = new com.lowagie.text.pdf.parser.PdfTextExtractor( new com.lowagie.text.pdf.PdfReader( out.toByteArray() ) ).getTextFromPage( 1 ).replace( "\n", " " );
+    assertEquals( 2, page.split( "Month: last 3", -1 ).length, "shown once, for the widget with a date filter: " + page );
   }
 }
