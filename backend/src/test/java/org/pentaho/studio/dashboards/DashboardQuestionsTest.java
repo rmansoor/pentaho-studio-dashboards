@@ -267,4 +267,93 @@ class DashboardQuestionsTest {
     assertEquals( Boolean.TRUE, s.view( true ).get( "askSendsData" ) );
     assertFalse( s.with( Json.parse( "{\"askSendsData\":false}" ) ).askSendsData );
   }
+
+  // ------------------------------------------------------------------ totals that don't exist (CWBA-417)
+
+  static final JsonNode TOTALS_CUBE = DashboardQuestions.catalog( Json.parse( "{\"catalog\":\"c\",\"cube\":\"Sales\",\"dimensions\":[{\"uniqueName\":\"[Markets]\",\"caption\":\"Markets\",\"hierarchies\":[{\"uniqueName\":\"[Markets]\",\"hasAll\":true,"
+    + "\"levels\":[{\"uniqueName\":\"[Markets].[Territory]\",\"caption\":\"Territory\",\"depth\":1}]}]}],\"measures\":[{\"uniqueName\":\"[Measures].[Sales]\",\"caption\":\"Sales\",\"aggregator\":\"SUM\"},"
+    + "{\"uniqueName\":\"[Measures].[Margin]\",\"caption\":\"Margin\",\"aggregator\":\"UNKNOWN\",\"calculated\":true},{\"uniqueName\":\"[Measures].[Price]\",\"caption\":\"Price\",\"aggregator\":\"AVG\"}]}" ) );
+
+  static String ask( String rows, String columns, String... measures ) {
+    return "{\"title\":\"t\",\"problem\":null,\"chart\":\"table\",\"rows\":[" + rows + "],\"columns\":[" + columns + "],\"measures\":[\"[Measures].[" + String.join( "]\",\"[Measures].[", measures )
+      + "]\"],\"filters\":[],\"latest\":null,\"top\":null}";
+  }
+
+  static JsonNode steps( String query, String columns, String rows, boolean truncated ) {
+    return Json.parse( "[{\"queries\":[{\"id\":\"q1\",\"query\":" + query + "}],\"results\":[{\"id\":\"q1\",\"columns\":" + columns + ",\"rows\":" + rows + ",\"truncated\":" + truncated + "}]}]" );
+  }
+
+  static final String TERRITORY = "\"[Markets].[Territory]\"";
+  static final JsonNode MARGINS = steps( ask( TERRITORY, "", "Margin" ), "[\"Row\",\"Margin\"]", "[[\"EMEA\",40],[\"NA\",30]]", false );
+
+  static String says( String text, String value, String op, String of, String column ) {
+    return "{\"action\":\"answer\",\"queries\":[],\"text\":\"" + text + "\",\"figures\":" + ( value == null ? "[]" : "[" + fig( value, op, of, column ) + "]" ) + ",\"problem\":null}";
+  }
+
+  static JsonNode next( JsonNode steps, String... answers ) throws Exception {
+    return DashboardQuestions.next( new Script( answers ), "What's the total margin?", TOTALS_CUBE, Json.parse( "{}" ), steps );
+  }
+
+  static final String WHY = "I can’t give a total of Margin by adding up its values: it’s worked out from other numbers, so the result would be wrong. Ask for Margin overall, and the cube can work it out.";
+
+  @Test
+  void theAssistantIsToldWhichMeasuresCantBeAddedUp() throws Exception {
+    Script m = new Script( says( "Margins differ.", null, null, null, null ) );
+    DashboardQuestions.next( m, "q", TOTALS_CUBE, Json.parse( "{}" ), MARGINS );
+    assertTrue( m.users.get( 0 ).contains( "Measures that can't be added up: Margin, Price\n" ), m.users.get( 0 ) );
+  }
+
+  @Test
+  void aTotalOfARatioIsNeverGivenAndTheAnswerSaysWhy() throws Exception {
+    for ( String wrong : List.of( says( "The total margin is 70.", "70", "total", "[]", "Margin" ), says( "Together 70.", "70", "sum", "[\"40\",\"30\"]", null ),
+      says( "EMEA has 57.14% of it.", "57.14", "share", "[\"40\"]", "Margin" ) ) ) {
+      JsonNode a = next( MARGINS, wrong );
+      assertEquals( "answer", a.path( "action" ).asText() );
+      assertEquals( wrong.contains( "share" ) ? WHY.replace( "a total of", "shares of" ) : WHY, a.path( "text" ).asText() );
+      assertEquals( 0, a.path( "figures" ).size() );
+    }
+    // an average by its own name
+    assertTrue( next( steps( ask( TERRITORY, "", "Price" ), "[\"Row\",\"Price\"]", "[[\"EMEA\",40],[\"NA\",30]]", false ), says( "70.", "70", "total", "[]", "Price" ) ).path( "text" ).asText().contains( "it’s an average" ) );
+  }
+
+  @Test
+  void aSecondTryMayAskTheCubeOrAnswerButNeverDropsTheReason() throws Exception {
+    String wrong = says( "The total margin is 70.", "70", "total", "[]", "Margin" );
+    String query = "{\"action\":\"query\",\"queries\":[{\"id\":\"q2\",\"query\":" + ask( "", "", "Margin" ) + "}],\"text\":\"\",\"figures\":[],\"problem\":null}";
+    assertEquals( "query", next( MARGINS, wrong, query ).path( "action" ).asText() );
+    // the figure is gone but not the number: replaced
+    assertEquals( WHY, next( MARGINS, wrong, says( "The total margin is 70.0.", null, null, null, null ) ).path( "text" ).asText() );
+    // an answer about something else keeps its words, and gains the reason
+    assertEquals( "EMEA leads NA.\n\n" + WHY, next( MARGINS, wrong, says( "EMEA leads NA.", null, null, null, null ) ).path( "text" ).asText() );
+    // the cube's own total, from a query without rows, needs no excuse
+    JsonNode both = Json.parse( "[" + MARGINS.get( 0 ) + "," + steps( ask( "", "", "Margin" ), "[\"\",\"Margin\"]", "[[\"\",36]]", false ).get( 0 ).toString().replace( "q1", "q2" ) + "]" );
+    assertEquals( "Margin is 36 overall.", next( both, wrong, says( "Margin is 36 overall.", "36", "value", "[]", null ).replace( "\"query\":\"q1\"", "\"query\":\"q2\"" ) ).path( "text" ).asText() );
+  }
+
+  @Test
+  void sumsAndOtherArithmeticWorkAsBefore() throws Exception {
+    JsonNode sales = steps( ask( TERRITORY, "", "Sales" ), "[\"Row\",\"Sales\"]", "[[\"EMEA\",40],[\"NA\",30]]", false );
+    assertEquals( "Sales are 70.", next( sales, says( "Sales are 70.", "70", "total", "[]", "Sales" ) ).path( "text" ).asText() );
+    assertEquals( "answer", next( MARGINS, says( "EMEA is 10 higher.", "10", "difference", "[\"40\",\"30\"]", null ) ).path( "action" ).asText() );
+    // several measures: each column goes by its own name
+    JsonNode two = steps( ask( TERRITORY, "", "Sales", "Margin" ), "[\"Row\",\"Sales\",\"Margin\"]", "[[\"EMEA\",400,4],[\"NA\",300,3]]", false );
+    assertEquals( "Sales are 700.", next( two, says( "Sales are 700.", "700", "total", "[]", "Sales" ) ).path( "text" ).asText() );
+    assertEquals( "Sales are 700.", next( two, says( "Sales are 700.", "700", "sum", "[\"400\",\"300\"]", null ) ).path( "text" ).asText() );
+    assertEquals( WHY, next( two, says( "Margins make 7.", "7", "sum", "[\"4\",\"3\"]", null ) ).path( "text" ).asText() );
+    // columns named by members only: they may hold either measure
+    JsonNode wide = steps( ask( "", TERRITORY, "Sales", "Margin" ), "[\"\",\"EMEA\",\"EMEA\"]", "[[\"\",400,4]]", false );
+    assertEquals( WHY, next( wide, says( "404.", "400", "total", "[]", "EMEA" ) ).path( "text" ).asText() );
+  }
+
+  @Test
+  void aTotalOfACutResultIsntGivenEither() throws Exception {
+    JsonNode cut = steps( ask( TERRITORY, "", "Sales" ), "[\"Row\",\"Sales\"]", "[[\"EMEA\",40],[\"NA\",30]]", true );
+    String text = next( cut, says( "Sales are 70.", "70", "total", "[]", "Sales" ) ).path( "text" ).asText();
+    assertTrue( text.startsWith( "I can’t give a total of Sales from that result: it has more rows than I can read" ), text );
+  }
+
+  @Test
+  void aCatalogThatDoesntSayCountsAsNotAddable() throws Exception {
+    assertTrue( DashboardQuestions.next( new Script( says( "Sales are 1960741.27.", "1960741.27", "total", "[]", "Sales" ) ), "q", CUBE, Json.parse( "{}" ), STEPS ).path( "text" ).asText().contains( "can’t give a total of Sales" ) );
+  }
 }

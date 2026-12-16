@@ -299,7 +299,7 @@ public class WidgetAssistantResource {
     }
     JsonNode catalog;
     try {
-      catalog = WidgetAssistant.cubeCatalog( describer.describe( "olap", source ) );
+      catalog = DashboardQuestions.catalog( describer.describe( "olap", source ) );
     } catch ( PluginQueries.Failure e ) {
       LOG.info( "Ask dashboard: refused " + who + " on " + named + ": the source couldn't be described (" + e.status + ")" );
       return e.status == 400 || e.status == 403 || e.status == 404

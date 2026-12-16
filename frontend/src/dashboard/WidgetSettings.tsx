@@ -5,7 +5,8 @@ import { useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Field, Modal, Select, Toggle, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
-import { CHART_TYPES } from '@studio/common/lib/chart';
+import { ChartTypeSelect } from '@studio/common/components/ChartTypeSelect';
+import { chartMeasures } from '@studio/common/lib/chart';
 import type { AnalysisSpec, BindingTarget, ContentParamMapping, KpiConfig, WidgetLink, ChartType, DashboardSpec, DashboardWidget, PromptControl, PromptSource, ReportSpec, WidgetBinding } from '@studio/common/lib/types';
 import { narrowingProblem, paramSources, wouldCycle } from './cascade';
 import { isAnalysis, isReport } from './links';
@@ -14,6 +15,7 @@ import { embedDecision, useEmbedHosts } from './embed';
 import { hasParameterDefinition, loadContentParams } from './contentParams';
 import { REFRESH_CHOICES, refreshLabel } from './refresh';
 import { kpiProblem, timeLevels } from './kpi';
+import { modelChartMeasures } from './modelChart';
 import { bindingWarnings } from './params';
 import { useSpecFile, useWidgetSpec } from './widgets';
 import { hasData } from './builder';
@@ -37,6 +39,24 @@ function useTargets(widget: DashboardWidget) {
     return [];
   }, [meta.data, model.data]);
 }
+
+/** "Show as": the saved view or another one; a type that can't show the widget's measures says so (CWBA-417). */
+function ViewSelect({ w, onChange }: { w: DashboardWidget; onChange: (v: ChartType | null) => void }) {
+  const model = !w.path && w.query?.kind === 'chart' ? w.query.spec : null;
+  const file = useWidgetSpec<AnalysisSpec>(model ? {} : w);
+  const meta = useCubeMeta(file.data?.catalog, file.data?.cube);
+  return (
+    <ChartTypeSelect<ChartType | ''>
+      table
+      extra={[{ value: '', label: 'As saved' }]}
+      value={w.viewOverride ?? ''}
+      current={model ? model.view : file.data?.view}
+      measures={model ? modelChartMeasures(model) : file.data ? chartMeasures(file.data, meta.data) : []}
+      onChange={(v) => onChange(v || null)}
+    />
+  );
+}
+
 const targetKey = (t: BindingTarget) => (t.kind === 'olapLevel' ? `o|${t.level}` : `m|${t.column}`);
 
 export function WidgetSettings({
@@ -91,7 +111,7 @@ export function WidgetSettings({
       {w.type === 'embed' && w.path && <ContentParamSettings w={w} patch={patch} paramNames={paramNames} dashboard={dashboard} />}
       {w.type === 'analysis' && (
         <Field label="Show as">
-          <Select value={w.viewOverride ?? ''} onChange={(v) => patch({ viewOverride: (v || null) as ChartType | null })} options={[{ value: '', label: 'As saved' }, ...CHART_TYPES.map((c) => ({ value: c.id, label: c.label }))]} />
+          <ViewSelect w={w} onChange={(viewOverride) => patch({ viewOverride })} />
         </Field>
       )}
       {w.type === 'analysis' && <InsightFields insight={w.insight} onChange={(insight) => patch({ insight })} />}

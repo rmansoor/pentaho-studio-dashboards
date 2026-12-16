@@ -32,6 +32,9 @@ final class DashboardQuestions {
   /** How a figure comes from its query: copied, worked out from named values, or from a whole column. */
   static final List<String> OPS = List.of( "value", "difference", "sum", "ratio", "percent", "percent_change", "share", "total", "max", "min" );
 
+  /** Ops that add a measure's values up, so that they only mean something for a sum or a count (CWBA-417). */
+  static final Set<String> ADDING = Set.of( "sum", "total", "share" );
+
   static final String INSTRUCTIONS = String.join( "\n",
     "You answer a business user's question about a dashboard built on an OLAP cube. The message lists the cube's levels",
     "and measures, the dashboard's widgets, the filters the viewer has set, and the results of the queries you asked for",
@@ -64,6 +67,10 @@ final class DashboardQuestions {
     "  when they matter (\"for EMEA in 2004\").",
     "- Only state numbers that the query results show. If the data can't answer the question, say so in text with",
     "  action \"answer\", and put what's missing in problem.",
+    "- Some measures can't be added up (averages, distinct counts, ratios); the message lists them. Never use op sum,",
+    "  total or share on them, and never state their values added up. For such a measure's total, ask a query with that",
+    "  measure and no rows or columns: the cube works it out. If you can't get it, say in text, in plain words, that the",
+    "  total can't be given and why.",
     "- Prefer one query that shows the comparison (for example months on the rows) to several narrow ones.",
     "- Highest, lowest, most, least, top, largest, smallest, biggest, peak: any such word in text needs a figure of op",
     "  \"max\" or \"min\" over every candidate (a whole result column, or a list of worked-out figures), or a query",
@@ -101,6 +108,15 @@ final class DashboardQuestions {
     StringBuilder sb = new StringBuilder();
     sb.append( "Question: " ).append( question.trim() ).append( "\n\n" );
     sb.append( WidgetAssistant.catalogText( catalog ) );
+    List<String> cannot = new java.util.ArrayList<>();
+    catalog.path( "measures" ).forEach( m -> {
+      if ( !m.path( "adds" ).asBoolean( false ) ) {
+        cannot.add( Json.text( m, "caption", Json.text( m, "u", "" ) ) );
+      }
+    } );
+    if ( !cannot.isEmpty() ) {
+      sb.append( "Measures that can't be added up: " ).append( String.join( ", ", cannot ) ).append( '\n' );
+    }
     sb.append( "\nDashboard: " ).append( clip( Json.text( context, "title", "" ), 200 ) ).append( '\n' );
     if ( context.path( "widgets" ).size() > 0 ) {
       sb.append( "Widgets:\n" );
@@ -178,6 +194,7 @@ final class DashboardQuestions {
     }
     boolean last = steps.size() == MAX_STEPS;
     String error = null;
+    NotAddable refused = null;
     for ( int attempt = 0; attempt < 2; attempt++ ) {
       String text = model.complete( INSTRUCTIONS, message( question, catalog, context, steps, last, error ), schema( catalog ) );
       try {
@@ -187,9 +204,15 @@ final class DashboardQuestions {
         } catch ( RuntimeException e ) {
           throw new WidgetAssistant.Unusable( "The step couldn't be read as JSON." );
         }
-        check( step, names, steps, last );
-        return step;
+        check( step, names, steps, last, catalog );
+        return refused == null ? step : explained( step, refused, steps );
       } catch ( WidgetAssistant.Unusable e ) {
+        if ( e instanceof NotAddable n ) {
+          refused = n;
+        }
+        if ( attempt == 1 && refused != null ) {
+          return refusal( refused );
+        }
         if ( attempt == 1 ) {
           throw e;
         }
@@ -200,7 +223,7 @@ final class DashboardQuestions {
   }
 
   /** A step is usable when its queries name only the cube's own fields, and its answer's figures are query results. */
-  static void check( JsonNode step, WidgetAssistant.Names names, JsonNode steps, boolean last ) throws WidgetAssistant.Unusable {
+  static void check( JsonNode step, WidgetAssistant.Names names, JsonNode steps, boolean last, JsonNode catalog ) throws WidgetAssistant.Unusable {
     String action = Json.text( step, "action", "" );
     if ( "query".equals( action ) ) {
       if ( last ) {
@@ -239,6 +262,10 @@ final class DashboardQuestions {
       if ( r == null ) {
         throw new WidgetAssistant.Unusable( "Figure \"" + clip( Json.text( f, "label", "" ), 60 ) + "\" names query " + clip( q, 40 ) + ", which returned no results." );
       }
+      NotAddable no = notAddable( f, r, query( steps, q ), catalog );
+      if ( no != null ) {
+        throw no;
+      }
       String problem = overFigures( f ) ? overList( f, figures ) : backed( f, r );
       if ( problem != null ) {
         throw new WidgetAssistant.Unusable( "Figure \"" + clip( Json.text( f, "label", "" ), 60 ) + "\" (" + clip( value, 40 ) + ") from query " + q + ": " + problem );
@@ -249,6 +276,168 @@ final class DashboardQuestions {
       throw new WidgetAssistant.Unusable( "The answer says \"" + word + "\" but nothing backs it: add a figure of op max or min over every"
         + " candidate (a result column, or a list of figures), or ask a query with top N first." );
     }
+  }
+
+  // ------------------------------------------------------------------ totals that don't exist (CWBA-417)
+
+  /** A figure that adds up what can't be added up: {@code plain} is the reason as the viewer reads it. */
+  static final class NotAddable extends WidgetAssistant.Unusable {
+    private static final long serialVersionUID = 1L;
+    final String plain;
+    final String measure;
+    /** The added-up number the answer gave, which must not come back in its text. */
+    final String value;
+
+    NotAddable( String message, String plain, String measure, String value ) {
+      super( message );
+      this.plain = plain;
+      this.measure = measure;
+      this.value = value;
+    }
+  }
+
+  /** The cube's names as for the widget assistant, with whether each measure's values may be added up, and what it is. */
+  static JsonNode catalog( JsonNode meta ) {
+    JsonNode catalog = WidgetAssistant.cubeCatalog( meta );
+    Map<String, JsonNode> byName = new LinkedHashMap<>();
+    meta.path( "measures" ).forEach( m -> byName.put( Json.text( m, "uniqueName", "" ), m ) );
+    for ( JsonNode m : catalog.path( "measures" ) ) {
+      JsonNode of = byName.get( Json.text( m, "u", "" ) );
+      String aggregator = of == null ? "" : Json.text( of, "aggregator", "" ).toUpperCase( java.util.Locale.ROOT );
+      String is = switch ( aggregator ) {
+        case "AVG" -> "it's an average";
+        case "MIN" -> "it's a lowest value";
+        case "MAX" -> "it's a highest value";
+        default -> of != null && of.path( "calculated" ).asBoolean( false ) ? "it's worked out from other numbers" : "it isn't a plain sum or count";
+      };
+      ( (com.fasterxml.jackson.databind.node.ObjectNode) m ).put( "adds", "SUM".equals( aggregator ) || "COUNT".equals( aggregator ) ).put( "is", is );
+    }
+    return catalog;
+  }
+
+  /** The query an earlier step ran under this id. */
+  private static JsonNode query( JsonNode steps, String id ) {
+    for ( JsonNode s : steps ) {
+      for ( JsonNode q : s.path( "queries" ) ) {
+        if ( id.equals( Json.text( q, "id", "" ) ) ) {
+          return q.path( "query" );
+        }
+      }
+    }
+    return Json.MAPPER.missingNode();
+  }
+
+  /**
+   * Why a figure may not add its values up, or null when it may (or doesn't). A column holds the query's only measure,
+   * or the measure it's named after; when neither says, every measure of the query has to add up. For op sum, no column
+   * holding one of its values may be a measure that doesn't. A total or share of a result that was cut short is refused
+   * too: the rows shown aren't all there are.
+   */
+  static NotAddable notAddable( JsonNode figure, JsonNode result, JsonNode query, JsonNode catalog ) {
+    String op = Json.text( figure, "op", "value" );
+    if ( !ADDING.contains( op ) ) {
+      return null;
+    }
+    String value = Json.text( figure, "value", "" );
+    JsonNode cols = result.path( "columns" );
+    String column = Json.text( figure, "column", "" ).trim();
+    for ( int j = 0; j < cols.size(); j++ ) {
+      String name = cols.get( j ).asText( "" ).trim();
+      boolean uses = false;
+      if ( "sum".equals( op ) ) {
+        for ( JsonNode v : figure.path( "of" ) ) {
+          uses |= returned( v.asText( "" ), result, j );
+        }
+      } else {
+        uses = name.equalsIgnoreCase( column );
+      }
+      JsonNode m = uses ? cannotAdd( name, query, catalog ) : null;
+      if ( m != null ) {
+        String caption = Json.text( m, "caption", Json.text( m, "u", "That measure" ) );
+        return new NotAddable( "op " + op + " adds up " + caption + ", which can't be added up (" + Json.text( m, "is", "it isn't a plain sum or count" )
+          + "). Ask a query with " + caption + " and no rows or columns for its total, or say in plain words why the total can't be given.",
+          "I can’t give " + ( "share".equals( op ) ? "shares" : "a total" ) + " of " + caption + " by adding up its values: " + Json.text( m, "is", "it isn't a plain sum or count" ).replace( "'", "’" )
+            + ", so the result would be wrong. Ask for " + caption + " overall, and the cube can work it out.", caption, value );
+      }
+      if ( uses && !"sum".equals( op ) && result.path( "truncated" ).asBoolean( false ) ) {
+        return new NotAddable( "op " + op + " needs every row, and that query returned more than it shows. Ask a query without rows for the total.",
+          "I can’t give " + ( "share".equals( op ) ? "shares" : "a total" ) + " of " + name + " from that result: it has more rows than I can read, so the number would be too low. Ask for "
+            + name + " overall, and the cube can work it out.", name, value );
+      }
+    }
+    return null;
+  }
+
+  /** The measure that keeps a result column from being added up, or null when the column adds up. */
+  private static JsonNode cannotAdd( String column, JsonNode query, JsonNode catalog ) {
+    List<JsonNode> measures = new java.util.ArrayList<>();
+    for ( JsonNode u : query.path( "measures" ) ) {
+      JsonNode found = null;
+      for ( JsonNode m : catalog.path( "measures" ) ) {
+        if ( u.asText( "" ).equals( Json.text( m, "u", "" ) ) ) {
+          found = m;
+        }
+      }
+      measures.add( found == null ? Json.MAPPER.createObjectNode().put( "u", u.asText( "" ) ) : found );
+    }
+    if ( measures.isEmpty() ) {
+      return Json.MAPPER.createObjectNode().put( "caption", column );
+    }
+    for ( JsonNode m : measures ) {
+      if ( measures.size() == 1 || column.equalsIgnoreCase( Json.text( m, "caption", "" ).trim() ) ) {
+        return m.path( "adds" ).asBoolean( false ) ? null : m;
+      }
+    }
+    return measures.stream().filter( m -> !m.path( "adds" ).asBoolean( false ) ).findFirst().orElse( null );
+  }
+
+  /** The answer when the assistant can't do without a total that doesn't exist: the reason, and what to ask instead. */
+  private static JsonNode refusal( NotAddable no ) {
+    com.fasterxml.jackson.databind.node.ObjectNode step = Json.MAPPER.createObjectNode();
+    step.put( "action", "answer" ).put( "text", no.plain ).putNull( "problem" );
+    step.putArray( "queries" );
+    step.putArray( "figures" );
+    return step;
+  }
+
+  /**
+   * The assistant's second try, after a total it may not give. More queries are fine, and so is an answer that has the
+   * measure's total from the cube (a query without rows or columns). Any other answer says why the total is missing,
+   * and one that still writes the refused number is replaced by the reason.
+   */
+  private static JsonNode explained( JsonNode step, NotAddable no, JsonNode steps ) {
+    if ( !"answer".equals( Json.text( step, "action", "" ) ) ) {
+      return step;
+    }
+    String text = Json.text( step, "text", "" );
+    if ( mentions( text, no.value ) ) {
+      return refusal( no );
+    }
+    for ( JsonNode f : step.path( "figures" ) ) {
+      JsonNode q = query( steps, Json.text( f, "query", "" ) );
+      if ( "value".equals( Json.text( f, "op", "value" ) ) && q.path( "measures" ).size() > 0 && q.path( "rows" ).size() == 0 && q.path( "columns" ).size() == 0 ) {
+        return step;
+      }
+    }
+    com.fasterxml.jackson.databind.node.ObjectNode out = step.deepCopy();
+    return out.put( "text", text.trim() + "\n\n" + no.plain );
+  }
+
+  /** Whether a text writes a number: the same one, or it rounded to the decimals the text gives. */
+  static boolean mentions( String text, String value ) {
+    Double want = number( value );
+    if ( want == null ) {
+      return false;
+    }
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile( "\\d[\\d,]*(?:\\.\\d+)?" ).matcher( text );
+    while ( m.find() ) {
+      String n = m.group().replace( ",", "" );
+      Double got = number( n );
+      if ( got != null && matches( n, got, Math.abs( want ) ) ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -333,6 +522,11 @@ final class DashboardQuestions {
 
   /** Whether a figure is one of a result's numbers: the same number, or the number rounded to the figure's decimals. */
   static boolean returned( String figure, JsonNode result ) {
+    return returned( figure, result, -1 );
+  }
+
+  /** The same in one column of the result ({@code -1}: any). */
+  private static boolean returned( String figure, JsonNode result, int only ) {
     Double want = number( figure );
     if ( want == null ) {
       return false;
@@ -341,7 +535,11 @@ final class DashboardQuestions {
     int dot = plain.indexOf( '.' );
     int decimals = dot < 0 ? 0 : plain.length() - dot - 1;
     for ( JsonNode row : result.path( "rows" ) ) {
-      for ( JsonNode cell : row ) {
+      for ( int j = 0; j < row.size(); j++ ) {
+        if ( only >= 0 && j != only ) {
+          continue;
+        }
+        JsonNode cell = row.get( j );
         Double v = cell.isNumber() ? Double.valueOf( cell.asDouble() ) : number( cell.asText( "" ) );
         if ( v == null ) {
           continue;

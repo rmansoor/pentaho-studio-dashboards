@@ -1,10 +1,11 @@
 import { X } from 'lucide-react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { Spinner, Toggle, cx, inputCls } from '@studio/common/components/ui';
-import { CHART_TYPES, PALETTES } from '@studio/common/lib/chart';
+import { ChartTypeSelect } from '@studio/common/components/ChartTypeSelect';
+import { PALETTES } from '@studio/common/lib/chart';
 import type { ChartType, ModelChartSpec } from '@studio/common/lib/types';
 import { NO_ACCESS, isNoAccess } from './builder';
-import { AGGS, CHART_POINTS, drawingSpec, measureKey, setEncoding, useModelChart } from './modelChart';
+import { AGGS, CHART_POINTS, drawingSpec, measureKey, modelChartMeasures, setEncoding, useModelChart } from './modelChart';
 import type { ModelField } from './tableSpec';
 import { modelShape } from './fieldStart';
 import { SuggestedViews } from './SuggestedViews';
@@ -78,9 +79,7 @@ export function ChartSettings({ chart, setChart, fields }: { chart: ModelChartSp
         <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Look</h3>
         <SuggestedViews shape={modelShape(chart)} current={chart.view} onPick={(view) => setChart({ ...chart, view })} />
         <label className="block text-xs">Chart type
-          <select className={sel} aria-label="Chart type" value={chart.view} onChange={(e) => setChart({ ...chart, view: e.target.value as ChartType })}>
-            {CHART_TYPES.filter((c) => c.id !== 'table').map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-          </select>
+          <ChartTypeSelect<ChartType> className={sel} value={chart.view} measures={modelChartMeasures(chart)} onChange={(view) => setChart({ ...chart, view })} />
         </label>
         <label className="block text-xs">Colours
           <select className={sel} aria-label="Colours" value={chart.options.palette} onChange={(e) => set({ palette: e.target.value })}>
