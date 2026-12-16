@@ -3,6 +3,7 @@ package org.pentaho.studio.dashboards;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.pentaho.studio.render.RelativeDates;
 import org.pentaho.studio.util.Json;
 
 import java.math.BigDecimal;
@@ -158,12 +159,6 @@ final class MdxBuilder {
       }
       case "contains":
         return "Filter(" + all + ", InStr(" + cur + ".Caption, " + mdxString( text( f, "text" ) ) + ") " + ( f.path( "negate" ).asBoolean( false ) ? "=" : ">" ) + " 0)";
-      case "topN":
-        return ( "top".equals( text( f, "mode" ) ) ? "TopCount" : "BottomCount" ) + "(" + all + ", " + count( f ) + ", " + text( f, "measure" ) + ")";
-      case "measure":
-        return "Filter(" + all + ", " + measureCondition( text( f, "measure" ), text( f, "op" ), f.path( "values" ) ) + ")";
-      case "lastN":
-        return lastNSet( all, f );
       default:
         return relativeDateSet( f, today );
     }
@@ -187,14 +182,11 @@ final class MdxBuilder {
     if ( ref == null ) {
       throw new InlineTables.Invalid( "A date filter needs a date to count from." );
     }
-    String cur = text( f, "hierarchy" ) + "." + Periods.format( text( f, "dateFormat" ), ref );
-    String n = count( f );
-    String before = num( Math.max( 1, Math.floor( f.path( "count" ).asDouble() ) ) - 1 );
-    return f.path( "includeCurrent" ).asBoolean( false ) ? "{" + cur + ".Lag(" + before + ") : " + cur + "}" : "{" + cur + ".Lag(" + n + ") : " + cur + ".Lag(1)}";
+    return RelativeDates.set( f, ref );
   }
 
-  private static String lastNSet( String set, JsonNode f ) throws InlineTables.Invalid {
-    return ( "last".equals( text( f, "from" ) ) ? "Tail" : "Head" ) + "(Filter(" + set + ", NOT IsEmpty(" + text( f, "measure" ) + ")), " + count( f ) + ")";
+  private static String lastNSet( String set, JsonNode f, String measure ) throws InlineTables.Invalid {
+    return ( "last".equals( text( f, "from" ) ) ? "Tail" : "Head" ) + "(Filter(" + set + ", NOT IsEmpty(" + measure + ")), " + count( f ) + ")";
   }
 
   private static final Map<String, String> OPS = Map.of( "GT", ">", "GTE", ">=", "LT", "<", "LTE", "<=", "EQ", "=", "NEQ", "<>" );
@@ -220,7 +212,7 @@ final class MdxBuilder {
     }
   }
 
-  private static List<Group> groupByHierarchy( JsonNode fields, ToIntFunction<String> depthOf ) {
+  private static List<Group> groupByHierarchy( Iterable<JsonNode> fields, ToIntFunction<String> depthOf ) {
     List<Group> out = new ArrayList<>();
     for ( JsonNode f : fields ) {
       Group g = null;
@@ -242,59 +234,389 @@ final class MdxBuilder {
     return out;
   }
 
-  private static String hierarchySet( Group g, JsonNode filters, ToIntFunction<String> depthOf, LocalDate today ) throws InlineTables.Invalid {
-    String d = text( g.deepest, "level" );
-    String set = d + ".Members";
-    for ( JsonNode f : filters ) {
-      if ( !g.hierarchy.equals( text( f, "hierarchy" ) ) ) {
-        continue;
-      }
-      boolean sameLevel = text( f, "level" ).equals( d );
-      String anc = sameLevel ? g.hierarchy + ".CurrentMember" : "Ancestor(" + g.hierarchy + ".CurrentMember, " + text( f, "level" ) + ")";
-      boolean include = "include".equals( text( f, "mode" ) );
-      if ( depthOf.applyAsInt( text( f, "level" ) ) > depthOf.applyAsInt( d ) ) {
-        // a filter on a level below what is shown keeps axis members that have a matching descendant
-        set = "Filter(" + set + ", Count(Intersect(Descendants(" + g.hierarchy + ".CurrentMember, " + text( f, "level" ) + "), " + filteredLevelSet( f, today ) + ")) > 0)";
-        continue;
-      }
-      switch ( text( f, "kind" ) ) {
-        case "members":
-          set = include ? "Intersect(" + set + ", Descendants(" + filterMemberSet( f ) + ", " + d + "))" : "Except(" + set + ", Descendants(" + filterMemberSet( f ) + ", " + d + "))";
-          break;
-        case "captions": {
-          String cond = captionCondition( f, anc );
-          set = include ? "Filter(" + set + ", " + cond + ")" : "Filter(" + set + ", NOT (" + cond + "))";
-          break;
+  // ------------------------------------------------------------------ filters in one order (filterSets in mdx.ts)
+
+  /** When a filter applies: members, text and dates; then first / last N; then measure conditions; then top / bottom N. */
+  private static int stage( JsonNode f ) {
+    return switch ( text( f, "kind" ) ) {
+      case "lastN" -> 1;
+      case "measure" -> 2;
+      case "topN" -> 3;
+      default -> 0;
+    };
+  }
+
+  /** Tells two rankings of the same stage and level apart, so that their order doesn't depend on which was added first. */
+  private static String rankKey( JsonNode f ) throws InlineTables.Invalid {
+    switch ( text( f, "kind" ) ) {
+      case "topN":
+        return text( f, "mode" ) + "|" + text( f, "measure" );
+      case "lastN":
+        return text( f, "from" ) + "|" + text( f, "measure" );
+      case "measure": {
+        List<String> values = new ArrayList<>();
+        for ( JsonNode v : f.path( "values" ) ) {
+          values.add( num( v.asDouble() ) );
         }
-        case "contains":
-          set = "Filter(" + set + ", InStr(" + anc + ".Caption, " + mdxString( text( f, "text" ) ) + ") " + ( f.path( "negate" ).asBoolean( false ) ? "=" : ">" ) + " 0)";
-          break;
-        case "measure":
-          set = sameLevel ? "Filter(" + set + ", " + measureCondition( text( f, "measure" ), text( f, "op" ), f.path( "values" ) ) + ")"
-            : "Filter(" + set + ", " + measureCondition( "(" + anc + ", " + text( f, "measure" ) + ")", text( f, "op" ), f.path( "values" ) ) + ")";
-          break;
-        case "relativeDate":
-          set = "Intersect(" + set + ", Descendants(" + relativeDateSet( f, today ) + ", " + d + "))";
-          break;
-        case "lastN":
-          set = sameLevel ? lastNSet( set, f ) : "Intersect(" + set + ", Descendants(" + filteredLevelSet( f, today ) + ", " + d + "))";
-          break;
-        case "topN":
-          set = sameLevel ? ( "top".equals( text( f, "mode" ) ) ? "TopCount" : "BottomCount" ) + "(" + set + ", " + count( f ) + ", " + text( f, "measure" ) + ")"
-            : "Intersect(" + set + ", Descendants(" + filteredLevelSet( f, today ) + ", " + d + "))";
-          break;
-        default:
-          break;
+        return text( f, "op" ) + "|" + text( f, "measure" ) + "|" + list( values, "|" );
       }
+      default:
+        return "";
     }
-    JsonNode sortField = null;
-    for ( JsonNode l : g.levels ) {
-      if ( !l.path( "sort" ).isMissingNode() && !l.path( "sort" ).isNull() && !l.path( "sort" ).asText().isEmpty() ) {
-        sortField = l;
-        break;
+  }
+
+  /**
+   * The sets a report's filters make (CWBA-409), the same as filterSets in mdx.ts, whose comment says which filters a
+   * ranking sees. Both number their calculated members as they come up, so they must ask in the same order.
+   */
+  private static final class FilterSets {
+    private final JsonNode filters;
+    private final JsonNode measures;
+    private final ToIntFunction<String> depthOf;
+    private final LocalDate today;
+    private final List<Group> colGroups;
+    private final List<Group> onAxis = new ArrayList<>();
+    private final List<Group> shown = new ArrayList<>();
+    private final List<Group> groups = new ArrayList<>();
+    private final Set<String> noAll = new LinkedHashSet<>();
+    private final JsonNode window;
+    private final String free;
+    /** The WITH sets and members the sets use; complete once they have all been asked for. */
+    final List<String> definitions = new ArrayList<>();
+    private final Map<String, String> shared = new LinkedHashMap<>();
+    private final Map<String, String> named = new LinkedHashMap<>();
+
+    FilterSets( JsonNode spec, List<Group> rowGroups, List<Group> colGroups, ToIntFunction<String> depthOf, LocalDate today, InlineCharts.Cube cube, JsonNode totalsOf ) {
+      this.filters = spec.path( "filters" );
+      this.measures = spec.path( "measures" );
+      this.depthOf = depthOf;
+      this.today = today;
+      this.colGroups = colGroups;
+      onAxis.addAll( rowGroups );
+      onAxis.addAll( colGroups );
+      shown.addAll( onAxis );
+      shown.addAll( groupByHierarchy( totalsOf, depthOf ) );
+      List<JsonNode> off = new ArrayList<>();
+      filters.forEach( f -> {
+        if ( !isShown( text( f, "hierarchy" ) ) ) {
+          off.add( f );
+        }
+      } );
+      groups.addAll( shown );
+      groups.addAll( groupByHierarchy( off, depthOf ) );
+      JsonNode limited = Json.MAPPER.missingNode();
+      Set<String> compared = new LinkedHashSet<>();
+      for ( JsonNode m : measures ) {
+        if ( limited.isMissingNode() && m.path( "window" ).isObject() ) {
+          limited = m.path( "window" );
+        }
+        if ( m.path( "trend" ).isObject() ) {
+          compared.add( text( m.path( "trend" ), "hierarchy" ) );
+        }
       }
+      window = limited;
+      String unused = null;
+      for ( Map.Entry<String, Boolean> h : cube.hasAll.entrySet() ) {
+        if ( !h.getValue() ) {
+          if ( !"[Measures]".equals( h.getKey() ) ) {
+            noAll.add( h.getKey() );
+          }
+        } else if ( unused == null && group( groups, h.getKey() ) == null && !compared.contains( h.getKey() ) ) {
+          unused = h.getKey();
+        }
+      }
+      free = unused;
     }
-    return sortField != null ? "Order(" + set + ", " + g.hierarchy + ".CurrentMember.Caption, " + text( sortField, "sort" ) + ")" : "Hierarchize(" + set + ")";
+
+    private static Group group( List<Group> in, String hierarchy ) {
+      for ( Group g : in ) {
+        if ( g.hierarchy.equals( hierarchy ) ) {
+          return g;
+        }
+      }
+      return null;
+    }
+
+    private boolean isShown( String hierarchy ) {
+      return group( shown, hierarchy ) != null;
+    }
+
+    private static String deepest( Group g ) {
+      return text( g.deepest, "level" );
+    }
+
+    private int depth( JsonNode f ) {
+      return depthOf.applyAsInt( text( f, "level" ) );
+    }
+
+    private static double times( JsonNode f ) {
+      return stage( f ) == 1 || stage( f ) == 3 ? Math.max( 1, Math.floor( f.path( "count" ).asDouble() ) ) : 0;
+    }
+
+    private List<JsonNode> ordered( String hierarchy ) throws InlineTables.Invalid {
+      List<JsonNode> own = new ArrayList<>();
+      Map<JsonNode, String> keys = new java.util.IdentityHashMap<>();
+      for ( JsonNode f : filters ) {
+        if ( hierarchy.equals( text( f, "hierarchy" ) ) ) {
+          own.add( f );
+          keys.put( f, rankKey( f ) );
+        }
+      }
+      own.sort( ( a, b ) -> {
+        if ( stage( a ) != stage( b ) ) {
+          return stage( a ) - stage( b );
+        }
+        if ( stage( a ) == 0 ) {
+          return 0; // these only narrow a set: any order gives the same one
+        }
+        int d = depth( a ) - depth( b );
+        int n = d != 0 ? d : Double.compare( times( b ), times( a ) );
+        return n != 0 ? n : keys.get( a ).compareTo( keys.get( b ) );
+      } );
+      return own;
+    }
+
+    /** A named set for one that a query repeats; never the same one on an axis and in WHERE (see share in mdx.ts). */
+    private String share( String set, boolean inWhere ) {
+      String key = inWhere + "|" + set;
+      String name = shared.get( key );
+      if ( name == null ) {
+        name = "[__s" + ( shared.size() + 1 ) + "]";
+        shared.put( key, name );
+        definitions.add( "SET " + name + " AS " + set );
+      }
+      return name;
+    }
+
+    /** The calculated member that aggregates these sets, on {@code host}; the same sets share one. */
+    private String aggregate( String host, List<String> sets ) {
+      String body = "Aggregate(" + crossJoin( sets ) + ")";
+      String key = host + "|" + body;
+      String name = named.get( key );
+      if ( name == null ) {
+        name = host + ".[__f" + ( named.size() + 1 ) + "]";
+        named.put( key, name );
+        definitions.add( "MEMBER " + name + " AS " + body + ", SOLVE_ORDER = -12" );
+      }
+      return name;
+    }
+
+    /** What narrows a value besides its own member: other hierarchies' filters, and {@code own}, its shown descendants. */
+    private List<String> beside( List<Group> others, List<List<JsonNode>> theirs, String own, boolean inWhere ) throws InlineTables.Invalid {
+      List<String> direct = new ArrayList<>();
+      List<String> sets = new ArrayList<>();
+      String first = null;
+      for ( int i = 0; i < others.size(); i++ ) {
+        Group g = others.get( i );
+        List<JsonNode> fs = theirs.get( i );
+        String set = null;
+        if ( !text( window, "set" ).isEmpty() && g.hierarchy.equals( text( window, "hierarchy" ) ) && isShown( g.hierarchy )
+          && fs.stream().anyMatch( f -> text( f, "id" ).equals( text( window, "filter" ) ) ) ) {
+          set = text( window, "set" );
+        } else if ( ( free != null || own == null ) && fs.size() == 1 && "members".equals( text( fs.get( 0 ), "kind" ) ) && "include".equals( text( fs.get( 0 ), "mode" ) ) && text( fs.get( 0 ), "param" ).isEmpty()
+          && fs.get( 0 ).path( "members" ).size() == 1 && text( fs.get( 0 ), "level" ).equals( deepest( g ) ) ) {
+          String one = memberSet( fs.get( 0 ).path( "members" ), g.hierarchy );
+          direct.add( one.substring( 1, one.length() - 1 ) );
+        } else if ( !fs.isEmpty() ) {
+          set = apply( g.hierarchy, deepest( g ), fs, inWhere );
+          if ( fs.stream().anyMatch( f -> stage( f ) > 0 ) ) {
+            set = share( set, inWhere );
+          }
+        } else if ( noAll.contains( g.hierarchy ) ) {
+          set = deepest( g ) + ".Members";
+        }
+        if ( set != null ) {
+          first = first == null ? g.hierarchy : first;
+          sets.add( set );
+        }
+      }
+      String host = free != null ? free : first;
+      if ( host == null || sets.isEmpty() && own == null ) {
+        return direct;
+      }
+      List<String> parts = new ArrayList<>();
+      if ( own != null ) {
+        parts.add( own );
+      }
+      parts.addAll( sets );
+      if ( free != null ) {
+        parts.add( "{Ancestor(" + free + ".DefaultMember, " + free + ".Levels(0))}" );
+      }
+      direct.add( aggregate( host, parts ) );
+      return direct;
+    }
+
+    /** A measure that works out its own periods is read without that hierarchy's filter. */
+    private String ownPeriods( String measure ) {
+      for ( JsonNode m : measures ) {
+        if ( !"base".equals( text( m, "kind" ) ) && measureName( m ).equals( measure ) ) {
+          return m.path( "window" ).isObject() ? text( m.path( "window" ), "hierarchy" ) : m.path( "trend" ).isObject() ? text( m.path( "trend" ), "hierarchy" ) : null;
+        }
+      }
+      return null;
+    }
+
+    private List<String> before( String h, JsonNode f, String own, boolean inWhere ) throws InlineTables.Invalid {
+      String skip = ownPeriods( text( f, "measure" ) );
+      List<Group> others = new ArrayList<>();
+      List<List<JsonNode>> theirs = new ArrayList<>();
+      for ( Group g : groups ) {
+        if ( g.hierarchy.equals( h ) || g.hierarchy.equals( skip ) || !isShown( g.hierarchy ) && group( onAxis, h ) != null ) {
+          continue;
+        }
+        List<JsonNode> fs = ordered( g.hierarchy );
+        if ( !( isShown( h ) && !isShown( g.hierarchy ) ) ) {
+          boolean chosenOnly = isShown( g.hierarchy ) && !isShown( h );
+          fs.removeIf( x -> chosenOnly ? stage( x ) != 0 : stage( x ) >= stage( f ) );
+        }
+        others.add( g );
+        theirs.add( fs );
+      }
+      return beside( others, theirs, own, inWhere );
+    }
+
+    private static String value( List<String> context, String also, String measure ) {
+      List<String> parts = new ArrayList<>( context );
+      if ( also != null ) {
+        parts.add( also );
+      }
+      parts.add( measure );
+      return parts.size() > 1 ? "(" + list( parts, ", " ) + ")" : measure;
+    }
+
+    private static String rank( String set, JsonNode f, String value ) throws InlineTables.Invalid {
+      return switch ( text( f, "kind" ) ) {
+        case "topN" -> ( "top".equals( text( f, "mode" ) ) ? "TopCount" : "BottomCount" ) + "(" + set + ", " + count( f ) + ", " + value + ")";
+        case "lastN" -> lastNSet( set, f, value );
+        default -> "Filter(" + set + ", " + measureCondition( value, text( f, "op" ), f.path( "values" ) ) + ")";
+      };
+    }
+
+    /** The members of {@code g} that its filters leave, worked out once when that takes a measure. */
+    private String filtered( Group g, boolean inWhere ) throws InlineTables.Invalid {
+      List<JsonNode> fs = ordered( g.hierarchy );
+      String set = apply( g.hierarchy, deepest( g ), fs, inWhere );
+      return fs.stream().anyMatch( f -> stage( f ) > 0 ) ? share( set, inWhere ) : set;
+    }
+
+    /** Members of level {@code d} that pass these filters on {@code h}, in this order. */
+    private String apply( String h, String d, List<JsonNode> fs, boolean inWhere ) throws InlineTables.Invalid {
+      String cur = h + ".CurrentMember";
+      int shownDepth = depthOf.applyAsInt( d );
+      String set = d + ".Members";
+      for ( int i = 0; i < fs.size(); i++ ) {
+        JsonNode f = fs.get( i );
+        String level = text( f, "level" );
+        String anc = level.equals( d ) ? cur : "Ancestor(" + cur + ", " + level + ")";
+        boolean below = depth( f ) > shownDepth;
+        boolean above = depth( f ) < shownDepth;
+        if ( stage( f ) == 0 ) {
+          boolean include = "include".equals( text( f, "mode" ) );
+          if ( below ) {
+            set = "Filter(" + set + ", Count(Intersect(Descendants(" + cur + ", " + level + "), " + filteredLevelSet( f, today ) + ")) > 0)";
+            continue;
+          }
+          switch ( text( f, "kind" ) ) {
+            case "members":
+              set = ( include ? "Intersect" : "Except" ) + "(" + set + ", Descendants(" + filterMemberSet( f ) + ", " + d + "))";
+              break;
+            case "captions": {
+              String cond = captionCondition( f, anc );
+              set = include ? "Filter(" + set + ", " + cond + ")" : "Filter(" + set + ", NOT (" + cond + "))";
+              break;
+            }
+            case "contains":
+              set = "Filter(" + set + ", InStr(" + anc + ".Caption, " + mdxString( text( f, "text" ) ) + ") " + ( f.path( "negate" ).asBoolean( false ) ? "=" : ">" ) + " 0)";
+              break;
+            case "relativeDate":
+              set = "Intersect(" + set + ", Descendants(" + relativeDateSet( f, today ) + ", " + d + "))";
+              break;
+            default:
+              break;
+          }
+          continue;
+        }
+        List<JsonNode> earlier = fs.subList( 0, i );
+        // a parent counts for what the earlier filters leave of it
+        boolean partly = above && earlier.stream().anyMatch( e -> depth( e ) > depth( f ) );
+        if ( partly ) {
+          set = share( set, inWhere );
+        }
+        List<String> context = before( h, f, partly ? "Intersect(Descendants(" + cur + ", " + d + "), " + set + ")" : null, inWhere );
+        String measure = text( f, "measure" );
+        if ( !below && !above ) {
+          set = rank( set, f, value( context, null, measure ) );
+        } else if ( below ) {
+          set = "Filter(" + set + ", Count(Intersect(Descendants(" + cur + ", " + level + "), " + rank( apply( h, level, earlier, inWhere ), f, value( context, null, measure ) ) + ")) > 0)";
+        } else if ( "measure".equals( text( f, "kind" ) ) && !partly ) {
+          set = rank( set, f, value( context, anc, measure ) );
+        } else {
+          set = "Intersect(" + set + ", Descendants(" + rank( earlier.isEmpty() ? level + ".Members" : "Generate(" + set + ", {" + anc + "})", f, value( context, null, measure ) ) + ", " + d + "))";
+        }
+      }
+      return set;
+    }
+
+    String axis( Group g ) throws InlineTables.Invalid {
+      String set = filtered( g, false );
+      for ( JsonNode l : g.levels ) {
+        if ( !text( l, "sort" ).isEmpty() ) {
+          return "Order(" + set + ", " + g.hierarchy + ".CurrentMember.Caption, " + text( l, "sort" ) + ")";
+        }
+      }
+      return "Hierarchize(" + set + ")";
+    }
+
+    /** A measure as the columns show it, for ranking rows: within the columns' filters. */
+    String acrossColumns( String measure ) throws InlineTables.Invalid {
+      String skip = ownPeriods( measure );
+      List<Group> others = new ArrayList<>();
+      List<List<JsonNode>> theirs = new ArrayList<>();
+      for ( Group g : colGroups ) {
+        if ( !g.hierarchy.equals( skip ) ) {
+          others.add( g );
+          theirs.add( ordered( g.hierarchy ) );
+        }
+      }
+      return value( beside( others, theirs, null, false ), null, measure );
+    }
+
+    String slicer() throws InlineTables.Invalid {
+      Set<String> off = new LinkedHashSet<>();
+      for ( JsonNode f : filters ) {
+        if ( group( onAxis, text( f, "hierarchy" ) ) == null ) {
+          off.add( text( f, "hierarchy" ) );
+        }
+      }
+      List<String> where = new ArrayList<>();
+      for ( String h : off ) {
+        Group g = group( groups, h );
+        List<JsonNode> fs = ordered( h );
+        // members, text and dates of one level need no more than their own sets
+        if ( fs.stream().allMatch( f -> stage( f ) == 0 && text( f, "level" ).equals( deepest( g ) ) ) ) {
+          String acc = "";
+          for ( JsonNode f : fs ) {
+            String one = filteredLevelSet( f, today );
+            acc = acc.isEmpty() ? one : "Intersect(" + acc + ", " + one + ")";
+          }
+          where.add( acc );
+        } else {
+          where.add( filtered( g, true ) );
+        }
+      }
+      // a total over rows with no All member covers every one of them, not the first
+      for ( Group g : shown ) {
+        if ( !onAxis.contains( g ) && !off.contains( g.hierarchy ) && noAll.contains( g.hierarchy ) ) {
+          where.add( deepest( g ) + ".Members" );
+        }
+      }
+      if ( where.isEmpty() ) {
+        return "";
+      }
+      List<String> braced = new ArrayList<>();
+      where.forEach( x -> braced.add( "{" + x + "}" ) );
+      return "\nWHERE " + crossJoin( braced );
+    }
   }
 
   private static String crossJoin( List<String> sets ) {
@@ -416,27 +738,24 @@ final class MdxBuilder {
   // ------------------------------------------------------------------ the statement
 
   /** One MDX statement for the spec; {@code depthOf} gives a level's depth in its hierarchy, {@code today} counts relative dates. */
-  static String build( JsonNode spec, String cubeName, ToIntFunction<String> depthOf, LocalDate today ) throws InlineTables.Invalid {
+  static String build( JsonNode spec, String cubeName, ToIntFunction<String> depthOf, LocalDate today, InlineCharts.Cube cube, JsonNode totalsOf ) throws InlineTables.Invalid {
     JsonNode measures = spec.path( "measures" );
     if ( measures.size() == 0 ) {
       throw new InlineTables.Invalid( "Add at least one measure" );
     }
-    JsonNode filters = spec.path( "filters" );
     boolean showEmpty = spec.path( "options" ).path( "showEmpty" ).asBoolean( false );
     List<Group> rowGroups = groupByHierarchy( spec.path( "rows" ), depthOf );
     List<Group> colGroups = groupByHierarchy( spec.path( "columns" ), depthOf );
-    Set<String> axisHier = new LinkedHashSet<>();
-    rowGroups.forEach( g -> axisHier.add( g.hierarchy ) );
-    colGroups.forEach( g -> axisHier.add( g.hierarchy ) );
+    FilterSets sets = new FilterSets( spec, rowGroups, colGroups, depthOf, today, cube, totalsOf );
     List<String> withs = new ArrayList<>();
 
     List<String> rowSets = new ArrayList<>();
     for ( Group g : rowGroups ) {
-      rowSets.add( hierarchySet( g, filters, depthOf, today ) );
+      rowSets.add( sets.axis( g ) );
     }
     List<String> colSets = new ArrayList<>();
     for ( Group g : colGroups ) {
-      colSets.add( hierarchySet( g, filters, depthOf, today ) );
+      colSets.add( sets.axis( g ) );
     }
     String rowSet = crossJoin( rowSets );
     String colSet = crossJoin( colSets );
@@ -458,7 +777,7 @@ final class MdxBuilder {
         continue;
       }
       if ( "rank".equals( text( m, "kind" ) ) && !rowSet.isEmpty() ) {
-        withs.add( "SET [__ranked_" + text( m, "id" ) + "] AS Order([__rows], " + base( m ) + ", BDESC)" );
+        withs.add( "SET [__ranked_" + text( m, "id" ) + "] AS Order([__rows], " + sets.acrossColumns( base( m ) ) + ", BDESC)" );
       }
       String fmt = formatString( m );
       withs.add( "MEMBER " + measureName( m ) + " AS " + derivedExpression( m, rowGroups ) + ( fmt != null ? ", FORMAT_STRING = " + mdxString( fmt ) : "" ) );
@@ -482,9 +801,18 @@ final class MdxBuilder {
       boolean flat = rowGroups.size() == 1 && rowGroups.get( 0 ).levels.size() == 1;
       boolean desc = "DESC".equals( text( sortMeasure, "sort" ) );
       String dir = desc ? ( flat ? "BDESC" : "DESC" ) : flat ? "BASC" : "ASC";
-      rows = "Order(" + rows + ", " + measureName( sortMeasure ) + ", " + dir + ")";
+      String by = sets.acrossColumns( measureName( sortMeasure ) ) + ", " + dir;
+      if ( sets.noAll.isEmpty() ) {
+        rows = "Order(" + rows + ", " + by + ")";
+      } else {
+        // worked out once, see share; without its empty rows, or a large cross join never ends
+        withs.add( "SET [__sorted] AS Order(" + ( showEmpty ? rows : "NonEmpty(" + rows + ", " + columns + ")" ) + ", " + by + ")" );
+        rows = "[__sorted]";
+      }
     }
 
+    String where = sets.slicer();
+    withs.addAll( 0, sets.definitions );
     String ne = showEmpty ? "" : "NON EMPTY ";
     StringBuilder mdx = new StringBuilder();
     if ( !withs.isEmpty() ) {
@@ -496,29 +824,7 @@ final class MdxBuilder {
     }
     mdx.append( "\nFROM " ).append( bracket( cubeName ) );
 
-    // compound slicer for filters on hierarchies that aren't on an axis
-    Set<String> slicerHier = new LinkedHashSet<>();
-    for ( JsonNode f : filters ) {
-      if ( !axisHier.contains( text( f, "hierarchy" ) ) ) {
-        slicerHier.add( text( f, "hierarchy" ) );
-      }
-    }
-    List<String> slicerSets = new ArrayList<>();
-    for ( String h : slicerHier ) {
-      String acc = "";
-      for ( JsonNode f : filters ) {
-        if ( h.equals( text( f, "hierarchy" ) ) ) {
-          String s = filteredLevelSet( f, today );
-          acc = acc.isEmpty() ? s : "Intersect(" + acc + ", " + s + ")";
-        }
-      }
-      slicerSets.add( acc );
-    }
-    if ( !slicerSets.isEmpty() ) {
-      List<String> braced = new ArrayList<>();
-      slicerSets.forEach( s -> braced.add( "{" + s + "}" ) );
-      mdx.append( "\nWHERE " ).append( slicerSets.size() == 1 ? "{" + slicerSets.get( 0 ) + "}" : crossJoin( braced ) );
-    }
+    mdx.append( where );
     return mdx.toString();
   }
 
@@ -545,10 +851,8 @@ final class MdxBuilder {
         return ( "top".equals( text( f, "mode" ) ) ? "Top" : "Bottom" ) + " " + num( f.path( "count" ).asDouble() ) + " " + caption + " by " + measureCaption.apply( text( f, "measure" ) );
       case "lastN":
         return ( "last".equals( text( f, "from" ) ) ? "Last" : "First" ) + " " + num( f.path( "count" ).asDouble() ) + " " + caption;
-      case "relativeDate": {
-        String asOf = text( f, "asOf" );
-        return caption + ": last " + num( f.path( "count" ).asDouble() ) + ( f.path( "includeCurrent" ).asBoolean( false ) ? "" : " before current" ) + ( asOf.isEmpty() ? "" : " as of " + asOf );
-      }
+      case "relativeDate":
+        return RelativeDates.describe( f );
       default: {
         Map<String, String> sym = Map.of( "GT", ">", "GTE", "\u2265", "LT", "<", "LTE", "\u2264", "EQ", "=", "NEQ", "\u2260" );
         String m = measureCaption.apply( text( f, "measure" ) );
@@ -556,6 +860,57 @@ final class MdxBuilder {
         return "BETWEEN".equals( text( f, "op" ) ) ? caption + " where " + m + " between " + num( v.path( 0 ).asDouble() ) + " and " + num( v.path( 1 ).asDouble() )
           : caption + " where " + m + " " + sym.get( text( f, "op" ) ) + " " + num( v.path( 0 ).asDouble() );
       }
+    }
+  }
+
+  private static boolean onRows( JsonNode spec, String hierarchy ) {
+    for ( JsonNode l : spec.path( "rows" ) ) {
+      if ( hierarchy.equals( text( l, "hierarchy" ) ) ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** A measure in the grand total query (totalled in exec.ts): periods counted outright, and NULL where there's no total. */
+  private static void totalled( ObjectNode m, JsonNode spec, InlineCharts.Cube meta ) {
+    JsonNode window = m.path( "window" );
+    if ( !text( window, "set" ).isEmpty() && onRows( spec, text( window, "hierarchy" ) ) ) {
+      m.put( "expression", "Aggregate(" + text( window, "set" ) + ", " + text( m, "base" ) + ")" );
+    } else if ( !hasTotal( m, spec, meta, List.of() ) ) {
+      m.put( "kind", "calc" ).put( "expression", "NULL" );
+    }
+  }
+
+  /** Whether a measure has a grand total (hasCubeTotal in totals.ts, for the grand total row). */
+  private static boolean hasTotal( JsonNode m, JsonNode spec, InlineCharts.Cube meta, List<String> seen ) {
+    switch ( text( m, "kind" ) ) {
+      case "base":
+        return true;
+      case "calc": {
+        String id = text( m, "id" );
+        if ( seen.contains( id ) ) {
+          return false;
+        }
+        List<String> now = new ArrayList<>( seen );
+        now.add( id );
+        String expression = text( m, "expression" ).toLowerCase( java.util.Locale.ROOT );
+        for ( JsonNode x : spec.path( "measures" ) ) {
+          if ( !"base".equals( text( x, "kind" ) ) && !id.equals( text( x, "id" ) ) && expression.contains( measureName( x ).toLowerCase( java.util.Locale.ROOT ) )
+            && !hasTotal( x, spec, meta, now ) ) {
+            return false;
+          }
+        }
+        return true;
+      }
+      case "pctOf": {
+        String aggregator = meta.measureAggregators.getOrDefault( text( m, "base" ), "" ).toUpperCase( java.util.Locale.ROOT );
+        return "SUM".equals( aggregator ) || "COUNT".equals( aggregator );
+      }
+      case "trend":
+        return !onRows( spec, text( m.path( "trend" ), "hierarchy" ) );
+      default:
+        return false;
     }
   }
 
@@ -596,13 +951,16 @@ final class MdxBuilder {
     all.forEach( filterArray::add );
 
     ObjectNode out = Json.MAPPER.createObjectNode();
-    out.put( "mdx", build( s, cubeName, depthOf, today ) );
+    out.put( "mdx", build( s, cubeName, depthOf, today, meta, Json.MAPPER.createArrayNode() ) );
     JsonNode options = s.path( "options" );
     if ( options.path( "grandTotalRows" ).asBoolean( false ) && s.path( "rows" ).size() > 0 ) {
       ObjectNode totals = s.deepCopy();
       totals.putArray( "rows" );
-      totals.path( "measures" ).forEach( m -> ( (ObjectNode) m ).putNull( "sort" ) );
-      out.put( "totalsMdx", build( totals, cubeName, depthOf, today ) );
+      for ( JsonNode m : totals.path( "measures" ) ) {
+        totalled( (ObjectNode) m, s, meta );
+        ( (ObjectNode) m ).putNull( "sort" );
+      }
+      out.put( "totalsMdx", build( totals, cubeName, depthOf, today, meta, s.path( "rows" ) ) );
     } else {
       out.putNull( "totalsMdx" );
     }
@@ -623,6 +981,15 @@ final class MdxBuilder {
     }
     out.put( "filterText", list( texts, "; " ) );
     out.set( "filterParts", parts );
+    ArrayNode dates = Json.MAPPER.createArrayNode();
+    for ( JsonNode f : filterArray ) {
+      if ( "relativeDate".equals( text( f, "kind" ) ) ) {
+        dates.add( f.deepCopy() );
+      }
+    }
+    if ( !dates.isEmpty() ) {
+      out.set( "dates", dates );
+    }
     ArrayNode params = out.putArray( "params" );
     for ( ObjectNode f : own ) {
       if ( "members".equals( text( f, "kind" ) ) ) {

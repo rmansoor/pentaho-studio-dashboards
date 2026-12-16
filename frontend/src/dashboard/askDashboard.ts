@@ -119,7 +119,7 @@ export async function askDashboard(question: string, meta: CubeMeta, context: As
         const own = await toAnalysis(q.query, meta, deps.members);
         // the dashboard's filters apply to every query, beside the query's own
         const spec: AnalysisSpec = { ...own, filters: [...own.filters, ...applied.map((f) => ({ ...f, id: `ask-${f.id}` }))] };
-        const mdx = buildMdx(spec, meta.cube, depthLookup(meta)).mdx;
+        const mdx = buildMdx(spec, meta.cube, depthLookup(meta), meta).mdx;
         const result = resultOf(q.id, await deps.runMdx(mdx), measureCaption);
         results.push(result);
         ran.push({ id: q.id, title: q.query.title || q.id, spec, mdx, result });

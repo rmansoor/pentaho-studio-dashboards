@@ -1,0 +1,30 @@
+<Schema name="Filter lab">
+  <!-- Small cubes for FilterOrderTest (CWBA-409). The facts are in that test. -->
+  <Cube name="Lab"><Table name="F"/>
+    <Dimension name="Markets" foreignKey="MID"><Hierarchy hasAll="true" primaryKey="MID"><Table name="M"/>
+      <Level name="Territory" column="T" uniqueMembers="true"/><Level name="Country" column="C" uniqueMembers="false"/></Hierarchy></Dimension>
+    <Dimension name="Product" foreignKey="PID"><Hierarchy hasAll="true" primaryKey="PID"><Table name="P"/><Level name="Line" column="L" uniqueMembers="true"/></Hierarchy></Dimension>
+    <Dimension name="Time" type="TimeDimension" foreignKey="TID"><Hierarchy hasAll="true" primaryKey="TID"><Table name="D"/>
+      <Level name="Years" column="YY" type="Numeric" uniqueMembers="true" levelType="TimeYears"/><Level name="Months" column="MM" type="Numeric" uniqueMembers="false" levelType="TimeMonths"/></Hierarchy></Dimension>
+    <Dimension name="Channel" foreignKey="PID"><Hierarchy hasAll="true" primaryKey="PID"><Table name="P"/><Level name="Channel" column="H" uniqueMembers="true"/></Hierarchy></Dimension>
+    <Measure name="Amount" column="AMT" aggregator="sum" formatString="#,##0"/><Measure name="Cost" column="COST" aggregator="sum" formatString="#,##0"/>
+    <CalculatedMember name="Margin" dimension="Measures"><Formula>([Measures].[Amount] - [Measures].[Cost]) / [Measures].[Amount]</Formula></CalculatedMember>
+  </Cube>
+  <!-- years without an All member, and no hierarchy to spare -->
+  <Cube name="Calendar lab"><Table name="F"/>
+    <Dimension name="Markets" foreignKey="MID"><Hierarchy hasAll="true" primaryKey="MID"><Table name="M"/>
+      <Level name="Territory" column="T" uniqueMembers="true"/><Level name="Country" column="C" uniqueMembers="false"/></Hierarchy></Dimension>
+    <Dimension name="Calendar" foreignKey="TID"><Hierarchy hasAll="false" primaryKey="TID"><Table name="D"/><Level name="Year" column="YY" type="Numeric" uniqueMembers="true"/></Hierarchy></Dimension>
+    <Measure name="Amount" column="AMT" aggregator="sum" formatString="#,##0"/><Measure name="Cost" column="COST" aggregator="sum" formatString="#,##0"/>
+    <CalculatedMember name="Margin" dimension="Measures"><Formula>([Measures].[Amount] - [Measures].[Cost]) / [Measures].[Amount]</Formula></CalculatedMember>
+  </Cube>
+  <!-- the same with products: a set that depends on a measure would be worked out once per year -->
+  <Cube name="Yearly lab"><Table name="F"/>
+    <Dimension name="Markets" foreignKey="MID"><Hierarchy hasAll="true" primaryKey="MID"><Table name="M"/>
+      <Level name="Territory" column="T" uniqueMembers="true"/><Level name="Country" column="C" uniqueMembers="false"/></Hierarchy></Dimension>
+    <Dimension name="Product" foreignKey="PID"><Hierarchy hasAll="true" primaryKey="PID"><Table name="P"/><Level name="Line" column="L" uniqueMembers="true"/></Hierarchy></Dimension>
+    <Dimension name="Calendar" foreignKey="TID"><Hierarchy hasAll="false" primaryKey="TID"><Table name="D"/><Level name="Year" column="YY" type="Numeric" uniqueMembers="true"/></Hierarchy></Dimension>
+    <Measure name="Amount" column="AMT" aggregator="sum" formatString="#,##0"/><Measure name="Cost" column="COST" aggregator="sum" formatString="#,##0"/>
+    <CalculatedMember name="Margin" dimension="Measures"><Formula>([Measures].[Amount] - [Measures].[Cost]) / [Measures].[Amount]</Formula></CalculatedMember>
+  </Cube>
+</Schema>

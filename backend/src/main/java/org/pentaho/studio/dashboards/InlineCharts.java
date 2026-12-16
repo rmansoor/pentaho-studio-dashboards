@@ -89,6 +89,8 @@ final class InlineCharts {
     /** The levels in the order the cube lists them (dimension, hierarchy, level). */
     final List<Level> levelList = new ArrayList<>();
     final Set<String> hierarchies = new HashSet<>();
+    /** Each hierarchy in the cube's order, and whether it has an All member (false only when the cube says so). */
+    final Map<String, Boolean> hasAll = new java.util.LinkedHashMap<>();
 
     Cube( JsonNode meta ) {
       for ( JsonNode m : meta.path( "measures" ) ) {
@@ -105,6 +107,7 @@ final class InlineCharts {
         for ( JsonNode h : d.path( "hierarchies" ) ) {
           String hier = Json.text( h, "uniqueName", "" );
           hierarchies.add( hier );
+          hasAll.put( hier, h.path( "hasAll" ).asBoolean( true ) );
           for ( JsonNode l : h.path( "levels" ) ) {
             String u = Json.text( l, "uniqueName", "" );
             levelHierarchy.put( u, hier );

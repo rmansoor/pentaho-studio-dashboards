@@ -153,14 +153,14 @@ export function windowMeasures(spec: AnalysisSpec, filter: OlapFilter | undefine
   if (!filter || filter.kind !== 'members' || filter.mode !== 'include' || !filter.members.length) return spec;
   const members = filter.members.map((m) => m.u);
   if (!members.every((u) => NAME.test(u) && u.startsWith(`${filter.hierarchy}.`))) return spec;
-  const limited = windowMeasuresOver(spec, filter.hierarchy, filter.level, `{${members.join(', ')}}`, rollsUp);
-  // says which measures now limit themselves to the window, so their totals aren't limited a second time (CWBA-411)
-  const window = { hierarchy: filter.hierarchy, filter: filter.id };
-  return limited === spec ? spec : { ...limited, measures: limited.measures.map((m, i) => (m.kind === 'calc' && spec.measures[i].kind === 'base' ? { ...m, window } : m)) };
+  return windowMeasuresOver(spec, filter.hierarchy, filter.level, `{${members.join(', ')}}`, filter.id, rollsUp);
 }
 
-/** windowMeasures over any set of periods (the scheduled PDF uses a parameter marker the server fills in). */
-export function windowMeasuresOver(spec: AnalysisSpec, hierarchy: string, level: string, set: string, rollsUp: (base: string) => boolean = () => true): AnalysisSpec {
+/**
+ * windowMeasures over any set of periods (the scheduled PDF uses a parameter marker the server fills in). `window` says
+ * which measures limit themselves and to what, so that totals and rankings don't do it a second time (CWBA-411, 409).
+ */
+export function windowMeasuresOver(spec: AnalysisSpec, hierarchy: string, level: string, set: string, filter: string, rollsUp: (base: string) => boolean = () => true): AnalysisSpec {
   if (!NAME.test(hierarchy) || !NAME.test(level)) return spec;
   if (![...spec.rows, ...spec.columns].some((l) => l.hierarchy === hierarchy)) return spec;
   const within = `Intersect(Descendants(${hierarchy}.CurrentMember, ${level}), ${set})`;
@@ -169,7 +169,7 @@ export function windowMeasuresOver(spec: AnalysisSpec, hierarchy: string, level:
     measures: spec.measures.map((m) => {
       if (m.kind !== 'base' || !m.base) return m;
       if (!rollsUp(m.base)) return { ...m, caption: `${m.caption} (whole periods)` };
-      return { ...m, kind: 'calc' as const, expression: `Aggregate(${within}, ${m.base})` };
+      return { ...m, kind: 'calc' as const, expression: `Aggregate(${within}, ${m.base})`, window: { hierarchy, filter, set } };
     }),
   };
 }
