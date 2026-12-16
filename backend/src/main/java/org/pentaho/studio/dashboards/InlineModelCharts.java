@@ -3,6 +3,7 @@ package org.pentaho.studio.dashboards;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.pentaho.studio.mdx.InvalidSpec;
 import org.pentaho.studio.util.Json;
 
 import java.util.ArrayList;
@@ -32,19 +33,19 @@ final class InlineModelCharts {
   static final Set<String> MEASURE_AGGREGATIONS = Set.of( "SUM", "AVERAGE", "COUNT", "COUNT_DISTINCT", "MINIMUM", "MAXIMUM" );
 
   /** The domain and model a chart reads: checked enough to ask the reporting plugin to describe it. */
-  static String[] source( JsonNode query ) throws InlineTables.Invalid {
+  static String[] source( JsonNode query ) throws InvalidSpec {
     if ( !query.isObject() || !"chart".equals( Json.text( query, "kind", "" ) ) ) {
-      throw new InlineTables.Invalid( "Only charts on a model can run here." );
+      throw new InvalidSpec( "Only charts on a model can run here." );
     }
     JsonNode spec = query.path( "spec" );
     if ( !"modelChart".equals( Json.text( spec, "kind", "" ) ) ) {
-      throw new InlineTables.Invalid( "That isn't a model chart definition." );
+      throw new InvalidSpec( "That isn't a model chart definition." );
     }
     JsonNode src = spec.path( "source" );
     String domain = Json.text( src, "domain", "" );
     String model = Json.text( src, "model", "" );
     if ( domain.isBlank() || model.isBlank() || domain.length() > InlineTables.MAX_NAME || model.length() > InlineTables.MAX_NAME ) {
-      throw new InlineTables.Invalid( "The chart's model is missing or too long." );
+      throw new InvalidSpec( "The chart's model is missing or too long." );
     }
     return new String[] { domain, model };
   }
@@ -63,16 +64,16 @@ final class InlineModelCharts {
   }
 
   /** Checks the chart against the model and builds the grouped query, with one more row than it shows. */
-  static Plan plan( JsonNode query, Map<String, JsonNode> model, JsonNode dashboardFilters ) throws InlineTables.Invalid {
+  static Plan plan( JsonNode query, Map<String, JsonNode> model, JsonNode dashboardFilters ) throws InvalidSpec {
     String[] src = source( query );
     JsonNode spec = query.path( "spec" );
     JsonNode dims = spec.path( "dimensions" );
     JsonNode measures = spec.path( "measures" );
     if ( !dims.isArray() || dims.size() > MAX_DIMENSIONS ) {
-      throw new InlineTables.Invalid( "A chart has at most " + MAX_DIMENSIONS + " dimensions." );
+      throw new InvalidSpec( "A chart has at most " + MAX_DIMENSIONS + " dimensions." );
     }
     if ( !measures.isArray() || measures.size() == 0 || measures.size() > MAX_MEASURES ) {
-      throw new InlineTables.Invalid( "A chart has one to " + MAX_MEASURES + " measures." );
+      throw new InvalidSpec( "A chart has one to " + MAX_MEASURES + " measures." );
     }
     // groups × measures within the cap; a chart's own lower limit is kept
     int rowsCap = Math.max( 1, POINTS / measures.size() );
@@ -86,7 +87,7 @@ final class InlineModelCharts {
     for ( JsonNode d : dims ) {
       String column = InlineTables.field( d, model, "dimension" );
       if ( !fields.add( column ) ) {
-        throw new InlineTables.Invalid( "The dimension " + column + " is listed twice." );
+        throw new InvalidSpec( "The dimension " + column + " is listed twice." );
       }
       plan.dimensions.add( column );
       cols.addObject().put( "column", column ).put( "aggregation", "NONE" );
@@ -95,10 +96,10 @@ final class InlineModelCharts {
       String column = InlineTables.field( m, model, "measure" );
       String agg = Json.text( m, "agg", "" );
       if ( !MEASURE_AGGREGATIONS.contains( agg ) ) {
-        throw new InlineTables.Invalid( "A measure needs an aggregation: sum, average, count, count distinct, minimum or maximum." );
+        throw new InvalidSpec( "A measure needs an aggregation: sum, average, count, count distinct, minimum or maximum." );
       }
       if ( !fields.add( column + "|" + agg ) ) {
-        throw new InlineTables.Invalid( "The measure " + column + " (" + agg + ") is listed twice." );
+        throw new InvalidSpec( "The measure " + column + " (" + agg + ") is listed twice." );
       }
       plan.measures.add( new String[] { column, agg, Json.text( m, "caption", column ) } );
       cols.addObject().put( "column", column ).put( "aggregation", agg );
@@ -110,11 +111,11 @@ final class InlineModelCharts {
         continue;
       }
       if ( !list.isArray() ) {
-        throw new InlineTables.Invalid( "Filters must be a list." );
+        throw new InvalidSpec( "Filters must be a list." );
       }
       for ( JsonNode f : list ) {
         if ( ++count > MAX_FILTERS ) {
-          throw new InlineTables.Invalid( "A chart has at most " + MAX_FILTERS + " filters." );
+          throw new InvalidSpec( "A chart has at most " + MAX_FILTERS + " filters." );
         }
         ObjectNode one = InlineTables.filter( f, model );
         if ( one != null ) {
@@ -127,7 +128,7 @@ final class InlineModelCharts {
     JsonNode sort = spec.path( "sort" );
     if ( sort.isArray() && sort.size() > 0 ) {
       if ( sort.size() > MAX_DIMENSIONS + MAX_MEASURES ) {
-        throw new InlineTables.Invalid( "Too many sorts." );
+        throw new InvalidSpec( "Too many sorts." );
       }
       for ( JsonNode s : sort ) {
         String field = Json.text( s, "field", "" );
@@ -135,7 +136,7 @@ final class InlineModelCharts {
         if ( !plan.dimensions.contains( field ) ) {
           String[] m = plan.measures.stream().filter( x -> ( x[0] + "|" + x[1] ).equals( field ) || x[0].equals( field ) ).findFirst().orElse( null );
           if ( m == null ) {
-            throw new InlineTables.Invalid( "Sort by one of the chart's own dimensions or measures." );
+            throw new InvalidSpec( "Sort by one of the chart's own dimensions or measures." );
           }
           agg = m[1];
           sorts.addObject().put( "column", m[0] ).put( "aggregation", agg ).put( "dir", s.path( "descending" ).asBoolean( false ) ? "DESC" : "ASC" );

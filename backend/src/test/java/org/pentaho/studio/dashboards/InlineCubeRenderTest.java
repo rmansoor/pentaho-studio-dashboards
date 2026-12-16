@@ -44,7 +44,7 @@ class InlineCubeRenderTest {
   static Run render( String dash, StudioParams params ) throws Exception {
     Run run = new Run();
     // the golden file's cube: dated time levels, depths, captions
-    JsonNode meta = InlineChartChecksTest.META;
+    JsonNode meta = ChartFixtures.META;
     BuilderResource.Cubes cubes = new BuilderResource.Cubes() {
       @Override
       public JsonNode describe( String catalog, String cube ) throws org.pentaho.studio.common.PluginQueries.Failure {

@@ -3,6 +3,10 @@ package org.pentaho.studio.dashboards;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
+import org.pentaho.studio.mdx.AnalysisCheck;
+import org.pentaho.studio.mdx.CubeModel;
+import org.pentaho.studio.mdx.InvalidSpec;
+import org.pentaho.studio.mdx.MdxBuilder;
 import org.pentaho.studio.util.Json;
 
 import java.time.LocalDate;
@@ -21,14 +25,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class InlineExecTest {
   static final LocalDate TODAY = LocalDate.of( 2005, 5, 17 );
-  static final InlineCharts.Cube CUBE = new InlineCharts.Cube( InlineChartChecksTest.META );
+  static final CubeModel CUBE = new CubeModel( ChartFixtures.META );
 
   /** A dashboard with one inline cube widget w1, a territory parameter and a period parameter. */
   static ObjectNode dash( Consumer<ObjectNode> widget, Consumer<ObjectNode> dash ) {
     ObjectNode d = (ObjectNode) Json.parse( "{\"version\":2,\"kind\":\"dashboard\",\"parameters\":["
       + "{\"name\":\"territory\",\"label\":\"Territory\",\"type\":\"members\",\"defaults\":[{\"u\":\"[Markets].[EMEA]\",\"c\":\"EMEA\"}]},"
       + "{\"name\":\"period\",\"label\":\"Period\",\"type\":\"dateRange\",\"defaults\":[]}],\"widgets\":[]}" );
-    ObjectNode w = (ObjectNode) Json.parse( "{\"id\":\"w1\",\"type\":\"analysis\",\"title\":\"T\",\"showTitle\":true,\"query\":{\"kind\":\"analysis\",\"spec\":" + InlineChartChecksTest.BASE + "},"
+    ObjectNode w = (ObjectNode) Json.parse( "{\"id\":\"w1\",\"type\":\"analysis\",\"title\":\"T\",\"showTitle\":true,\"query\":{\"kind\":\"analysis\",\"spec\":" + ChartFixtures.BASE + "},"
       + "\"bindings\":[{\"parameter\":\"territory\",\"target\":{\"kind\":\"olapLevel\",\"level\":\"[Markets].[Territory]\",\"hierarchy\":\"[Markets]\",\"caption\":\"Markets\"}}]}" );
     widget.accept( w );
     d.putArray( "widgets" ).add( w );
@@ -36,15 +40,15 @@ class InlineExecTest {
     return d;
   }
 
-  static JsonNode build( ObjectNode d ) throws InlineTables.Invalid {
+  static JsonNode build( ObjectNode d ) throws InvalidSpec {
     JsonNode w = d.path( "widgets" ).get( 0 );
-    InlineCharts.check( w.path( "query" ), CUBE );
+    AnalysisCheck.check( w.path( "query" ).path( "spec" ), CUBE );
     return InlineExec.build( w, d, CUBE, TODAY );
   }
 
   static void refused( String reason, Consumer<ObjectNode> widget, Consumer<ObjectNode> dash ) {
     ObjectNode d = dash( widget, dash );
-    InlineTables.Invalid e = assertThrows( InlineTables.Invalid.class, () -> build( d ), "expected a refusal: " + reason );
+    InvalidSpec e = assertThrows( InvalidSpec.class, () -> build( d ), "expected a refusal: " + reason );
     assertTrue( e.getMessage().contains( reason ), "expected \"" + reason + "\": " + e.getMessage() );
   }
 
@@ -138,29 +142,29 @@ class InlineExecTest {
     assertTrue( exec.path( "mdx" ).asText().contains( "{" + months + ".Lag(3) : " + months + ".Lag(1)}" ), exec.path( "mdx" ).asText() );
   }
 
-  private static final InlineCharts.Cube LAB = new InlineCharts.Cube( InlineChartChecksTest.META );
+  private static final CubeModel LAB = new CubeModel( ChartFixtures.META );
 
   @Test
   void aMemberFilterWithoutAParameterMustNameMembersOfItsHierarchy() throws Exception {
-    ObjectNode spec = InlineChartChecksTest.spec();
+    ObjectNode spec = ChartFixtures.spec();
     spec.putArray( "filters" ).add( Json.parse( "{\"id\":\"f\",\"kind\":\"members\",\"mode\":\"include\",\"level\":\"[Markets].[Territory]\",\"hierarchy\":\"[Markets]\",\"caption\":\"T\","
       + "\"members\":[{\"u\":\"[Markets].[NA]\",\"c\":\"NA\"}]}" ) );
     assertTrue( MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ).contains( "{[Markets].[NA]}" ) );
     ( (ObjectNode) spec.path( "filters" ).get( 0 ).path( "members" ).get( 0 ) ).put( "u", "[Markets].[NA]} ON 0 FROM [HR] --" );
-    assertThrows( InlineTables.Invalid.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ) );
+    assertThrows( InvalidSpec.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ) );
     ( (ObjectNode) spec.path( "filters" ).get( 0 ).path( "members" ).get( 0 ) ).put( "u", "[HR].[Employee]" );
-    assertThrows( InlineTables.Invalid.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ) );
+    assertThrows( InvalidSpec.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ) );
     // the parameter marker's name is a plain word
     ( (ObjectNode) spec.path( "filters" ).get( 0 ).path( "members" ).get( 0 ) ).put( "u", "[Markets].[NA]" );
     ObjectNode f = (ObjectNode) spec.path( "filters" ).get( 0 );
     f.put( "param", "a*/ b" );
-    assertThrows( InlineTables.Invalid.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ) );
+    assertThrows( InvalidSpec.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ) );
   }
 
   @Test
   void namesAreEscapedAndNumbersWrittenAsTheBrowserWritesThem() throws Exception {
     assertEquals( "[Sales [EU]]]", MdxBuilder.bracket( "Sales [EU]" ) );
-    assertTrue( MdxBuilder.build( InlineChartChecksTest.spec(), "Sales [EU]", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ).endsWith( "FROM [Sales [EU]]]" ) );
+    assertTrue( MdxBuilder.build( ChartFixtures.spec(), "Sales [EU]", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ).endsWith( "FROM [Sales [EU]]]" ) );
     assertEquals( "\"a\"\"b\"", MdxBuilder.mdxString( "a\"b" ) );
     assertEquals( "5", MdxBuilder.num( 5 ) );
     assertEquals( "0.1", MdxBuilder.num( 0.1 ) );
@@ -170,7 +174,7 @@ class InlineExecTest {
     assertEquals( "12345678", MdxBuilder.num( 12345678 ) );
     assertEquals( "0.000001", MdxBuilder.num( 0.000001 ) );
     for ( double bad : new double[] { 1e16, -1e16, 1e-7, Double.NaN, Double.POSITIVE_INFINITY } ) {
-      assertThrows( InlineTables.Invalid.class, () -> MdxBuilder.num( bad ), String.valueOf( bad ) );
+      assertThrows( InvalidSpec.class, () -> MdxBuilder.num( bad ), String.valueOf( bad ) );
     }
     assertEquals( "1,234.568", InlineExec.localeNumber( 1234.5678 ) );
     assertEquals( "7.5", InlineExec.localeNumber( 7.5 ) );
