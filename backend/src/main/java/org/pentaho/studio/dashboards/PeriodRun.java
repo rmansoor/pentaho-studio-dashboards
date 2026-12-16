@@ -49,9 +49,13 @@ final class PeriodRun {
       }
       String set = Periods.memberSet( level, hierarchy, Periods.members( hierarchy, Json.text( period, "dateFormat", "" ), w ) );
       Pattern marker = Pattern.compile( "/\\*@p:" + Pattern.quote( param ) + "\\*/.*?/\\*@/p\\*/", Pattern.DOTALL );
-      for ( String key : new String[] { "mdx", "totalsMdx" } ) {
-        if ( out.path( key ).isTextual() ) {
-          out.put( key, marker.matcher( out.path( key ).asText() ).replaceAll( Matcher.quoteReplacement( set ) ) );
+      List<ObjectNode> queries = new ArrayList<>( List.of( out ) );
+      out.path( "totals" ).forEach( q -> queries.add( (ObjectNode) q ) );
+      for ( ObjectNode q : queries ) {
+        for ( String key : new String[] { "mdx", "totalsMdx" } ) {
+          if ( q.path( key ).isTextual() ) {
+            q.put( key, marker.matcher( q.path( key ).asText() ).replaceAll( Matcher.quoteReplacement( set ) ) );
+          }
         }
       }
     } else {
