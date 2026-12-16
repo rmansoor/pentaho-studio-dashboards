@@ -15,6 +15,9 @@ import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.studio.common.PluginQueries;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.pentaho.studio.mdx.AnalysisCheck;
+import org.pentaho.studio.mdx.CubeModel;
+import org.pentaho.studio.mdx.InvalidSpec;
 import org.pentaho.studio.util.Json;
 
 import java.util.LinkedHashMap;
@@ -198,7 +201,7 @@ public class BuilderResource {
     String[] src;
     try {
       src = InlineTables.source( query );
-    } catch ( InlineTables.Invalid e ) {
+    } catch ( InvalidSpec e ) {
       return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
     }
     JsonNode model;
@@ -211,7 +214,7 @@ public class BuilderResource {
     ObjectNode q;
     try {
       q = InlineTables.body( query, InlineTables.columns( model ), in.path( "filters" ), cap );
-    } catch ( InlineTables.Invalid e ) {
+    } catch ( InvalidSpec e ) {
       return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
     }
     try {
@@ -256,7 +259,7 @@ public class BuilderResource {
     String[] src;
     try {
       src = InlineCharts.source( query );
-    } catch ( InlineTables.Invalid e ) {
+    } catch ( InvalidSpec e ) {
       return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
     }
     JsonNode meta;
@@ -266,9 +269,9 @@ public class BuilderResource {
       return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
     }
     try {
-      InlineCharts.check( query, new InlineCharts.Cube( meta ) );
+      AnalysisCheck.check( query.path( "spec" ), new CubeModel( meta ) );
       InlineCharts.checkMdx( mdx, src[1] );
-    } catch ( InlineTables.Invalid e ) {
+    } catch ( InvalidSpec e ) {
       return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
     }
     try {
@@ -310,7 +313,7 @@ public class BuilderResource {
     String[] src;
     try {
       src = InlineModelCharts.source( query );
-    } catch ( InlineTables.Invalid e ) {
+    } catch ( InvalidSpec e ) {
       return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
     }
     JsonNode model;
@@ -322,7 +325,7 @@ public class BuilderResource {
     InlineModelCharts.Plan plan;
     try {
       plan = InlineModelCharts.plan( query, InlineTables.columns( model ), in.path( "filters" ) );
-    } catch ( InlineTables.Invalid e ) {
+    } catch ( InvalidSpec e ) {
       return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
     }
     try {

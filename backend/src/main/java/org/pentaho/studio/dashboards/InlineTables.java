@@ -3,6 +3,7 @@ package org.pentaho.studio.dashboards;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.pentaho.studio.mdx.InvalidSpec;
 import org.pentaho.studio.util.Json;
 
 import java.util.HashMap;
@@ -37,34 +38,27 @@ final class InlineTables {
     "BEGINS_WITH", "ENDS_WITH", "IS_NULL", "NOT_NULL" );
   private static final Set<String> NULL_OPS = Set.of( "IS_NULL", "NOT_NULL" );
 
-  /** A request the server won't run, with a message for the person building the table. */
-  static final class Invalid extends Exception {
-    Invalid( String message ) {
-      super( message );
-    }
-  }
-
   /** The domain and model an inline table reads: checked enough to ask the reporting plugin to describe it. */
-  static String[] source( JsonNode query ) throws Invalid {
+  static String[] source( JsonNode query ) throws InvalidSpec {
     if ( !query.isObject() || !"report".equals( Json.text( query, "kind", "" ) ) ) {
-      throw new Invalid( "Only tables on a model can run here." );
+      throw new InvalidSpec( "Only tables on a model can run here." );
     }
     JsonNode spec = query.path( "spec" );
     if ( !"report".equals( Json.text( spec, "kind", "" ) ) ) {
-      throw new Invalid( "That isn't a table definition." );
+      throw new InvalidSpec( "That isn't a table definition." );
     }
     if ( spec.has( "source" ) && !spec.path( "source" ).isNull() ) {
-      throw new Invalid( "A table built in a dashboard reads a model; it can't name its own SQL or OLAP query." );
+      throw new InvalidSpec( "A table built in a dashboard reads a model; it can't name its own SQL or OLAP query." );
     }
     String domain = name( spec, "domain" );
     String model = name( spec, "model" );
     return new String[] { domain, model };
   }
 
-  private static String name( JsonNode o, String key ) throws Invalid {
+  private static String name( JsonNode o, String key ) throws InvalidSpec {
     String v = Json.text( o, key, "" );
     if ( v.isBlank() || v.length() > MAX_NAME ) {
-      throw new Invalid( "The table's " + key + " is missing or too long." );
+      throw new InvalidSpec( "The table's " + key + " is missing or too long." );
     }
     return v;
   }
@@ -89,26 +83,26 @@ final class InlineTables {
    * The query body for the reporting plugin, built from a checked inline table: its columns, groups, filters (the
    * table's own and the dashboard's) and sorts, with {@code limit} one past the cap so a cut can be seen.
    */
-  static ObjectNode body( JsonNode query, Map<String, JsonNode> model, JsonNode dashboardFilters, int cap ) throws Invalid {
+  static ObjectNode body( JsonNode query, Map<String, JsonNode> model, JsonNode dashboardFilters, int cap ) throws InvalidSpec {
     String[] src = source( query );
     JsonNode spec = query.path( "spec" );
     JsonNode options = spec.path( "options" );
     if ( "crosstab".equals( Json.text( options, "layout", "table" ) ) ) {
-      throw new Invalid( "Crosstabs aren't available in dashboard tables yet." );
+      throw new InvalidSpec( "Crosstabs aren't available in dashboard tables yet." );
     }
     JsonNode cols = spec.path( "columns" );
     JsonNode groups = spec.path( "groups" );
     if ( !cols.isArray() || cols.size() == 0 ) {
-      throw new Invalid( "Add at least one column." );
+      throw new InvalidSpec( "Add at least one column." );
     }
     if ( cols.size() > MAX_COLUMNS ) {
-      throw new Invalid( "A table has at most " + MAX_COLUMNS + " columns." );
+      throw new InvalidSpec( "A table has at most " + MAX_COLUMNS + " columns." );
     }
     if ( groups.isMissingNode() || groups.isNull() ) {
       groups = Json.MAPPER.createArrayNode();
     }
     if ( !groups.isArray() || groups.size() > MAX_GROUPS ) {
-      throw new Invalid( "A table has at most " + MAX_GROUPS + " groups." );
+      throw new InvalidSpec( "A table has at most " + MAX_GROUPS + " groups." );
     }
     ObjectNode body = Json.MAPPER.createObjectNode();
     body.put( "domain", src[0] ).put( "model", src[1] );
@@ -124,7 +118,7 @@ final class InlineTables {
     }
     for ( JsonNode c : cols ) {
       if ( c.has( "calc" ) && !c.path( "calc" ).isNull() ) {
-        throw new Invalid( "Calculated columns aren't available in dashboard tables yet." );
+        throw new InvalidSpec( "Calculated columns aren't available in dashboard tables yet." );
       }
       String column = field( c, model, "column" );
       String agg = aggregation( Json.text( c, "aggregation", "NONE" ), false );
@@ -141,11 +135,11 @@ final class InlineTables {
         continue;
       }
       if ( !list.isArray() ) {
-        throw new Invalid( "Filters must be a list." );
+        throw new InvalidSpec( "Filters must be a list." );
       }
       for ( JsonNode f : list ) {
         if ( ++count > MAX_FILTERS ) {
-          throw new Invalid( "A table has at most " + MAX_FILTERS + " filters." );
+          throw new InvalidSpec( "A table has at most " + MAX_FILTERS + " filters." );
         }
         ObjectNode one = filter( f, model );
         if ( one != null ) {
@@ -164,46 +158,46 @@ final class InlineTables {
   }
 
   /** A field of the spec, by column id: one of the model's own columns, or the request is refused. */
-  static String field( JsonNode f, Map<String, JsonNode> model, String what ) throws Invalid {
+  static String field( JsonNode f, Map<String, JsonNode> model, String what ) throws InvalidSpec {
     String column = Json.text( f, "column", "" );
     if ( !model.containsKey( column ) ) {
-      throw new Invalid( "The " + what + " " + clip( column ) + " isn't a column of this model." );
+      throw new InvalidSpec( "The " + what + " " + clip( column ) + " isn't a column of this model." );
     }
     return column;
   }
 
-  static String aggregation( String agg, boolean having ) throws Invalid {
+  static String aggregation( String agg, boolean having ) throws InvalidSpec {
     if ( !AGGREGATIONS.contains( agg ) || ( having && "NONE".equals( agg ) ) ) {
-      throw new Invalid( "Unknown aggregation " + clip( agg ) + "." );
+      throw new InvalidSpec( "Unknown aggregation " + clip( agg ) + "." );
     }
     return agg;
   }
 
-  private static String dir( String d, boolean column ) throws Invalid {
+  private static String dir( String d, boolean column ) throws InvalidSpec {
     if ( !"ASC".equals( d ) && !"DESC".equals( d ) ) {
-      throw new Invalid( "Sort " + ( column ? "a column" : "a group" ) + " ASC or DESC." );
+      throw new InvalidSpec( "Sort " + ( column ? "a column" : "a group" ) + " ASC or DESC." );
     }
     return d;
   }
 
   /** A checked filter, or null when it has no values yet (as the browser leaves those out). */
-  static ObjectNode filter( JsonNode f, Map<String, JsonNode> model ) throws Invalid {
+  static ObjectNode filter( JsonNode f, Map<String, JsonNode> model ) throws InvalidSpec {
     String column = field( f, model, "filter" );
     String op = Json.text( f, "op", "" );
     if ( !OPS.contains( op ) ) {
-      throw new Invalid( "Unknown filter operator " + clip( op ) + "." );
+      throw new InvalidSpec( "Unknown filter operator " + clip( op ) + "." );
     }
     JsonNode values = f.path( "values" );
     if ( !values.isMissingNode() && !values.isArray() ) {
-      throw new Invalid( "A filter's values must be a list." );
+      throw new InvalidSpec( "A filter's values must be a list." );
     }
     if ( values.size() > MAX_VALUES ) {
-      throw new Invalid( "A filter has at most " + MAX_VALUES + " values." );
+      throw new InvalidSpec( "A filter has at most " + MAX_VALUES + " values." );
     }
     ArrayNode vals = Json.MAPPER.createArrayNode();
     for ( JsonNode v : values ) {
       if ( !v.isValueNode() || v.asText().length() > MAX_VALUE ) {
-        throw new Invalid( "A filter value is too long or isn't text." );
+        throw new InvalidSpec( "A filter value is too long or isn't text." );
       }
       vals.add( v.asText() );
     }
@@ -212,7 +206,7 @@ final class InlineTables {
     }
     String combine = Json.text( f, "combine", "AND" );
     if ( !"AND".equals( combine ) && !"OR".equals( combine ) ) {
-      throw new Invalid( "Combine filters with AND or OR." );
+      throw new InvalidSpec( "Combine filters with AND or OR." );
     }
     ObjectNode out = Json.MAPPER.createObjectNode().put( "column", column ).put( "op", op ).put( "combine", combine );
     out.set( "values", vals );

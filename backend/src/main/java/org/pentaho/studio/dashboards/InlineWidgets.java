@@ -4,6 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.pentaho.studio.common.PluginQueries;
+import org.pentaho.studio.mdx.AnalysisCheck;
+import org.pentaho.studio.mdx.CubeModel;
+import org.pentaho.studio.mdx.InvalidSpec;
+import org.pentaho.studio.mdx.SavedAnalysis;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.render.TableData;
 import org.pentaho.studio.util.Json;
@@ -114,7 +118,7 @@ final class InlineWidgets {
       t.truncated = res.path( "truncated" ).asBoolean( false );
       t.view = "table";
       return t;
-    } catch ( InlineTables.Invalid e ) {
+    } catch ( InvalidSpec e ) {
       throw new Refused( e.getMessage() );
     } catch ( PluginQueries.Failure e ) {
       throw new Refused( e.status == 403 ? NO_ACCESS : "The table couldn't be run." );
@@ -146,7 +150,7 @@ final class InlineWidgets {
       t.truncated = in.size() > plan.rows;
       t.view = Json.text( widget, "viewOverride", Json.text( spec, "view", "column" ) );
       return t;
-    } catch ( InlineTables.Invalid e ) {
+    } catch ( InvalidSpec e ) {
       throw new Refused( e.getMessage() );
     } catch ( PluginQueries.Failure e ) {
       throw new Refused( e.status == 403 ? NO_ACCESS : "The chart couldn't be run." );
@@ -163,19 +167,36 @@ final class InlineWidgets {
     JsonNode query = widget.path( "query" );
     try {
       String[] src = InlineCharts.source( query );
-      InlineCharts.Cube cube;
+      CubeModel cube;
       try {
-        cube = new InlineCharts.Cube( cubes.describe( src[0], src[1] ) );
+        cube = new CubeModel( cubes.describe( src[0], src[1] ) );
       } catch ( PluginQueries.Failure e ) {
         throw new Refused( NO_ACCESS );
       }
-      InlineCharts.check( query, cube );
+      AnalysisCheck.check( query.path( "spec" ), cube );
       ObjectNode file = ( (ObjectNode) query.path( "spec" ) ).deepCopy();
       file.set( "exec", InlineExec.build( widget, dash, cube, today ) );
       return file;
-    } catch ( InlineTables.Invalid e ) {
+    } catch ( InvalidSpec e ) {
       throw new Refused( e.getMessage() );
     }
+  }
+
+  /**
+   * The snapshot of a widget that shows a saved analysis, built now from the analysis and the widget's own filters and
+   * period (CWBA-427), as the browser would show it. The query in the file and the snapshot in the dashboard aren't read.
+   */
+  static JsonNode savedAnalysis( JsonNode widget, JsonNode file, JsonNode dash, BuilderResource.Cubes cubes, LocalDate today ) throws Refused {
+    try {
+      SavedAnalysis.check( file, new CubeModel( cubes.describe( Json.text( file, "catalog", "" ), Json.text( file, "cube", "" ) ) ) );
+    } catch ( InvalidSpec e ) {
+      throw new Refused( e.getMessage() );
+    } catch ( PluginQueries.Failure e ) {
+      throw new Refused( NO_ACCESS );
+    }
+    ObjectNode built = widget.deepCopy();
+    built.putObject( "query" ).put( "kind", "analysis" ).set( "spec", file );
+    return cubeChartFile( built, dash, cubes, today ).path( "exec" );
   }
 
   /** A cube chart's table cut at the endpoint's cap: 1,000 points for a chart, 5,000 cells for a pivot table. */

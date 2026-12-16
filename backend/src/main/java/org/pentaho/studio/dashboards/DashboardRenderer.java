@@ -27,6 +27,7 @@ import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.common.PluginTables;
+import org.pentaho.studio.mdx.CubeModel;
 import org.pentaho.studio.render.AlertRule;
 import org.pentaho.studio.render.ChartImages;
 import org.pentaho.studio.render.RelativeDates;
@@ -59,8 +60,10 @@ import java.util.regex.Pattern;
  * chart (when their chart type is supported) or a table, KPI widgets become number tiles, reports
  * become tables and text widgets are printed with their parameter placeholders filled in. Each
  * widget's document is read from the repository at run time, so the PDF reflects the latest saved
- * analyses and reports. Widgets that are wired to dashboard parameters use the query snapshot the
- * dashboard editor saved in {@code exec.widgets[<id>]}, which carries the parameter markers.</p>
+ * analyses and reports. An analysis's query is built here from that document, with the widget's filters
+ * and period (CWBA-427). Reports wired to dashboard parameters, and analyses that can't be built, use the
+ * query snapshot the dashboard editor saved in {@code exec.widgets[<id>]}, which carries the parameter
+ * markers.</p>
  */
 public class DashboardRenderer {
   private static final Log LOG = LogFactory.getLog( DashboardRenderer.class );
@@ -126,7 +129,7 @@ public class DashboardRenderer {
     this.files = files;
     this.loadTimes = loadTimes;
     this.reports = reports;
-    this.cubes = cubes;
+    this.cubes = once( cubes );
   }
 
   /** A built table or model chart in the PDF: a chart image where the view draws one, else the table's first rows. */
@@ -386,6 +389,11 @@ public class DashboardRenderer {
             }
           } else {
             file = files.read( path );
+            if ( "analysis".equals( Json.text( file, "kind", "" ) ) ) {
+              // what the widget shows now, not when the analysis or the dashboard was last saved (CWBA-427)
+              JsonNode built = rebuilt( w, file, dash );
+              snap = built == null ? snap : built;
+            }
           }
           boolean kpiTile = "kpi".equals( type ) && !w.path( "kpi" ).path( "measure" ).asText( "" ).isEmpty() && snap.isObject();
           boolean timed = period != null && snap.path( "period" ).isObject();
@@ -641,6 +649,40 @@ public class DashboardRenderer {
     }
   }
 
+  /** A saved analysis's query built for this widget, or null when the saved one has to do; the log says why. */
+  private JsonNode rebuilt( JsonNode w, JsonNode file, JsonNode dash ) {
+    String what = "widget " + Json.text( w, "id", "" ) + " runs the query saved for it, because it couldn't be built again";
+    try {
+      return InlineWidgets.savedAnalysis( w, file, dash, cubes, today );
+    } catch ( InlineWidgets.Refused e ) {
+      LOG.info( what + ": " + e.getMessage() );
+    } catch ( Exception | LinkageError e ) {
+      LOG.warn( what, e );
+    }
+    return null;
+  }
+
+  /** The cubes, each described once per run. */
+  private static BuilderResource.Cubes once( BuilderResource.Cubes cubes ) {
+    Map<List<String>, JsonNode> seen = new HashMap<>();
+    return new BuilderResource.Cubes() {
+      @Override
+      public JsonNode describe( String catalog, String cube ) throws PluginQueries.Failure {
+        JsonNode known = seen.get( List.of( catalog, cube ) );
+        if ( known == null ) {
+          known = cubes.describe( catalog, cube );
+          seen.put( List.of( catalog, cube ), known );
+        }
+        return known;
+      }
+
+      @Override
+      public JsonNode run( String catalog, String mdx ) throws PluginQueries.Failure {
+        return cubes.run( catalog, mdx );
+      }
+    };
+  }
+
   /** The row axis of a KPI tile's query: its time level, or none for a total. */
   static ArrayNode kpiRows( JsonNode kpi ) {
     ArrayNode rows = JsonNodeFactory.instance.arrayNode();
@@ -660,7 +702,7 @@ public class DashboardRenderer {
   private Set<String> additiveColumns( JsonNode file ) {
     Set<String> out = new HashSet<>();
     try {
-      InlineCharts.Cube cube = new InlineCharts.Cube( cubes.describe( Json.text( file, "catalog", "" ), Json.text( file, "cube", "" ) ) );
+      CubeModel cube = new CubeModel( cubes.describe( Json.text( file, "catalog", "" ), Json.text( file, "cube", "" ) ) );
       for ( JsonNode m : file.path( "measures" ) ) {
         String base = Json.text( m, "base", "" );
         String aggregator = cube.measureAggregators.getOrDefault( base, "" ).toUpperCase( Locale.ROOT );

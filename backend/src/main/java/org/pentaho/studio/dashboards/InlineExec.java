@@ -3,6 +3,10 @@ package org.pentaho.studio.dashboards;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.pentaho.studio.mdx.AnalysisCheck;
+import org.pentaho.studio.mdx.CubeModel;
+import org.pentaho.studio.mdx.InvalidSpec;
+import org.pentaho.studio.mdx.MdxBuilder;
 import org.pentaho.studio.util.Json;
 
 import java.math.BigDecimal;
@@ -49,13 +53,13 @@ final class InlineExec {
    * The snapshot for an inline cube widget: the checked analysis with the dashboard's bindings, period and what-if
    * parameters. Throws, with the reason for the PDF, when the widget can't run as it is set up.
    */
-  static ObjectNode build( JsonNode widget, JsonNode dash, InlineCharts.Cube meta, LocalDate today ) throws InlineTables.Invalid {
+  static ObjectNode build( JsonNode widget, JsonNode dash, CubeModel meta, LocalDate today ) throws InvalidSpec {
     JsonNode file = widget.path( "query" ).path( "spec" );
     String cube = text( file, "cube" );
     JsonNode time = dash.path( "time" ).isObject() ? dash.path( "time" ) : null;
     String timeParam = time == null ? "" : text( time, "parameter" );
     if ( time != null && !PARAM.matcher( timeParam ).matches() ) {
-      throw new InlineTables.Invalid( "The dashboard's period has an invalid name." );
+      throw new InvalidSpec( "The dashboard's period has an invalid name." );
     }
     JsonNode parameters = dash.path( "parameters" );
     boolean scenarios = false;
@@ -76,12 +80,12 @@ final class InlineExec {
         continue;
       }
       if ( !PARAM.matcher( name ).matches() ) {
-        throw new InlineTables.Invalid( "A filter's parameter has an invalid name." );
+        throw new InvalidSpec( "A filter's parameter has an invalid name." );
       }
-      InlineCharts.level( text( target, "level" ), text( target, "hierarchy" ), meta );
-      InlineCharts.text( target.path( "caption" ), "A binding's caption" );
+      AnalysisCheck.level( text( target, "level" ), text( target, "hierarchy" ), meta );
+      AnalysisCheck.text( target.path( "caption" ), "A binding's caption" );
       JsonNode defaults = parameter( parameters, name ).path( "defaults" );
-      InlineCharts.paramValues( defaults.isMissingNode() || defaults.isNull() ? Json.MAPPER.createArrayNode() : defaults, "The filter " + InlineCharts.clip( name ) );
+      AnalysisCheck.paramValues( defaults.isMissingNode() || defaults.isNull() ? Json.MAPPER.createArrayNode() : defaults, "The filter " + AnalysisCheck.clip( name ) );
       bindings.add( new MdxBuilder.Binding( name, label( parameters, name ), text( target, "level" ), text( target, "hierarchy" ), text( target, "caption" ),
         defaults.isArray() ? (ArrayNode) defaults.deepCopy() : Json.MAPPER.createArrayNode() ) );
     }
@@ -119,13 +123,13 @@ final class InlineExec {
     if ( kpiTile ) {
       String problem = kpiProblem( kpiNow, meta );
       if ( problem != null ) {
-        throw new InlineTables.Invalid( "This KPI tile can't run: " + problem );
+        throw new InvalidSpec( "This KPI tile can't run: " + problem );
       }
       spec = kpiSpec( base, meta, kpiNow );
     } else if ( base.path( "measures" ).size() > 0 ) {
       spec = base;
     } else {
-      throw new InlineTables.Invalid( "Add at least one measure" );
+      throw new InvalidSpec( "Add at least one measure" );
     }
     ObjectNode exec = MdxBuilder.analysisExec( spec, meta, cube, bindings, today );
     ArrayNode params = (ArrayNode) exec.path( "params" );
@@ -207,7 +211,7 @@ final class InlineExec {
     return f.format( new BigDecimal( Double.toString( n ) ) );
   }
 
-  static ObjectNode numberValue( double n ) throws InlineTables.Invalid {
+  static ObjectNode numberValue( double n ) throws InvalidSpec {
     return Json.MAPPER.createObjectNode().put( "u", "n:" + MdxBuilder.num( n ) ).put( "c", localeNumber( n ) );
   }
 
@@ -220,7 +224,7 @@ final class InlineExec {
    * The analysis for a scheduled run: each reference to a dashboard what-if parameter becomes a marker holding its
    * default, which the server replaces with the schedule's number; adds the parameters' descriptions to {@code out}.
    */
-  private static void scenarioExec( ObjectNode spec, JsonNode dash, ArrayNode out ) throws InlineTables.Invalid {
+  private static void scenarioExec( ObjectNode spec, JsonNode dash, ArrayNode out ) throws InvalidSpec {
     for ( JsonNode m : spec.path( "measures" ) ) {
       if ( !"calc".equals( text( m, "kind" ) ) || text( m, "expression" ).isEmpty() ) {
         continue;
@@ -263,7 +267,7 @@ final class InlineExec {
   // ------------------------------------------------------------------ the dashboard period (time.ts)
 
   /** [level, hierarchy, caption, dateFormat] a period goes on in this widget, or null. */
-  private static String[] periodLevel( JsonNode widget, String timeParam, JsonNode file, InlineCharts.Cube meta ) throws InlineTables.Invalid {
+  private static String[] periodLevel( JsonNode widget, String timeParam, JsonNode file, CubeModel meta ) throws InvalidSpec {
     JsonNode own = null;
     for ( JsonNode b : widget.path( "bindings" ) ) {
       if ( timeParam.equals( text( b, "parameter" ) ) ) {
@@ -281,15 +285,15 @@ final class InlineExec {
       level = text( own, "level" );
       hierarchy = text( own, "hierarchy" );
       caption = text( own, "caption" );
-      InlineCharts.text( own.path( "caption" ), "A binding's caption" );
+      AnalysisCheck.text( own.path( "caption" ), "A binding's caption" );
       if ( meta.levels.containsKey( level ) ) {
-        InlineCharts.level( level, hierarchy, meta );
+        AnalysisCheck.level( level, hierarchy, meta );
       }
     } else {
       List<String> shown = new ArrayList<>();
       file.path( "rows" ).forEach( l -> shown.add( text( l, "hierarchy" ) ) );
       file.path( "columns" ).forEach( l -> shown.add( text( l, "hierarchy" ) ) );
-      InlineCharts.Level best = timeLevelOf( meta, shown );
+      CubeModel.Level best = timeLevelOf( meta, shown );
       if ( best == null ) {
         return null;
       }
@@ -297,15 +301,15 @@ final class InlineExec {
       hierarchy = best.hierarchy;
       caption = best.hierarchyCaption + " \u203a " + best.caption;
     }
-    InlineCharts.Level l = meta.levels.get( level );
+    CubeModel.Level l = meta.levels.get( level );
     return l == null || l.dateFormat == null ? null : new String[] { level, hierarchy, caption, l.dateFormat };
   }
 
   /** The finest dated level of the cube's time hierarchies, preferring a hierarchy the widget shows (timeLevelOf). */
-  static InlineCharts.Level timeLevelOf( InlineCharts.Cube meta, List<String> shown ) {
-    InlineCharts.Level best = null;
+  static CubeModel.Level timeLevelOf( CubeModel meta, List<String> shown ) {
+    CubeModel.Level best = null;
     int bestScore = 0;
-    for ( InlineCharts.Level l : meta.levelList ) {
+    for ( CubeModel.Level l : meta.levelList ) {
       String unit = l.dateFormat == null ? null : Periods.levelUnit( l.dateFormat );
       if ( unit == null || "week".equals( unit ) ) {
         continue;
@@ -323,7 +327,7 @@ final class InlineExec {
    * Measures limited to the period's window for a widget that shows its time hierarchy on an axis (windowMeasuresOver):
    * each stored measure that rolls up becomes the aggregate over the window's periods inside the shown one.
    */
-  static ObjectNode windowMeasuresOver( ObjectNode spec, String hierarchy, String level, String set, String filter, InlineCharts.Cube meta ) {
+  static ObjectNode windowMeasuresOver( ObjectNode spec, String hierarchy, String level, String set, String filter, CubeModel meta ) {
     if ( !NAME.matcher( hierarchy ).matches() || !NAME.matcher( level ).matches() ) {
       return spec;
     }
@@ -354,7 +358,7 @@ final class InlineExec {
   }
 
   /** Whether a measure can be limited to the window: a known aggregator that rolls up (true when unknown). */
-  static boolean canWindow( InlineCharts.Cube meta, String base ) {
+  static boolean canWindow( CubeModel meta, String base ) {
     String agg = meta.measureAggregators.get( base );
     return agg == null || agg.isEmpty() || ROLLS_UP.contains( agg.toUpperCase( Locale.ROOT ) );
   }
@@ -371,17 +375,17 @@ final class InlineExec {
   // ------------------------------------------------------------------ KPI tiles (kpi.ts)
 
   /** The KPI settings a tile has, checked. */
-  static ObjectNode kpiConfig( JsonNode in ) throws InlineTables.Invalid {
+  static ObjectNode kpiConfig( JsonNode in ) throws InvalidSpec {
     ObjectNode out = Json.MAPPER.createObjectNode();
     out.put( "measure", text( in, "measure" ) );
     for ( String key : new String[] { "label", "compareLevel" } ) {
       if ( in.path( key ).isTextual() ) {
-        InlineCharts.text( in.path( key ), "A KPI's " + key );
+        AnalysisCheck.text( in.path( key ), "A KPI's " + key );
         out.put( key, in.path( key ).asText() );
       }
     }
     if ( !in.path( "compare" ).isMissingNode() ) {
-      InlineCharts.oneOf( in.path( "compare" ), KPI_COMPARE, "A KPI's comparison", false );
+      AnalysisCheck.oneOf( in.path( "compare" ), KPI_COMPARE, "A KPI's comparison", false );
       if ( in.path( "compare" ).isTextual() ) {
         out.put( "compare", in.path( "compare" ).asText() );
       }
@@ -404,10 +408,10 @@ final class InlineExec {
   }
 
   /** Levels a KPI can run over: every level below the top, time levels (with a date format) first. */
-  static List<InlineCharts.Level> timeLevels( InlineCharts.Cube meta ) {
-    List<InlineCharts.Level> dated = new ArrayList<>();
-    List<InlineCharts.Level> plain = new ArrayList<>();
-    for ( InlineCharts.Level l : meta.levelList ) {
+  static List<CubeModel.Level> timeLevels( CubeModel meta ) {
+    List<CubeModel.Level> dated = new ArrayList<>();
+    List<CubeModel.Level> plain = new ArrayList<>();
+    for ( CubeModel.Level l : meta.levelList ) {
       if ( l.levelType.toLowerCase( Locale.ROOT ).contains( "all" ) || l.depth <= 0 ) {
         continue;
       }
@@ -417,8 +421,8 @@ final class InlineExec {
     return dated;
   }
 
-  private static InlineCharts.Level timeLevel( InlineCharts.Cube meta, String uniqueName ) {
-    for ( InlineCharts.Level l : timeLevels( meta ) ) {
+  private static CubeModel.Level timeLevel( CubeModel meta, String uniqueName ) {
+    for ( CubeModel.Level l : timeLevels( meta ) ) {
       if ( l.uniqueName.equals( uniqueName ) ) {
         return l;
       }
@@ -427,13 +431,13 @@ final class InlineExec {
   }
 
   /** Periods back for "same period a year ago" on a level, from its date format; null when it can't be told. */
-  static Integer periodsPerYear( InlineCharts.Level level ) {
+  static Integer periodsPerYear( CubeModel.Level level ) {
     String unit = level == null || level.dateFormat == null ? null : Periods.levelUnit( level.dateFormat );
     return unit == null ? null : PER_YEAR.get( unit );
   }
 
   /** Why a KPI configuration can't run as asked, or null. */
-  static String kpiProblem( JsonNode kpi, InlineCharts.Cube meta ) {
+  static String kpiProblem( JsonNode kpi, CubeModel meta ) {
     String measure = text( kpi, "measure" );
     if ( measure.isEmpty() ) {
       return "Choose a measure.";
@@ -443,7 +447,7 @@ final class InlineExec {
     }
     String compareLevel = text( kpi, "compareLevel" );
     String compare = text( kpi, "compare" );
-    InlineCharts.Level t = timeLevel( meta, compareLevel );
+    CubeModel.Level t = timeLevel( meta, compareLevel );
     if ( ( "previous".equals( compare ) || "yearAgo".equals( compare ) || kpi.path( "sparkline" ).asBoolean( false ) ) && compareLevel.isEmpty() ) {
       return "Choose a time level for comparisons and sparklines.";
     }
@@ -460,9 +464,9 @@ final class InlineExec {
   }
 
   /** The analysis behind a KPI tile, derived from the widget's analysis (catalog, cube, filters). */
-  static ObjectNode kpiSpec( ObjectNode file, InlineCharts.Cube meta, JsonNode kpi ) {
+  static ObjectNode kpiSpec( ObjectNode file, CubeModel meta, JsonNode kpi ) {
     String measure = text( kpi, "measure" );
-    InlineCharts.Level t = timeLevel( meta, text( kpi, "compareLevel" ) );
+    CubeModel.Level t = timeLevel( meta, text( kpi, "compareLevel" ) );
     ObjectNode out = file.deepCopy();
     String label = text( kpi, "label" );
     if ( !label.isEmpty() ) {
