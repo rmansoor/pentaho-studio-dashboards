@@ -6,7 +6,7 @@ const io = vi.hoisted(() => ({ read: vi.fn(), cube: vi.fn() }));
 vi.mock('@studio/common/lib/repo', () => ({ readJsonFile: io.read }));
 vi.mock('@studio/common/lib/api', async (orig) => ({ ...(await orig<object>()), olapApi: { cube: io.cube } }));
 
-const { dashboardExec, withInsightUnits } = await import('./exec');
+const { dashboardExec, textHash, withInsightUnits } = await import('./exec');
 
 const WHATIF = { ...ANALYSIS, measures: [...ANALYSIS.measures, { id: 'proj', kind: 'calc' as const, caption: 'Projected sales', expression: '[Measures].[Sales] * (1 + Param("price", 0) / 100)' }] };
 const FILES: Record<string, unknown> = { '/a.xview': ANALYSIS, '/r.xtable': REPORT, '/w.xview': WHATIF };
@@ -29,6 +29,16 @@ describe('dashboardExec (snapshots the server runs scheduled dashboards with)', 
     expect(snap.mdx).toContain('[Markets].[EMEA]');
     expect(snap.totalsMdx).toBeTruthy();
     expect(snap.params).toEqual([{ name: 'territory', label: 'Territory', level: '[Markets].[Territory]', hierarchy: '[Markets]', values: [{ u: '[Markets].[EMEA]', c: 'EMEA' }], allowAll: true }]);
+  });
+
+  it('says which query the analysis held, the way Java hashes a text (CWBA-446)', async () => {
+    expect(textHash('abc')).toBe(96354);
+    expect(textHash('SELECT {[Märkte].[日本 😀]} ON COLUMNS')).toBe(932021445); // the same text and number are in SavedAnalysisWidgetTest
+    const bound = { type: 'analysis' as const, bindings: [{ parameter: 'territory', target: TERRITORY }] };
+    io.read.mockResolvedValue({ ...ANALYSIS, exec: { mdx: 'abc' } });
+    const { widgets } = await dashboardExec(dashboard([widget({ id: 'a', path: '/a.xview', ...bound }), widget({ id: 'c', query: { kind: 'analysis', spec: ANALYSIS }, ...bound })], territory), new QueryClient());
+    expect((widgets.a as { from?: number }).from).toBe(96354);
+    expect(widgets.c).not.toHaveProperty('from');
   });
 
   it('always snapshots a cube chart built in the dashboard, and never one on a model (CWBA-308)', async () => {

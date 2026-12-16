@@ -440,6 +440,9 @@ expression (no comments, semicolons, commas outside brackets, or `LookupCube`), 
 A relative date filter with no fixed date counts back from the day the PDF is made, in the schedule's time zone, or the
 server's if it has none. This also applies to saved analyses on the dashboard, and the PDF names the periods they cover.
 
+If the PDF says that a widget's rows may not match the screen, save its analysis again, and then the dashboard. The
+email says so too, and your **Schedules** page shows a note until a run without the problem.
+
 The PDF prints each page under its title, with sections and containers laid out.
 
 A table you built in the dashboard prints as it looks on screen: each column's number and date format, its own style,
