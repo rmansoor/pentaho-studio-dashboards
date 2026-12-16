@@ -399,8 +399,12 @@ What to know about the assistant:
   see that it is off. The administrator chooses:
   - **Let users ask for widgets**;
   - the service: Anthropic (Claude) or OpenAI;
-  - the model;
-  - the API key, which is never shown again after saving.
+  - the API key, which is never shown again after saving;
+  - the model, from a list of those the key can use. **Type a name…** takes any other model ID.
+
+  **Save** first asks the provider whether the key works and can use the model. If not, nothing is saved and the
+  dialog says why. The check only looks the model up; it doesn't generate text and costs nothing. An OpenAI key with
+  restricted permissions needs read access to models.
 - **Privacy.** The assistant sees only the source's names, captions and data types, never its data. The server
   reads them with your permissions, so the assistant only works on sources you can open.
 - **Safety.** The assistant never writes MDX or SQL. Your widget's query runs as you.

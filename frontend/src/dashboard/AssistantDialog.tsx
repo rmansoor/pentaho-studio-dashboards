@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Settings2, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Field, Modal, Toggle, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
+import { AssistantModelField } from './AssistantModelField';
 import { SourceSelect } from './SourceSelect';
 import type { AnalysisSpec, InlineQuery, ReportSpec } from '@studio/common/lib/types';
-import { PROVIDERS, assistantApi, buildWidget, type AssistantStatus, type Provider } from './assistant';
+import { PROVIDERS, assistantApi, buildWidget, type AssistantStatus, type ModelList, type Provider } from './assistant';
 
 const EXAMPLES = ['Sales by territory for the last 4 quarters as a stacked column', 'Top 5 product lines by quantity', 'Monthly sales trend for EMEA'];
 const LAST_SOURCE = 'studio-dashboards.assistant.source';
@@ -91,7 +92,7 @@ export function AssistantDialog({ open, onClose, onCreated }: {
 }
 
 /** Administrators: on or off, the service and model, and its API key (write-only: a saved key is never shown). */
-function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSaved: (s: AssistantStatus) => void }) {
+export function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSaved: (s: AssistantStatus) => void }) {
   const [on, setOn] = useState(!!status.on);
   const [insights, setInsights] = useState(!!status.insightsSendData);
   const [askOn, setAskOn] = useState(!!status.askSendsData);
@@ -101,10 +102,29 @@ function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSav
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hasKey = !!status.keys?.[provider];
+  // the key as it was when its field was left: not asked for at every keystroke
+  const [enteredKey, setEnteredKey] = useState('');
+  const [list, setList] = useState<ModelList>({});
+  useEffect(() => {
+    if (!enteredKey && !hasKey) {
+      setList({});
+      return;
+    }
+    let on = true;
+    setList({ loading: true });
+    assistantApi.models(provider, enteredKey).then(
+      (models) => on && setList({ models }),
+      (e: unknown) => on && setList({ error: e instanceof Error ? e.message : String(e) }),
+    );
+    return () => {
+      on = false;
+    };
+  }, [provider, enteredKey, hasKey]);
   const pickProvider = (p: Provider) => {
     setProvider(p);
     setModel(p === status.provider ? (status.model ?? '') : PROVIDERS[p].defaultModel);
     setKey('');
+    setEnteredKey('');
   };
   const save = async (extra: { clearKey?: boolean } = {}) => {
     setBusy(true);
@@ -112,6 +132,7 @@ function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSav
     try {
       onSaved(await assistantApi.save({ enabled: on, provider, model, insightsSendData: insights, askSendsData: askOn, ...(key ? { apiKey: key } : {}), ...extra }));
       setKey('');
+      setEnteredKey('');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -133,15 +154,14 @@ function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSav
           {(Object.keys(PROVIDERS) as Provider[]).map((p) => <option key={p} value={p}>{PROVIDERS[p].label}</option>)}
         </select>
       </Field>
-      <Field label="Model" hint={provider === 'openai' ? 'The OpenAI model your account uses. It must support structured outputs.' : undefined}>
-        <input className={inputCls} value={model} onChange={(e) => setModel(e.target.value)} placeholder={provider === 'openai' ? 'OpenAI model name' : PROVIDERS.anthropic.defaultModel} />
-      </Field>
+      <AssistantModelField key={provider} value={model} onChange={setModel} list={list} placeholder={provider === 'openai' ? 'OpenAI model name' : PROVIDERS.anthropic.defaultModel}
+        hint={provider === 'openai' ? 'The OpenAI model your account uses. It must support structured outputs.' : undefined} />
       <Field label={provider === 'openai' ? 'OpenAI API key' : 'Anthropic API key'} hint={hasKey ? 'A key is saved. Enter a new one to replace it.' : 'Required.'}>
-        <input type="password" autoComplete="off" className={inputCls} value={key} onChange={(e) => setKey(e.target.value)} placeholder={hasKey ? '•••••••• (saved)' : ''} />
+        <input type="password" autoComplete="off" className={inputCls} value={key} onChange={(e) => setKey(e.target.value)} onBlur={() => setEnteredKey(key.trim())} placeholder={hasKey ? '•••••••• (saved)' : ''} />
       </Field>
       {error && <p role="alert" className="mb-2 text-sm text-danger">{error}</p>}
       <div className="flex gap-2">
-        <Button variant="primary" disabled={busy || (on && !model.trim())} onClick={() => save()}>Save</Button>
+        <Button variant="primary" disabled={busy || (on && !model.trim())} onClick={() => save()}>{busy ? 'Checking…' : 'Save'}</Button>
         {hasKey && <Button variant="ghost" disabled={busy} onClick={() => save({ clearKey: true })}>Remove the saved key</Button>}
       </div>
     </div>

@@ -27,7 +27,10 @@ import java.util.function.Supplier;
  * <ul>
  * <li>{@code GET status}: whether the assistant is on (administrators also see the model and whether a key is saved).</li>
  * <li>{@code PUT settings}: administrators turn it on or off, choose the service (Anthropic or OpenAI) and model and
- * save its API key, kept in an administrator's settings file on the server's file system ({@link SettingsFile}).</li>
+ * save its API key, kept in an administrator's settings file on the server's file system ({@link SettingsFile}). The
+ * provider is asked first whether the key works and can use the model (CWBA-207); if not, nothing is saved.</li>
+ * <li>{@code POST models}: {@code {provider, apiKey?}} to the models that key, or the saved one, can use
+ * (administrators).</li>
  * <li>{@code POST widget}: {@code {request, source, previous?, error?}} to a widget description. {@code source} only
  * names the cube ({@code {kind: "olap", catalog, cube}}) or reporting model ({@code {kind: "meta", domain, model}});
  * the server describes it itself, as the user, through the owning plugin, so the model gets metadata only (names,
@@ -47,6 +50,7 @@ public class WidgetAssistantResource {
   private final Supplier<String> user;
   private final Describer describer;
   private final Quota quota;
+  private final ProviderModels providers;
 
   /** Calls one user may make in an hour (widget and insight requests together). */
   static final int HOURLY_LIMIT = 30;
@@ -59,23 +63,31 @@ public class WidgetAssistantResource {
   }
 
   public WidgetAssistantResource() {
-    this( SETTINGS, LoadTimeQueries::isAdmin, WidgetAssistantResource::model, WidgetAssistantResource::sessionUser, WidgetAssistantResource::describeInPlugin, QUOTA );
-  }
-
-  WidgetAssistantResource( LoadTimeQueries.Store store, BooleanSupplier admin, Function<WidgetAssistant.Settings, WidgetAssistant.Model> models, Supplier<String> user ) {
-    this( store, admin, models, user, ( k, s ) -> {
-      throw new PluginQueries.Failure( 501, "no describer" );
-    }, new Quota( HOURLY_LIMIT, System::currentTimeMillis ) );
+    this( SETTINGS, LoadTimeQueries::isAdmin, WidgetAssistantResource::model, WidgetAssistantResource::sessionUser, WidgetAssistantResource::describeInPlugin, QUOTA, new ProviderModels() );
   }
 
   WidgetAssistantResource( LoadTimeQueries.Store store, BooleanSupplier admin, Function<WidgetAssistant.Settings, WidgetAssistant.Model> models, Supplier<String> user,
+                           ProviderModels providers ) {
+    this( store, admin, models, user, ( k, s ) -> {
+      throw new PluginQueries.Failure( 501, "no describer" );
+    }, new Quota( HOURLY_LIMIT, System::currentTimeMillis ), providers );
+  }
+
+  /** Without a provider to ask: for what never saves a key. */
+  WidgetAssistantResource( LoadTimeQueries.Store store, BooleanSupplier admin, Function<WidgetAssistant.Settings, WidgetAssistant.Model> models, Supplier<String> user,
                            Describer describer, Quota quota ) {
+    this( store, admin, models, user, describer, quota, null );
+  }
+
+  WidgetAssistantResource( LoadTimeQueries.Store store, BooleanSupplier admin, Function<WidgetAssistant.Settings, WidgetAssistant.Model> models, Supplier<String> user,
+                           Describer describer, Quota quota, ProviderModels providers ) {
     this.store = store;
     this.admin = admin;
     this.models = models;
     this.user = user;
     this.describer = describer;
     this.quota = quota;
+    this.providers = providers;
   }
 
   /** Through {@code xview.query} or {@code xtable.query}, in this request's session: the plugin's own checks apply. */
@@ -161,13 +173,82 @@ public class WidgetAssistantResource {
     if ( !isAdmin ) {
       return LoadTimeQueryResource.Reply.error( 403, "Only administrators can change the widget assistant" );
     }
+    JsonNode update;
     try {
-      WidgetAssistant.Settings next = settings().with( Json.parse( body ) );
+      update = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      // its message could quote the request, key included
+      return LoadTimeQueryResource.Reply.error( 400, "Couldn't save the settings: the request couldn't be read" );
+    }
+    try {
+      WidgetAssistant.Settings saved = settings();
+      WidgetAssistant.Settings next = saved.with( update );
+      if ( needsCheck( saved, next ) ) {
+        providers.check( next.provider, next.key(), next.model );
+      }
       store.write( next.toJson() );
       LOG.info( "Widget assistant: " + user.get() + " turned it " + ( next.enabled ? "on" : "off" ) + " (" + next.provider + " model " + next.model + ")" );
       return new LoadTimeQueryResource.Reply( 200, next.view( true ) );
+    } catch ( ProviderModels.Failure e ) {
+      LOG.info( "Widget assistant: refused settings from " + user.get() + ": the provider's check failed (status " + e.providerStatus + ")" );
+      return LoadTimeQueryResource.Reply.error( 422, e.getMessage() + " Nothing was saved." );
     } catch ( Exception e ) {
       return LoadTimeQueryResource.Reply.error( 400, "Couldn't save the settings: " + e.getMessage() );
+    }
+  }
+
+  /**
+   * Whether to ask the provider before saving. Not without a key, and not when the save only switches something off: a
+   * provider that is down must not keep the assistant, or sending data to it, on.
+   */
+  static boolean needsCheck( WidgetAssistant.Settings saved, WidgetAssistant.Settings next ) {
+    if ( next.key().isEmpty() ) {
+      return false;
+    }
+    boolean same = next.provider.equals( saved.provider ) && next.model.equals( saved.model ) && next.key().equals( saved.key() );
+    boolean switchesOff = saved.insightsSendData && !next.insightsSendData || saved.askSendsData && !next.askSendsData;
+    return !same || next.enabled && !switchesOff;
+  }
+
+  /** The longest key or name the models request may carry. */
+  static final int MAX_KEY = 1000;
+
+  @POST
+  @Path( "/models" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response models( String body ) {
+    return models( body, admin.getAsBoolean() ).response();
+  }
+
+  LoadTimeQueryResource.Reply models( String body, boolean isAdmin ) {
+    if ( !isAdmin ) {
+      return LoadTimeQueryResource.Reply.error( 403, "Only administrators can change the widget assistant" );
+    }
+    String provider;
+    String key;
+    try {
+      JsonNode in = Json.parse( body );
+      provider = Json.text( in, "provider", "" );
+      key = Json.text( in, "apiKey", "" ).trim();
+      if ( !WidgetAssistant.OPENAI.equals( provider ) && !WidgetAssistant.ANTHROPIC.equals( provider ) || key.length() > MAX_KEY ) {
+        return LoadTimeQueryResource.Reply.error( 400, "Name the service, and a key" );
+      }
+      if ( key.isEmpty() ) {
+        WidgetAssistant.Settings s = settings();
+        key = WidgetAssistant.OPENAI.equals( provider ) ? s.openaiKey : s.anthropicKey;
+      }
+    } catch ( Exception e ) {
+      // its message could quote the request, key included
+      return LoadTimeQueryResource.Reply.error( 400, "Couldn't read the request" );
+    }
+    if ( key.isEmpty() ) {
+      return LoadTimeQueryResource.Reply.error( 422, "Enter a key first" );
+    }
+    try {
+      return new LoadTimeQueryResource.Reply( 200, Map.of( "models", providers.list( provider, key ) ) );
+    } catch ( ProviderModels.Failure e ) {
+      return LoadTimeQueryResource.Reply.error( 422, e.getMessage() );
     }
   }
 
