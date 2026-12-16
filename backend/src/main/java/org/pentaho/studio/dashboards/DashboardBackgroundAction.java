@@ -8,6 +8,8 @@ import org.pentaho.platform.api.action.IStreamingAction;
 import org.pentaho.platform.api.action.IVarArgsAction;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.common.ScheduleClock;
+import org.pentaho.studio.common.ScheduleNotes;
+import org.pentaho.studio.common.TableBackgroundAction;
 import org.pentaho.studio.util.Json;
 
 import java.io.InputStream;
@@ -61,6 +63,10 @@ public class DashboardBackgroundAction implements IStreamingAction, IStreamProce
     renderer.today = ScheduleClock.today( varArgs );
     renderer.pdf( f, StudioParams.parse( varArgs.get( StudioParams.JOB_PARAM ) ), out );
     out.flush();
+    ScheduleNotes.rowsMayDiffer( varArgs, !renderer.oldRows.isEmpty() );
+    if ( !renderer.oldRows.isEmpty() ) {
+      TableBackgroundAction.addToEmail( varArgs, "These parts may not match the dashboard on screen: " + String.join( ", ", renderer.oldRows ) + ". The PDF says how to fix it." );
+    }
     ok = true;
     LOG.info( "Studio Dashboards: rendered dashboard '" + Json.text( f, "title", "dashboard" ) + "' as pdf" );
   }

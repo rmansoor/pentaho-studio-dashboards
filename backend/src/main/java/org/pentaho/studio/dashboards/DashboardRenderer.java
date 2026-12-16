@@ -46,6 +46,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -111,6 +112,8 @@ public class DashboardRenderer {
   private Periods.Context period;
   /** The day periods count back from when the dashboard has no "as of" date; replaceable in tests. */
   LocalDate today = LocalDate.now();
+  /** The widgets whose rows may not match the screen, by title, once the PDF is made (CWBA-446). */
+  final Set<String> oldRows = new LinkedHashSet<>();
 
   public DashboardRenderer() {
     this( DashboardRenderer::runInOwningPlugin, DashboardRenderer::readRepositoryJson, DashboardRenderer::queryLoadTime );
@@ -358,6 +361,7 @@ public class DashboardRenderer {
           String path = Json.text( w, "path", null );
           JsonNode snap = dash.path( "exec" ).path( "widgets" ).path( Json.text( w, "id", "" ) );
           JsonNode file;
+          String notice = null;
           String inlineKind = path == null && w.path( "query" ).isObject() ? Json.text( w.path( "query" ), "kind", "" ) : "";
           if ( path == null && inlineKind.isEmpty() ) {
             cell.addElement( new Paragraph( "No document chosen for this widget.", soft ) );
@@ -392,6 +396,7 @@ public class DashboardRenderer {
             if ( "analysis".equals( Json.text( file, "kind", "" ) ) ) {
               // what the widget shows now, not when the analysis or the dashboard was last saved (CWBA-427)
               JsonNode built = rebuilt( w, file, dash );
+              notice = built == null ? InlineWidgets.oldRows( w, file, snap ) : null;
               snap = built == null ? snap : built;
             }
           }
@@ -420,6 +425,10 @@ public class DashboardRenderer {
             dataAsOf = new Date();
           }
           TableData t = tables.run( file, params );
+          if ( notice != null ) {
+            cell.addElement( new Paragraph( notice, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, TableRenderer.INK ) ) );
+            oldRows.add( Json.text( w, "title", "" ).isBlank() ? Json.text( file, "title", "Analysis" ) : Json.text( w, "title", "" ) );
+          }
           if ( dated && t.subtitle != null && !t.subtitle.isBlank() ) {
             // the periods it covers: "last 3 months" alone doesn't say which
             cell.addElement( new Paragraph( t.subtitle, soft ) );
