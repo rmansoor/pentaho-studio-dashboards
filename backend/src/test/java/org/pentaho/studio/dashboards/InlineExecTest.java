@@ -138,27 +138,29 @@ class InlineExecTest {
     assertTrue( exec.path( "mdx" ).asText().contains( "{" + months + ".Lag(3) : " + months + ".Lag(1)}" ), exec.path( "mdx" ).asText() );
   }
 
+  private static final InlineCharts.Cube LAB = new InlineCharts.Cube( InlineChartChecksTest.META );
+
   @Test
   void aMemberFilterWithoutAParameterMustNameMembersOfItsHierarchy() throws Exception {
     ObjectNode spec = InlineChartChecksTest.spec();
     spec.putArray( "filters" ).add( Json.parse( "{\"id\":\"f\",\"kind\":\"members\",\"mode\":\"include\",\"level\":\"[Markets].[Territory]\",\"hierarchy\":\"[Markets]\",\"caption\":\"T\","
       + "\"members\":[{\"u\":\"[Markets].[NA]\",\"c\":\"NA\"}]}" ) );
-    assertTrue( MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY ).contains( "{[Markets].[NA]}" ) );
+    assertTrue( MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ).contains( "{[Markets].[NA]}" ) );
     ( (ObjectNode) spec.path( "filters" ).get( 0 ).path( "members" ).get( 0 ) ).put( "u", "[Markets].[NA]} ON 0 FROM [HR] --" );
-    assertThrows( InlineTables.Invalid.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY ) );
+    assertThrows( InlineTables.Invalid.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ) );
     ( (ObjectNode) spec.path( "filters" ).get( 0 ).path( "members" ).get( 0 ) ).put( "u", "[HR].[Employee]" );
-    assertThrows( InlineTables.Invalid.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY ) );
+    assertThrows( InlineTables.Invalid.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ) );
     // the parameter marker's name is a plain word
     ( (ObjectNode) spec.path( "filters" ).get( 0 ).path( "members" ).get( 0 ) ).put( "u", "[Markets].[NA]" );
     ObjectNode f = (ObjectNode) spec.path( "filters" ).get( 0 );
     f.put( "param", "a*/ b" );
-    assertThrows( InlineTables.Invalid.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY ) );
+    assertThrows( InlineTables.Invalid.class, () -> MdxBuilder.build( spec, "SteelWheelsSales", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ) );
   }
 
   @Test
   void namesAreEscapedAndNumbersWrittenAsTheBrowserWritesThem() throws Exception {
     assertEquals( "[Sales [EU]]]", MdxBuilder.bracket( "Sales [EU]" ) );
-    assertTrue( MdxBuilder.build( InlineChartChecksTest.spec(), "Sales [EU]", l -> 0, TODAY ).endsWith( "FROM [Sales [EU]]]" ) );
+    assertTrue( MdxBuilder.build( InlineChartChecksTest.spec(), "Sales [EU]", l -> 0, TODAY, LAB, Json.MAPPER.createArrayNode() ).endsWith( "FROM [Sales [EU]]]" ) );
     assertEquals( "\"a\"\"b\"", MdxBuilder.mdxString( "a\"b" ) );
     assertEquals( "5", MdxBuilder.num( 5 ) );
     assertEquals( "0.1", MdxBuilder.num( 0.1 ) );

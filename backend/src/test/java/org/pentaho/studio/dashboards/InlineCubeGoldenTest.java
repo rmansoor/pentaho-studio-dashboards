@@ -60,6 +60,11 @@ class InlineCubeGoldenTest {
     return expected.equals( BY_VALUE, actual ) ? null : path + ": expected " + expected + ", got " + actual;
   }
 
+  /** The cube a case is on. */
+  static JsonNode meta( JsonNode golden, JsonNode c ) {
+    return c.path( "meta" ).isTextual() ? golden.path( "metas" ).path( c.path( "meta" ).asText() ) : golden.path( "meta" );
+  }
+
   /** What the server makes for one widget of a golden case: the checks, then the snapshot; null when it refuses. */
   static JsonNode server( JsonNode meta, JsonNode dash, String id ) throws Exception {
     JsonNode widget = null;
@@ -96,7 +101,7 @@ class InlineCubeGoldenTest {
       for ( JsonNode idNode : c.path( "widgets" ) ) {
         String id = idNode.asText();
         JsonNode expected = c.path( "expected" ).path( id );
-        JsonNode actual = server( golden.path( "meta" ), c.path( "dashboard" ), id );
+        JsonNode actual = server( meta( golden, c ), c.path( "dashboard" ), id );
         if ( expected.isNull() ) {
           assertEquals( null, actual, name + " (" + id + "): the browser makes no snapshot, so the server must refuse" );
           refused++;

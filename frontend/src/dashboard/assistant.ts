@@ -200,7 +200,7 @@ export async function buildWidget(request: string, source: { kind: 'olap'; meta:
       deps.onStep?.('Running the query');
       if (source.kind === 'olap') {
         const spec = await toAnalysis(answer as OlapAnswer, source.meta, deps.members);
-        const res = await deps.runMdx(buildMdx(spec, source.meta.cube, depthLookup(source.meta)).mdx);
+        const res = await deps.runMdx(buildMdx(spec, source.meta.cube, depthLookup(source.meta), source.meta).mdx);
         return { kind: 'analysis', spec: { ...spec, exec: analysisExec(spec, source.meta) }, problem: answer.problem, rows: res.rows.length };
       }
       const spec = toReport(answer as MetaAnswer, source.model);

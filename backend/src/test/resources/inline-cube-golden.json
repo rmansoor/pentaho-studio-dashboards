@@ -1,5 +1,5 @@
 {
-  "about": "CWBA-350: the query a PDF or schedule runs for a cube chart or KPI tile built in the dashboard. `expected` is what the browser's dashboardExec (frontend/src/dashboard/exec.ts) makes for each widget, or null when it makes none; InlineCubeGoldenTest checks that the server's InlineExec makes the same (and refuses where the browser makes none). Regenerate `expected` with UPDATE_GOLDEN=1 npx vitest run src/dashboard/inlineCubeGolden.test.ts.",
+  "about": "CWBA-350: the query a PDF or schedule runs for a cube chart or KPI tile built in the dashboard. `expected` is what the browser's dashboardExec (frontend/src/dashboard/exec.ts) makes for each widget, or null when it makes none; InlineCubeGoldenTest checks that the server's InlineExec makes the same (and refuses where the browser makes none). Regenerate `expected` with UPDATE_GOLDEN=1 npx vitest run src/dashboard/inlineCubeGolden.test.ts. Cases with `meta` use that cube of `metas`, and FilterOrderTest runs their queries on a real Mondrian cube (filter-lab.xml) with their filters in every order: `shows` is each row (its caption, then the values) and `total` the grand total, worked out from the facts, not from a query (CWBA-409). `period` is what the dashboard's period stands for there.",
   "meta": {
     "catalog": "SteelWheels",
     "cube": "SteelWheelsSales",
@@ -653,7 +653,7 @@
       "expected": {
         "w1": {
           "mdx": "WITH\n  SET [__rows] AS NonEmpty(Hierarchize([Time].[Months].Members), {[Measures].[Sales]})\n  MEMBER [Measures].[__pct] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, [Measures].[Sales] / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.0%\"\n  SET [__ranked_rk] AS Order([__rows], [Measures].[Sales], BDESC)\n  MEMBER [Measures].[__rk] AS IIf(IsEmpty([Measures].[Sales]), NULL, Rank([Time].CurrentMember, [__ranked_rk])), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]), FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]) / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t1] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\n  MEMBER [Measures].[__t2] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(12))), NULL, [Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(12))), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(1))) OR ([Measures].[Sales], [Time].CurrentMember.Lag(1)) = 0, NULL, ([Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(1))) / ([Measures].[Sales], [Time].CurrentMember.Lag(1))), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t4] AS Avg(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__t5] AS Sum(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Markets].[Territory].Members), {[Measures].[Sales], [Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__t1], [Measures].[__t2], [Measures].[__t3], [Measures].[__t4], [Measures].[__t5], [Measures].[__c1], [Measures].[__c2]}) ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
-          "totalsMdx": "WITH\n  MEMBER [Measures].[__pct] AS IIf([Measures].[Sales] = 0, NULL, 1), FORMAT_STRING = \"0.0%\"\n  MEMBER [Measures].[__rk] AS 1, FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS [Measures].[Sales], FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS 1, FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t1] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\n  MEMBER [Measures].[__t2] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(12))), NULL, [Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(12))), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(1))) OR ([Measures].[Sales], [Time].CurrentMember.Lag(1)) = 0, NULL, ([Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(1))) / ([Measures].[Sales], [Time].CurrentMember.Lag(1))), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t4] AS Avg(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__t5] AS Sum(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Markets].[Territory].Members), {[Measures].[Sales], [Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__t1], [Measures].[__t2], [Measures].[__t3], [Measures].[__t4], [Measures].[__t5], [Measures].[__c1], [Measures].[__c2]}) ON COLUMNS\nFROM [SteelWheelsSales]",
+          "totalsMdx": "WITH\n  MEMBER [Measures].[__pct] AS IIf([Measures].[Sales] = 0, NULL, 1), FORMAT_STRING = \"0.0%\"\n  MEMBER [Measures].[__rk] AS NULL\n  MEMBER [Measures].[__rs] AS NULL, FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS NULL\n  MEMBER [Measures].[__t1] AS NULL\n  MEMBER [Measures].[__t2] AS NULL, FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS NULL\n  MEMBER [Measures].[__t4] AS NULL\n  MEMBER [Measures].[__t5] AS NULL\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Markets].[Territory].Members), {[Measures].[Sales], [Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__t1], [Measures].[__t2], [Measures].[__t3], [Measures].[__t4], [Measures].[__t5], [Measures].[__c1], [Measures].[__c2]}) ON COLUMNS\nFROM [SteelWheelsSales]",
           "measureCaptions": {
             "[Measures].[Sales]": "Sales",
             "[Measures].[__pct]": "Share",
@@ -1077,7 +1077,7 @@
       ],
       "expected": {
         "w1": {
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY CrossJoin(Hierarchize(Filter(Filter(Filter(Filter(Intersect(Intersect(Filter(Tail(Filter(Filter(TopCount(Filter(Filter(Except(Intersect([Markets].[Country].Members, Descendants(/*@p:f1*/{[Markets].[NA], [Markets].[EMEA]}/*@/p*/, [Markets].[Country])), Descendants(/*@p:f2*/{[Markets].[NA].[USA]}/*@/p*/, [Markets].[Country])), [Markets].CurrentMember.Caption = \"France\" OR [Markets].CurrentMember.Caption = \"Say \"\"hi\"\"\" OR [Markets].CurrentMember.Caption = \"Spain\" OR [Markets].CurrentMember.Caption = \"Italy\"), InStr([Markets].CurrentMember.Caption, \"an\") = 0), 5, [Measures].[Sales]), [Measures].[Sales] >= 100 AND [Measures].[Sales] <= 2500.5), NOT IsEmpty([Measures].[Sales])), 3), (Ancestor([Markets].CurrentMember, [Markets].[Territory]), [Measures].[Quantity]) >= 10), Descendants(BottomCount([Markets].[Territory].Members, 2, [Measures].[Sales]), [Markets].[Country])), Descendants(Head(Filter([Markets].[Territory].Members, NOT IsEmpty([Measures].[Sales])), 2), [Markets].[Country])), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), /*@p:f13*/{[Markets].[NA].[USA].[CA]}/*@/p*/)) > 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), Filter([Markets].[State Province].Members, NOT ([Markets].CurrentMember.Caption = \"NV\")))) > 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), Filter([Markets].[State Province].Members, InStr([Markets].CurrentMember.Caption, \"o\"\"x\") > 0))) > 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), TopCount([Markets].[State Province].Members, 3, [Measures].[Sales]))) > 0)), Hierarchize(Intersect(Filter(Intersect(Intersect(Intersect(Intersect([Time].[Months].Members, Descendants({[Time].[2005].[QTR2].[May].Lag(5) : [Time].[2005].[QTR2].[May]}, [Time].[Months])), Descendants({[Time].[2005].Lag(2) : [Time].[2005].Lag(1)}, [Time].[Months])), Descendants(Tail(Filter([Time].[Years].Members, NOT IsEmpty([Measures].[Sales])), 2), [Time].[Months])), Descendants(TopCount([Time].[Years].Members, 2, [Measures].[Sales]), [Time].[Months])), (Ancestor([Time].CurrentMember, [Time].[Quarters]), [Measures].[Sales]) < 5), Descendants(/*@p:f20*/{[Time].[2005], [Time].[2004]}/*@/p*/, [Time].[Months])))) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "WITH\n  SET [__s1] AS Filter(Filter(Filter(Filter(Filter(Except(Intersect([Markets].[Country].Members, Descendants(/*@p:f1*/{[Markets].[NA], [Markets].[EMEA]}/*@/p*/, [Markets].[Country])), Descendants(/*@p:f2*/{[Markets].[NA].[USA]}/*@/p*/, [Markets].[Country])), [Markets].CurrentMember.Caption = \"France\" OR [Markets].CurrentMember.Caption = \"Say \"\"hi\"\"\" OR [Markets].CurrentMember.Caption = \"Spain\" OR [Markets].CurrentMember.Caption = \"Italy\"), InStr([Markets].CurrentMember.Caption, \"an\") = 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), /*@p:f13*/{[Markets].[NA].[USA].[CA]}/*@/p*/)) > 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), Filter([Markets].[State Province].Members, NOT ([Markets].CurrentMember.Caption = \"NV\")))) > 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), Filter([Markets].[State Province].Members, InStr([Markets].CurrentMember.Caption, \"o\"\"x\") > 0))) > 0)\n  MEMBER [Ship Time].[__f1] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[Country]), [__s1]), Intersect(Intersect(Intersect([Time].[Months].Members, Descendants({[Time].[2005].[QTR2].[May].Lag(5) : [Time].[2005].[QTR2].[May]}, [Time].[Months])), Descendants({[Time].[2005].Lag(2) : [Time].[2005].Lag(1)}, [Time].[Months])), Descendants(/*@p:f20*/{[Time].[2005], [Time].[2004]}/*@/p*/, [Time].[Months]))), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  MEMBER [Ship Time].[__f2] AS Aggregate(CrossJoin(Intersect(Intersect(Intersect([Time].[Months].Members, Descendants({[Time].[2005].[QTR2].[May].Lag(5) : [Time].[2005].[QTR2].[May]}, [Time].[Months])), Descendants({[Time].[2005].Lag(2) : [Time].[2005].Lag(1)}, [Time].[Months])), Descendants(/*@p:f20*/{[Time].[2005], [Time].[2004]}/*@/p*/, [Time].[Months])), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s2] AS Tail(Filter(Intersect([__s1], Descendants(Head(Filter(Generate([__s1], {Ancestor([Markets].CurrentMember, [Markets].[Territory])}), NOT IsEmpty(([Ship Time].[__f1], [Measures].[Sales]))), 2), [Markets].[Country])), NOT IsEmpty(([Ship Time].[__f2], [Measures].[Sales]))), 3)\n  SET [__s3] AS Intersect(Intersect(Intersect([Time].[Months].Members, Descendants({[Time].[2005].[QTR2].[May].Lag(5) : [Time].[2005].[QTR2].[May]}, [Time].[Months])), Descendants({[Time].[2005].Lag(2) : [Time].[2005].Lag(1)}, [Time].[Months])), Descendants(/*@p:f20*/{[Time].[2005], [Time].[2004]}/*@/p*/, [Time].[Months]))\n  MEMBER [Ship Time].[__f3] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), [__s3]), Filter(Filter(Filter(Filter(Filter(Except(Intersect([Markets].[Country].Members, Descendants(/*@p:f1*/{[Markets].[NA], [Markets].[EMEA]}/*@/p*/, [Markets].[Country])), Descendants(/*@p:f2*/{[Markets].[NA].[USA]}/*@/p*/, [Markets].[Country])), [Markets].CurrentMember.Caption = \"France\" OR [Markets].CurrentMember.Caption = \"Say \"\"hi\"\"\" OR [Markets].CurrentMember.Caption = \"Spain\" OR [Markets].CurrentMember.Caption = \"Italy\"), InStr([Markets].CurrentMember.Caption, \"an\") = 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), /*@p:f13*/{[Markets].[NA].[USA].[CA]}/*@/p*/)) > 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), Filter([Markets].[State Province].Members, NOT ([Markets].CurrentMember.Caption = \"NV\")))) > 0), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), Filter([Markets].[State Province].Members, InStr([Markets].CurrentMember.Caption, \"o\"\"x\") > 0))) > 0)), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s4] AS Intersect([__s3], Descendants(Tail(Filter(Generate([__s3], {Ancestor([Time].CurrentMember, [Time].[Years])}), NOT IsEmpty(([Ship Time].[__f3], [Measures].[Sales]))), 2), [Time].[Months]))\n  MEMBER [Ship Time].[__f4] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[Country]), [__s2]), [__s4]), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  MEMBER [Ship Time].[__f5] AS Aggregate(CrossJoin([__s4], {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s5] AS Filter(Intersect([__s2], Descendants(Filter(Generate([__s2], {Ancestor([Markets].CurrentMember, [Markets].[Territory])}), ([Ship Time].[__f4], [Measures].[Quantity]) >= 10), [Markets].[Country])), ([Ship Time].[__f5], [Measures].[Sales]) >= 100 AND ([Ship Time].[__f5], [Measures].[Sales]) <= 2500.5)\n  MEMBER [Ship Time].[__f6] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), [__s4]), [__s2]), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s6] AS Intersect([__s4], Descendants(Filter(Generate([__s4], {Ancestor([Time].CurrentMember, [Time].[Quarters])}), ([Ship Time].[__f6], [Measures].[Sales]) < 5), [Time].[Months]))\n  MEMBER [Ship Time].[__f7] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[Country]), [__s5]), [__s6]), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  MEMBER [Ship Time].[__f8] AS Aggregate(CrossJoin([__s6], {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s7] AS Filter(Filter(Intersect(Filter(Filter(Except(Intersect([Markets].[State Province].Members, Descendants(/*@p:f1*/{[Markets].[NA], [Markets].[EMEA]}/*@/p*/, [Markets].[State Province])), Descendants(/*@p:f2*/{[Markets].[NA].[USA]}/*@/p*/, [Markets].[State Province])), Ancestor([Markets].CurrentMember, [Markets].[Country]).Caption = \"France\" OR Ancestor([Markets].CurrentMember, [Markets].[Country]).Caption = \"Say \"\"hi\"\"\" OR Ancestor([Markets].CurrentMember, [Markets].[Country]).Caption = \"Spain\" OR Ancestor([Markets].CurrentMember, [Markets].[Country]).Caption = \"Italy\"), InStr(Ancestor([Markets].CurrentMember, [Markets].[Country]).Caption, \"an\") = 0), Descendants(/*@p:f13*/{[Markets].[NA].[USA].[CA]}/*@/p*/, [Markets].[State Province])), NOT ([Markets].CurrentMember.Caption = \"NV\")), InStr([Markets].CurrentMember.Caption, \"o\"\"x\") > 0)\n  MEMBER [Ship Time].[__f9] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), [__s7]), Intersect(Intersect(Intersect([Time].[Months].Members, Descendants({[Time].[2005].[QTR2].[May].Lag(5) : [Time].[2005].[QTR2].[May]}, [Time].[Months])), Descendants({[Time].[2005].Lag(2) : [Time].[2005].Lag(1)}, [Time].[Months])), Descendants(/*@p:f20*/{[Time].[2005], [Time].[2004]}/*@/p*/, [Time].[Months]))), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s8] AS Intersect([__s7], Descendants(Head(Filter(Generate([__s7], {Ancestor([Markets].CurrentMember, [Markets].[Territory])}), NOT IsEmpty(([Ship Time].[__f9], [Measures].[Sales]))), 2), [Markets].[State Province]))\n  MEMBER [Ship Time].[__f10] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), [__s8]), Intersect(Intersect(Intersect([Time].[Months].Members, Descendants({[Time].[2005].[QTR2].[May].Lag(5) : [Time].[2005].[QTR2].[May]}, [Time].[Months])), Descendants({[Time].[2005].Lag(2) : [Time].[2005].Lag(1)}, [Time].[Months])), Descendants(/*@p:f20*/{[Time].[2005], [Time].[2004]}/*@/p*/, [Time].[Months]))), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s9] AS Intersect([__s8], Descendants(Tail(Filter(Generate([__s8], {Ancestor([Markets].CurrentMember, [Markets].[Country])}), NOT IsEmpty(([Ship Time].[__f10], [Measures].[Sales]))), 3), [Markets].[State Province]))\n  MEMBER [Ship Time].[__f11] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), [__s9]), [__s4]), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s10] AS Intersect([__s9], Descendants(Filter(Generate([__s9], {Ancestor([Markets].CurrentMember, [Markets].[Territory])}), ([Ship Time].[__f11], [Measures].[Quantity]) >= 10), [Markets].[State Province]))\n  MEMBER [Ship Time].[__f12] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), [__s10]), [__s4]), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s11] AS Intersect([__s10], Descendants(Filter(Generate([__s10], {Ancestor([Markets].CurrentMember, [Markets].[Country])}), ([Ship Time].[__f12], [Measures].[Sales]) >= 100 AND ([Ship Time].[__f12], [Measures].[Sales]) <= 2500.5), [Markets].[State Province]))\n  MEMBER [Ship Time].[__f13] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), [__s11]), [__s6]), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s12] AS Intersect([__s11], Descendants(BottomCount(Generate([__s11], {Ancestor([Markets].CurrentMember, [Markets].[Territory])}), 2, ([Ship Time].[__f13], [Measures].[Sales])), [Markets].[State Province]))\n  MEMBER [Ship Time].[__f14] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), [__s12]), [__s6]), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\n  MEMBER [Ship Time].[__f15] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), [__s6]), [__s5]), {Ancestor([Ship Time].DefaultMember, [Ship Time].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY CrossJoin(Hierarchize(Filter(TopCount(Intersect([__s5], Descendants(BottomCount(Generate([__s5], {Ancestor([Markets].CurrentMember, [Markets].[Territory])}), 2, ([Ship Time].[__f7], [Measures].[Sales])), [Markets].[Country])), 5, ([Ship Time].[__f8], [Measures].[Sales])), Count(Intersect(Descendants([Markets].CurrentMember, [Markets].[State Province]), TopCount(Intersect([__s12], Descendants(TopCount(Generate([__s12], {Ancestor([Markets].CurrentMember, [Markets].[Country])}), 5, ([Ship Time].[__f14], [Measures].[Sales])), [Markets].[State Province])), 3, ([Ship Time].[__f8], [Measures].[Sales])))) > 0)), Hierarchize(Intersect([__s6], Descendants(TopCount(Generate([__s6], {Ancestor([Time].CurrentMember, [Time].[Years])}), 2, ([Ship Time].[__f15], [Measures].[Sales])), [Time].[Months])))) ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales"
@@ -1331,8 +1331,8 @@
       ],
       "expected": {
         "w1": {
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE CrossJoin(CrossJoin({Intersect(/*@p:p1*/{[Markets].[NA]}/*@/p*/, Filter([Markets].[Country].Members, InStr([Markets].CurrentMember.Caption, \"Fr\") > 0))}, {Intersect(Filter([Product].[Line].Members, NOT ([Product].CurrentMember.Caption = \"Trains\")), TopCount([Product].[Vendor].Members, 3, [Measures].[Quantity]))}), {{[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}})",
-          "totalsMdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS\nFROM [SteelWheelsSales]\nWHERE CrossJoin(CrossJoin({Intersect(/*@p:p1*/{[Markets].[NA]}/*@/p*/, Filter([Markets].[Country].Members, InStr([Markets].CurrentMember.Caption, \"Fr\") > 0))}, {Intersect(Filter([Product].[Line].Members, NOT ([Product].CurrentMember.Caption = \"Trains\")), TopCount([Product].[Vendor].Members, 3, [Measures].[Quantity]))}), {{[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}})",
+          "mdx": "WITH\n  MEMBER [Markets].[__f1] AS Aggregate(CrossJoin(Filter(Intersect([Markets].[Country].Members, Descendants(/*@p:p1*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), InStr([Markets].CurrentMember.Caption, \"Fr\") > 0), Intersect([Ship Time].[Months].Members, Descendants({[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}, [Ship Time].[Months])))), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE CrossJoin(CrossJoin({Filter(Intersect([Markets].[Country].Members, Descendants(/*@p:p1*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), InStr([Markets].CurrentMember.Caption, \"Fr\") > 0)}, {TopCount(Filter([Product].[Vendor].Members, NOT (Ancestor([Product].CurrentMember, [Product].[Line]).Caption = \"Trains\")), 3, ([Markets].[__f1], [Measures].[Quantity]))}), {{[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}})",
+          "totalsMdx": "WITH\n  MEMBER [Markets].[__f1] AS Aggregate(CrossJoin(Filter(Intersect([Markets].[Country].Members, Descendants(/*@p:p1*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), InStr([Markets].CurrentMember.Caption, \"Fr\") > 0), Intersect([Ship Time].[Months].Members, Descendants({[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}, [Ship Time].[Months])))), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS\nFROM [SteelWheelsSales]\nWHERE CrossJoin(CrossJoin({Filter(Intersect([Markets].[Country].Members, Descendants(/*@p:p1*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), InStr([Markets].CurrentMember.Caption, \"Fr\") > 0)}, {TopCount(Filter([Product].[Vendor].Members, NOT (Ancestor([Product].CurrentMember, [Product].[Line]).Caption = \"Trains\")), 3, ([Markets].[__f1], [Measures].[Quantity]))}), {{[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}})",
           "measureCaptions": {
             "[Measures].[Sales]": "Sales"
           },
@@ -4171,6 +4171,2745 @@
           "params": []
         }
       }
+    },
+    {
+      "name": "Top 2 countries rank by 2004 when only 2004 is across",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Top 2 countries rank by 2004 when only 2004 is across",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "t",
+                    "kind": "topN",
+                    "mode": "top",
+                    "count": 2,
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  },
+                  {
+                    "id": "y",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "members": [
+                      {
+                        "u": "[Time].[2004]",
+                        "c": "2004"
+                      }
+                    ]
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "France",
+          300
+        ],
+        [
+          "Italy",
+          500
+        ]
+      ],
+      "total": [
+        800
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount]}) ON COLUMNS,\n  NON EMPTY Hierarchize(TopCount([Markets].[Country].Members, 2, ([Product].[__f1], [Measures].[Amount]))) ON ROWS\nFROM [Lab]",
+          "totalsMdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount]}) ON COLUMNS\nFROM [Lab]\nWHERE {TopCount([Markets].[Country].Members, 2, ([Product].[__f1], [Measures].[Amount]))}",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "Top 2 Country by Amount; Years is 2004",
+          "filterParts": [
+            {
+              "text": "Top 2 Country by Amount"
+            },
+            {
+              "param": "y",
+              "text": "Years is 2004"
+            }
+          ],
+          "params": [
+            {
+              "name": "y",
+              "label": "Years",
+              "level": "[Time].[Years]",
+              "hierarchy": "[Time]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Time].[2004]",
+                  "c": "2004"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Top 2 countries of EMEA are two, whichever filter came first",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Top 2 countries of EMEA are two, whichever filter came first",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "t",
+                    "kind": "topN",
+                    "mode": "top",
+                    "count": 2,
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  },
+                  {
+                    "id": "e",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "members": [
+                      {
+                        "u": "[Markets].[EMEA]",
+                        "c": "EMEA"
+                      }
+                    ]
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "France",
+          1450
+        ],
+        [
+          "Italy",
+          500
+        ]
+      ],
+      "total": [
+        1950
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY Hierarchize(TopCount(Intersect([Markets].[Country].Members, Descendants(/*@p:e*/{[Markets].[EMEA]}/*@/p*/, [Markets].[Country])), 2, [Measures].[Amount])) ON ROWS\nFROM [Lab]",
+          "totalsMdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE {TopCount(Intersect([Markets].[Country].Members, Descendants(/*@p:e*/{[Markets].[EMEA]}/*@/p*/, [Markets].[Country])), 2, [Measures].[Amount])}",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "Top 2 Country by Amount; Territory is EMEA",
+          "filterParts": [
+            {
+              "text": "Top 2 Country by Amount"
+            },
+            {
+              "param": "e",
+              "text": "Territory is EMEA"
+            }
+          ],
+          "params": [
+            {
+              "name": "e",
+              "label": "Territory",
+              "level": "[Markets].[Territory]",
+              "hierarchy": "[Markets]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Markets].[EMEA]",
+                  "c": "EMEA"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Top 2 by a ratio, within a line and months that are not shown",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Top 2 by a ratio, within a line and months that are not shown",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "margin",
+                    "kind": "base",
+                    "base": "[Measures].[Margin]",
+                    "caption": "Margin"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "t",
+                    "kind": "topN",
+                    "mode": "top",
+                    "count": 2,
+                    "measure": "[Measures].[Margin]",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  },
+                  {
+                    "id": "l",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Product].[Line]",
+                    "hierarchy": "[Product]",
+                    "caption": "Line",
+                    "members": [
+                      {
+                        "u": "[Product].[Cars]",
+                        "c": "Cars"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "m",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months",
+                    "members": [
+                      {
+                        "u": "[Time].[2003].[1]",
+                        "c": "1"
+                      },
+                      {
+                        "u": "[Time].[2004].[1]",
+                        "c": "1"
+                      }
+                    ]
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "France",
+          0.3333333333333333
+        ],
+        [
+          "Italy",
+          0.8
+        ]
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Margin]} ON COLUMNS,\n  NON EMPTY Hierarchize(TopCount([Markets].[Country].Members, 2, [Measures].[Margin])) ON ROWS\nFROM [Lab]\nWHERE CrossJoin({/*@p:l*/{[Product].[Cars]}/*@/p*/}, {/*@p:m*/{[Time].[2003].[1], [Time].[2004].[1]}/*@/p*/})",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Margin]": "Margin"
+          },
+          "filterText": "Top 2 Country by Margin; Line is Cars; Months is 1, 1",
+          "filterParts": [
+            {
+              "text": "Top 2 Country by Margin"
+            },
+            {
+              "param": "l",
+              "text": "Line is Cars"
+            },
+            {
+              "param": "m",
+              "text": "Months is 1, 1"
+            }
+          ],
+          "params": [
+            {
+              "name": "l",
+              "label": "Line",
+              "level": "[Product].[Line]",
+              "hierarchy": "[Product]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Product].[Cars]",
+                  "c": "Cars"
+                }
+              ]
+            },
+            {
+              "name": "m",
+              "label": "Months",
+              "level": "[Time].[Months]",
+              "hierarchy": "[Time]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Time].[2003].[1]",
+                  "c": "1"
+                },
+                {
+                  "u": "[Time].[2004].[1]",
+                  "c": "1"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A hidden top line ranks within the territory shown",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "A hidden top line ranks within the territory shown",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "t",
+                    "kind": "topN",
+                    "mode": "top",
+                    "count": 1,
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Product].[Line]",
+                    "hierarchy": "[Product]",
+                    "caption": "Line"
+                  },
+                  {
+                    "id": "n",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory",
+                    "members": [
+                      {
+                        "u": "[Markets].[NA]",
+                        "c": "NA"
+                      }
+                    ]
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "Canada",
+          100
+        ],
+        [
+          "USA",
+          700
+        ]
+      ],
+      "total": [
+        800
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Time].[__f1] AS Aggregate(CrossJoin(Intersect([Markets].[Country].Members, Descendants(/*@p:n*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), {Ancestor([Time].DefaultMember, [Time].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY Hierarchize(Intersect([Markets].[Country].Members, Descendants(/*@p:n*/{[Markets].[NA]}/*@/p*/, [Markets].[Country]))) ON ROWS\nFROM [Lab]\nWHERE {TopCount([Product].[Line].Members, 1, ([Time].[__f1], [Measures].[Amount]))}",
+          "totalsMdx": "WITH\n  MEMBER [Time].[__f1] AS Aggregate(CrossJoin(Intersect([Markets].[Country].Members, Descendants(/*@p:n*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), {Ancestor([Time].DefaultMember, [Time].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE CrossJoin({TopCount([Product].[Line].Members, 1, ([Time].[__f1], [Measures].[Amount]))}, {Intersect([Markets].[Country].Members, Descendants(/*@p:n*/{[Markets].[NA]}/*@/p*/, [Markets].[Country]))})",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "Top 1 Line by Amount; Territory is NA",
+          "filterParts": [
+            {
+              "text": "Top 1 Line by Amount"
+            },
+            {
+              "param": "n",
+              "text": "Territory is NA"
+            }
+          ],
+          "params": [
+            {
+              "name": "n",
+              "label": "Territory",
+              "level": "[Markets].[Territory]",
+              "hierarchy": "[Markets]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Markets].[NA]",
+                  "c": "NA"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A measure condition applies before Bottom 2, both within 2004",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "A measure condition applies before Bottom 2, both within 2004",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "t",
+                    "kind": "topN",
+                    "mode": "bottom",
+                    "count": 2,
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  },
+                  {
+                    "id": "c",
+                    "kind": "measure",
+                    "op": "GTE",
+                    "values": [
+                      100
+                    ],
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  },
+                  {
+                    "id": "y",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "members": [
+                      {
+                        "u": "[Time].[2004]",
+                        "c": "2004"
+                      }
+                    ]
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "Canada",
+          260
+        ],
+        [
+          "USA",
+          100
+        ]
+      ],
+      "total": [
+        360
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount]}) ON COLUMNS,\n  NON EMPTY Hierarchize(BottomCount(Filter([Markets].[Country].Members, ([Product].[__f1], [Measures].[Amount]) >= 100), 2, ([Product].[__f1], [Measures].[Amount]))) ON ROWS\nFROM [Lab]",
+          "totalsMdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount]}) ON COLUMNS\nFROM [Lab]\nWHERE {BottomCount(Filter([Markets].[Country].Members, ([Product].[__f1], [Measures].[Amount]) >= 100), 2, ([Product].[__f1], [Measures].[Amount]))}",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "Bottom 2 Country by Amount; Country where Amount ≥ 100; Years is 2004",
+          "filterParts": [
+            {
+              "text": "Bottom 2 Country by Amount"
+            },
+            {
+              "text": "Country where Amount ≥ 100"
+            },
+            {
+              "param": "y",
+              "text": "Years is 2004"
+            }
+          ],
+          "params": [
+            {
+              "name": "y",
+              "label": "Years",
+              "level": "[Time].[Years]",
+              "hierarchy": "[Time]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Time].[2004]",
+                  "c": "2004"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "The top territory counts only the countries chosen",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "The top territory counts only the countries chosen",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  },
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "t",
+                    "kind": "topN",
+                    "mode": "top",
+                    "count": 1,
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  },
+                  {
+                    "id": "p",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country",
+                    "members": [
+                      {
+                        "u": "[Markets].[EMEA].[Spain]",
+                        "c": "Spain"
+                      },
+                      {
+                        "u": "[Markets].[NA].[USA]",
+                        "c": "USA"
+                      },
+                      {
+                        "u": "[Markets].[NA].[Canada]",
+                        "c": "Canada"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "y",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "members": [
+                      {
+                        "u": "[Time].[2004]",
+                        "c": "2004"
+                      }
+                    ]
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "Canada",
+          260
+        ],
+        [
+          "USA",
+          100
+        ]
+      ],
+      "total": [
+        360
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  SET [__s1] AS Intersect([Markets].[Country].Members, Descendants(/*@p:p*/{[Markets].[EMEA].[Spain], [Markets].[NA].[USA], [Markets].[NA].[Canada]}/*@/p*/, [Markets].[Country]))\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[Country]), [__s1]), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY Hierarchize(Intersect([__s1], Descendants(TopCount(Generate([__s1], {Ancestor([Markets].CurrentMember, [Markets].[Territory])}), 1, ([Product].[__f1], [Measures].[Amount])), [Markets].[Country]))) ON ROWS\nFROM [Lab]\nWHERE {/*@p:y*/{[Time].[2004]}/*@/p*/}",
+          "totalsMdx": "WITH\n  SET [__s1] AS Intersect([Markets].[Country].Members, Descendants(/*@p:p*/{[Markets].[EMEA].[Spain], [Markets].[NA].[USA], [Markets].[NA].[Canada]}/*@/p*/, [Markets].[Country]))\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[Country]), [__s1]), Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE CrossJoin({Intersect([__s1], Descendants(TopCount(Generate([__s1], {Ancestor([Markets].CurrentMember, [Markets].[Territory])}), 1, ([Product].[__f1], [Measures].[Amount])), [Markets].[Country]))}, {/*@p:y*/{[Time].[2004]}/*@/p*/})",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "Top 1 Territory by Amount; Country is Spain, USA, Canada; Years is 2004",
+          "filterParts": [
+            {
+              "text": "Top 1 Territory by Amount"
+            },
+            {
+              "param": "p",
+              "text": "Country is Spain, USA, Canada"
+            },
+            {
+              "param": "y",
+              "text": "Years is 2004"
+            }
+          ],
+          "params": [
+            {
+              "name": "p",
+              "label": "Country",
+              "level": "[Markets].[Country]",
+              "hierarchy": "[Markets]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Markets].[EMEA].[Spain]",
+                  "c": "Spain"
+                },
+                {
+                  "u": "[Markets].[NA].[USA]",
+                  "c": "USA"
+                },
+                {
+                  "u": "[Markets].[NA].[Canada]",
+                  "c": "Canada"
+                }
+              ]
+            },
+            {
+              "name": "y",
+              "label": "Years",
+              "level": "[Time].[Years]",
+              "hierarchy": "[Time]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Time].[2004]",
+                  "c": "2004"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "The last year with data for the country across, in a hidden line",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "The last year with data for the country across, in a hidden line",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "l",
+                    "kind": "lastN",
+                    "count": 1,
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "from": "last"
+                  },
+                  {
+                    "id": "p",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Product].[Line]",
+                    "hierarchy": "[Product]",
+                    "caption": "Line",
+                    "members": [
+                      {
+                        "u": "[Product].[Cars]",
+                        "c": "Cars"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "n",
+                    "kind": "members",
+                    "mode": "include",
+                    "members": [
+                      {
+                        "u": "[Markets].[NA].[USA]",
+                        "c": "USA"
+                      }
+                    ],
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "2003",
+          700
+        ]
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Channel].[__f1] AS Aggregate(CrossJoin(Intersect([Markets].[Country].Members, Descendants(/*@p:n*/{[Markets].[NA].[USA]}/*@/p*/, [Markets].[Country])), {Ancestor([Channel].DefaultMember, [Channel].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Markets].[Country].Members, Descendants(/*@p:n*/{[Markets].[NA].[USA]}/*@/p*/, [Markets].[Country]))), {[Measures].[Amount]}) ON COLUMNS,\n  NON EMPTY Hierarchize(Tail(Filter([Time].[Years].Members, NOT IsEmpty(([Channel].[__f1], [Measures].[Amount]))), 1)) ON ROWS\nFROM [Lab]\nWHERE {/*@p:p*/{[Product].[Cars]}/*@/p*/}",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "Last 1 Years; Line is Cars; Country is USA",
+          "filterParts": [
+            {
+              "text": "Last 1 Years"
+            },
+            {
+              "param": "p",
+              "text": "Line is Cars"
+            },
+            {
+              "param": "n",
+              "text": "Country is USA"
+            }
+          ],
+          "params": [
+            {
+              "name": "p",
+              "label": "Line",
+              "level": "[Product].[Line]",
+              "hierarchy": "[Product]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Product].[Cars]",
+                  "c": "Cars"
+                }
+              ]
+            },
+            {
+              "name": "n",
+              "label": "Country",
+              "level": "[Markets].[Country]",
+              "hierarchy": "[Markets]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Markets].[NA].[USA]",
+                  "c": "USA"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A year and a month of it, neither shown",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "A year and a month of it, neither shown",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "y",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "members": [
+                      {
+                        "u": "[Time].[2003]",
+                        "c": "2003"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "m",
+                    "kind": "captions",
+                    "mode": "include",
+                    "captions": [
+                      "1"
+                    ],
+                    "level": "[Time].[Months]",
+                    "hierarchy": "[Time]",
+                    "caption": "Months"
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "France",
+          150
+        ],
+        [
+          "Spain",
+          80
+        ],
+        [
+          "Canada",
+          40
+        ],
+        [
+          "USA",
+          700
+        ]
+      ],
+      "total": [
+        970
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY Hierarchize([Markets].[Country].Members) ON ROWS\nFROM [Lab]\nWHERE {Filter(Intersect([Time].[Months].Members, Descendants(/*@p:y*/{[Time].[2003]}/*@/p*/, [Time].[Months])), [Time].CurrentMember.Caption = \"1\")}",
+          "totalsMdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE {Filter(Intersect([Time].[Months].Members, Descendants(/*@p:y*/{[Time].[2003]}/*@/p*/, [Time].[Months])), [Time].CurrentMember.Caption = \"1\")}",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "Years is 2003; Months is 1",
+          "filterParts": [
+            {
+              "param": "y",
+              "text": "Years is 2003"
+            },
+            {
+              "text": "Months is 1"
+            }
+          ],
+          "params": [
+            {
+              "name": "y",
+              "label": "Years",
+              "level": "[Time].[Years]",
+              "hierarchy": "[Time]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Time].[2003]",
+                  "c": "2003"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Sorting and ranks follow the year shown",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Sorting and ranks follow the year shown",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount",
+                    "sort": "DESC"
+                  },
+                  {
+                    "id": "r",
+                    "kind": "rank",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Rank"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "y",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "members": [
+                      {
+                        "u": "[Time].[2004]",
+                        "c": "2004"
+                      }
+                    ]
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "Italy",
+          500,
+          1
+        ],
+        [
+          "France",
+          300,
+          2
+        ],
+        [
+          "Canada",
+          260,
+          3
+        ],
+        [
+          "USA",
+          100,
+          4
+        ],
+        [
+          "Spain",
+          20,
+          5
+        ]
+      ],
+      "total": [
+        1180
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\n  SET [__rows] AS NonEmpty(Hierarchize([Markets].[Country].Members), {[Measures].[Amount]})\n  SET [__ranked_r] AS Order([__rows], ([Product].[__f1], [Measures].[Amount]), BDESC)\n  MEMBER [Measures].[__r] AS IIf(IsEmpty([Measures].[Amount]), NULL, Rank([Markets].CurrentMember, [__ranked_r])), FORMAT_STRING = \"#,##0\"\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount], [Measures].[__r]}) ON COLUMNS,\n  NON EMPTY Order(Hierarchize([Markets].[Country].Members), ([Product].[__f1], [Measures].[Amount]), BDESC) ON ROWS\nFROM [Lab]",
+          "totalsMdx": "WITH\n  MEMBER [Measures].[__r] AS NULL\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount], [Measures].[__r]}) ON COLUMNS\nFROM [Lab]",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount",
+            "[Measures].[__r]": "Rank"
+          },
+          "filterText": "Years is 2004",
+          "filterParts": [
+            {
+              "param": "y",
+              "text": "Years is 2004"
+            }
+          ],
+          "params": [
+            {
+              "name": "y",
+              "label": "Years",
+              "level": "[Time].[Years]",
+              "hierarchy": "[Time]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Time].[2004]",
+                  "c": "2004"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A trend down the years leaves its total empty, not the report",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "A trend down the years leaves its total empty, not the report",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  },
+                  {
+                    "id": "p",
+                    "kind": "trend",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Previous",
+                    "trend": {
+                      "type": "prev",
+                      "level": "[Time].[Years]",
+                      "hierarchy": "[Time]",
+                      "periods": 1
+                    }
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "y",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "members": [
+                      {
+                        "u": "[Time].[2003]",
+                        "c": "2003"
+                      },
+                      {
+                        "u": "[Time].[2004]",
+                        "c": "2004"
+                      }
+                    ]
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "2003",
+          1970,
+          null
+        ],
+        [
+          "2004",
+          1180,
+          1970
+        ]
+      ],
+      "total": [
+        3150
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Measures].[__p] AS ([Measures].[Amount], [Time].CurrentMember.Lag(1))\nSELECT\n  NON EMPTY {[Measures].[Amount], [Measures].[__p]} ON COLUMNS,\n  NON EMPTY Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2003], [Time].[2004]}/*@/p*/, [Time].[Years]))) ON ROWS\nFROM [Lab]",
+          "totalsMdx": "WITH\n  MEMBER [Measures].[__p] AS NULL\nSELECT\n  NON EMPTY {[Measures].[Amount], [Measures].[__p]} ON COLUMNS\nFROM [Lab]\nWHERE {/*@p:y*/{[Time].[2003], [Time].[2004]}/*@/p*/}",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount",
+            "[Measures].[__p]": "Previous"
+          },
+          "filterText": "Years is 2003, 2004",
+          "filterParts": [
+            {
+              "param": "y",
+              "text": "Years is 2003, 2004"
+            }
+          ],
+          "params": [
+            {
+              "name": "y",
+              "label": "Years",
+              "level": "[Time].[Years]",
+              "hierarchy": "[Time]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Time].[2003]",
+                  "c": "2003"
+                },
+                {
+                  "u": "[Time].[2004]",
+                  "c": "2004"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Under a dashboard period, Top 2 and the total count only its months",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "dateRange",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Under a dashboard period, Top 2 and the total count only its months",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "t",
+                    "kind": "topN",
+                    "mode": "top",
+                    "count": 2,
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ],
+        "time": {
+          "parameter": "period"
+        }
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "Italy",
+          null,
+          500
+        ],
+        [
+          "USA",
+          700,
+          100
+        ]
+      ],
+      "total": [
+        700,
+        600
+      ],
+      "period": "{[Time].[2003].[1], [Time].[2004].[1]}",
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(/*@p:period*/{[Time].[Months].Members}/*@/p*/, {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\n  MEMBER [Measures].[__amount] AS Aggregate(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/), [Measures].[Amount])\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Filter([Time].[Years].Members, Count(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/)) > 0)), {[Measures].[__amount]}) ON COLUMNS,\n  NON EMPTY Hierarchize(TopCount([Markets].[Country].Members, 2, ([Product].[__f1], [Measures].[Amount]))) ON ROWS\nFROM [Lab]",
+          "totalsMdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(/*@p:period*/{[Time].[Months].Members}/*@/p*/, {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\n  MEMBER [Measures].[__amount] AS Aggregate(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/), [Measures].[Amount])\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Filter([Time].[Years].Members, Count(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/)) > 0)), {[Measures].[__amount]}) ON COLUMNS\nFROM [Lab]\nWHERE {TopCount([Markets].[Country].Members, 2, ([Product].[__f1], [Measures].[Amount]))}",
+          "measureCaptions": {
+            "[Measures].[__amount]": "Amount"
+          },
+          "filterText": "Top 2 Country by Amount; Time › Months is ",
+          "filterParts": [
+            {
+              "text": "Top 2 Country by Amount"
+            },
+            {
+              "param": "period",
+              "text": "Time › Months is "
+            }
+          ],
+          "params": [
+            {
+              "name": "period",
+              "label": "Period",
+              "level": "[Time].[Months]",
+              "hierarchy": "[Time]",
+              "values": [],
+              "allowAll": true
+            }
+          ],
+          "period": {
+            "param": "period",
+            "kind": "olap",
+            "level": "[Time].[Months]",
+            "hierarchy": "[Time]",
+            "dateFormat": "[yyyy].[M]",
+            "onRows": false
+          }
+        }
+      }
+    },
+    {
+      "name": "Under a dashboard period, years down have a total",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "dateRange",
+            "defaults": []
+          }
+        ],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Under a dashboard period, years down have a total",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ],
+        "time": {
+          "parameter": "period"
+        }
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "2003",
+          970
+        ],
+        [
+          "2004",
+          980
+        ]
+      ],
+      "total": [
+        1950
+      ],
+      "period": "{[Time].[2003].[1], [Time].[2004].[1]}",
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Measures].[__amount] AS Aggregate(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/), [Measures].[Amount])\nSELECT\n  NON EMPTY {[Measures].[__amount]} ON COLUMNS,\n  NON EMPTY Hierarchize(Filter([Time].[Years].Members, Count(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/)) > 0)) ON ROWS\nFROM [Lab]",
+          "totalsMdx": "WITH\n  MEMBER [Measures].[__amount] AS Aggregate(/*@p:period*/{[Time].[Months].Members}/*@/p*/, [Measures].[Amount])\nSELECT\n  NON EMPTY {[Measures].[__amount]} ON COLUMNS\nFROM [Lab]\nWHERE {Filter([Time].[Years].Members, Count(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/)) > 0)}",
+          "measureCaptions": {
+            "[Measures].[__amount]": "Amount"
+          },
+          "filterText": "Time › Months is ",
+          "filterParts": [
+            {
+              "param": "period",
+              "text": "Time › Months is "
+            }
+          ],
+          "params": [
+            {
+              "name": "period",
+              "label": "Period",
+              "level": "[Time].[Months]",
+              "hierarchy": "[Time]",
+              "values": [],
+              "allowAll": true
+            }
+          ],
+          "period": {
+            "param": "period",
+            "kind": "olap",
+            "level": "[Time].[Months]",
+            "hierarchy": "[Time]",
+            "dateFormat": "[yyyy].[M]",
+            "onRows": true
+          }
+        }
+      }
+    },
+    {
+      "name": "Years without an All member all count",
+      "meta": "Calendar lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Years without an All member all count",
+                "catalog": "Filter lab",
+                "cube": "Calendar lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Calendar].[Year]",
+                    "hierarchy": "[Calendar]",
+                    "caption": "Year"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "t",
+                    "kind": "topN",
+                    "mode": "top",
+                    "count": 1,
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": false,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "France",
+          1150,
+          300
+        ]
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Calendar].[__f1] AS Aggregate([Calendar].[Year].Members), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Calendar].[Year].Members), {[Measures].[Amount]}) ON COLUMNS,\n  NON EMPTY Hierarchize(TopCount([Markets].[Country].Members, 1, ([Calendar].[__f1], [Measures].[Amount]))) ON ROWS\nFROM [Calendar lab]",
+          "totalsMdx": null,
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "Top 1 Country by Amount",
+          "filterParts": [
+            {
+              "text": "Top 1 Country by Amount"
+            }
+          ],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "A total down years without an All member counts every year",
+      "meta": "Calendar lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "A total down years without an All member counts every year",
+                "catalog": "Filter lab",
+                "cube": "Calendar lab",
+                "rows": [
+                  {
+                    "level": "[Calendar].[Year]",
+                    "hierarchy": "[Calendar]",
+                    "caption": "Year"
+                  }
+                ],
+                "columns": [],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "2003",
+          1970
+        ],
+        [
+          "2004",
+          1180
+        ]
+      ],
+      "total": [
+        3150
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY Hierarchize([Calendar].[Year].Members) ON ROWS\nFROM [Calendar lab]",
+          "totalsMdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS\nFROM [Calendar lab]\nWHERE {[Calendar].[Year].Members}",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "",
+          "filterParts": [],
+          "params": []
+        }
+      }
+    },
+    {
+      "name": "A saved period hint is never read",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Top 2 countries rank by 2004 when only 2004 is across",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount",
+                    "window": {
+                      "hierarchy": "[Time]",
+                      "filter": "y",
+                      "set": "{[Time].[2003]}"
+                    }
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "t",
+                    "kind": "topN",
+                    "mode": "top",
+                    "count": 2,
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  },
+                  {
+                    "id": "y",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "members": [
+                      {
+                        "u": "[Time].[2004]",
+                        "c": "2004"
+                      }
+                    ]
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "France",
+          300
+        ],
+        [
+          "Italy",
+          500
+        ]
+      ],
+      "total": [
+        800
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount]}) ON COLUMNS,\n  NON EMPTY Hierarchize(TopCount([Markets].[Country].Members, 2, ([Product].[__f1], [Measures].[Amount]))) ON ROWS\nFROM [Lab]",
+          "totalsMdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount]}) ON COLUMNS\nFROM [Lab]\nWHERE {TopCount([Markets].[Country].Members, 2, ([Product].[__f1], [Measures].[Amount]))}",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "Top 2 Country by Amount; Years is 2004",
+          "filterParts": [
+            {
+              "text": "Top 2 Country by Amount"
+            },
+            {
+              "param": "y",
+              "text": "Years is 2004"
+            }
+          ],
+          "params": [
+            {
+              "name": "y",
+              "label": "Years",
+              "level": "[Time].[Years]",
+              "hierarchy": "[Time]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Time].[2004]",
+                  "c": "2004"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rankings on two shown hierarchies see each other, and the total agrees",
+      "meta": "Lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "Rankings on two shown hierarchies see each other, and the total agrees",
+                "catalog": "Filter lab",
+                "cube": "Lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  },
+                  {
+                    "level": "[Product].[Line]",
+                    "hierarchy": "[Product]",
+                    "caption": "Line"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "t",
+                    "kind": "topN",
+                    "mode": "top",
+                    "count": 1,
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Product].[Line]",
+                    "hierarchy": "[Product]",
+                    "caption": "Line"
+                  },
+                  {
+                    "id": "c",
+                    "kind": "measure",
+                    "op": "GTE",
+                    "values": [
+                      300
+                    ],
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  },
+                  {
+                    "id": "y",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Time].[Years]",
+                    "hierarchy": "[Time]",
+                    "caption": "Years",
+                    "members": [
+                      {
+                        "u": "[Time].[2004]",
+                        "c": "2004"
+                      }
+                    ]
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "Cars",
+          500
+        ]
+      ],
+      "total": [
+        500
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  MEMBER [Channel].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Channel].DefaultMember, [Channel].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s1] AS Filter([Markets].[Country].Members, ([Channel].[__f1], [Measures].[Amount]) >= 300)\n  MEMBER [Channel].[__f2] AS Aggregate(CrossJoin(CrossJoin([__s1], Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {Ancestor([Channel].DefaultMember, [Channel].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount]}) ON COLUMNS,\n  NON EMPTY CrossJoin(Hierarchize(Filter([Markets].[Country].Members, ([Channel].[__f1], [Measures].[Amount]) >= 300)), Hierarchize(TopCount([Product].[Line].Members, 1, ([Channel].[__f2], [Measures].[Amount])))) ON ROWS\nFROM [Lab]",
+          "totalsMdx": "WITH\n  MEMBER [Channel].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Channel].DefaultMember, [Channel].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s1] AS Filter([Markets].[Country].Members, ([Channel].[__f1], [Measures].[Amount]) >= 300)\n  MEMBER [Channel].[__f2] AS Aggregate(CrossJoin(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), [__s1]), {Ancestor([Channel].DefaultMember, [Channel].Levels(0))})), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount]}) ON COLUMNS\nFROM [Lab]\nWHERE CrossJoin({TopCount([Product].[Line].Members, 1, ([Channel].[__f2], [Measures].[Amount]))}, {Filter([Markets].[Country].Members, ([Channel].[__f1], [Measures].[Amount]) >= 300)})",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "Top 1 Line by Amount; Country where Amount ≥ 300; Years is 2004",
+          "filterParts": [
+            {
+              "text": "Top 1 Line by Amount"
+            },
+            {
+              "text": "Country where Amount ≥ 300"
+            },
+            {
+              "param": "y",
+              "text": "Years is 2004"
+            }
+          ],
+          "params": [
+            {
+              "name": "y",
+              "label": "Years",
+              "level": "[Time].[Years]",
+              "hierarchy": "[Time]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Time].[2004]",
+                  "c": "2004"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "The top territory by the countries chosen, on a cube with no hierarchy to spare",
+      "meta": "Calendar lab",
+      "dashboard": {
+        "version": 2,
+        "kind": "dashboard",
+        "title": "D",
+        "theme": "light",
+        "rowHeight": 40,
+        "parameters": [],
+        "pages": [],
+        "widgets": [
+          {
+            "id": "w1",
+            "type": "analysis",
+            "title": "T",
+            "showTitle": true,
+            "query": {
+              "kind": "analysis",
+              "spec": {
+                "version": 1,
+                "kind": "analysis",
+                "title": "The top territory by the countries chosen, on a cube with no hierarchy to spare",
+                "catalog": "Filter lab",
+                "cube": "Calendar lab",
+                "rows": [
+                  {
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  },
+                  {
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country"
+                  }
+                ],
+                "columns": [
+                  {
+                    "level": "[Calendar].[Year]",
+                    "hierarchy": "[Calendar]",
+                    "caption": "Year"
+                  }
+                ],
+                "measures": [
+                  {
+                    "id": "amount",
+                    "kind": "base",
+                    "base": "[Measures].[Amount]",
+                    "caption": "Amount"
+                  }
+                ],
+                "filters": [
+                  {
+                    "id": "t",
+                    "kind": "topN",
+                    "mode": "top",
+                    "count": 1,
+                    "measure": "[Measures].[Amount]",
+                    "level": "[Markets].[Territory]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Territory"
+                  },
+                  {
+                    "id": "p",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Markets].[Country]",
+                    "hierarchy": "[Markets]",
+                    "caption": "Country",
+                    "members": [
+                      {
+                        "u": "[Markets].[EMEA].[Spain]",
+                        "c": "Spain"
+                      },
+                      {
+                        "u": "[Markets].[NA].[USA]",
+                        "c": "USA"
+                      },
+                      {
+                        "u": "[Markets].[NA].[Canada]",
+                        "c": "Canada"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "y",
+                    "kind": "members",
+                    "mode": "include",
+                    "level": "[Calendar].[Year]",
+                    "hierarchy": "[Calendar]",
+                    "caption": "Year",
+                    "members": [
+                      {
+                        "u": "[Calendar].[2004]",
+                        "c": "2004"
+                      }
+                    ]
+                  }
+                ],
+                "view": "table",
+                "options": {
+                  "showEmpty": false,
+                  "grandTotalRows": true,
+                  "grandTotalCols": false,
+                  "legend": "top",
+                  "dataLabels": false,
+                  "palette": "studio",
+                  "emptyCellText": "",
+                  "autoRefresh": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "widgets": [
+        "w1"
+      ],
+      "shows": [
+        [
+          "Canada",
+          260
+        ],
+        [
+          "USA",
+          100
+        ]
+      ],
+      "total": [
+        360
+      ],
+      "expected": {
+        "w1": {
+          "mdx": "WITH\n  SET [__s1] AS Intersect([Markets].[Country].Members, Descendants(/*@p:p*/{[Markets].[EMEA].[Spain], [Markets].[NA].[USA], [Markets].[NA].[Canada]}/*@/p*/, [Markets].[Country]))\n  MEMBER [Calendar].[__f1] AS Aggregate(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[Country]), [__s1]), Intersect([Calendar].[Year].Members, Descendants(/*@p:y*/{[Calendar].[2004]}/*@/p*/, [Calendar].[Year])))), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Calendar].[Year].Members, Descendants(/*@p:y*/{[Calendar].[2004]}/*@/p*/, [Calendar].[Year]))), {[Measures].[Amount]}) ON COLUMNS,\n  NON EMPTY Hierarchize(Intersect([__s1], Descendants(TopCount(Generate([__s1], {Ancestor([Markets].CurrentMember, [Markets].[Territory])}), 1, ([Calendar].[__f1], [Measures].[Amount])), [Markets].[Country]))) ON ROWS\nFROM [Calendar lab]",
+          "totalsMdx": "WITH\n  SET [__s1] AS Intersect([Markets].[Country].Members, Descendants(/*@p:p*/{[Markets].[EMEA].[Spain], [Markets].[NA].[USA], [Markets].[NA].[Canada]}/*@/p*/, [Markets].[Country]))\n  MEMBER [Calendar].[__f1] AS Aggregate(CrossJoin(Intersect(Descendants([Markets].CurrentMember, [Markets].[Country]), [__s1]), Intersect([Calendar].[Year].Members, Descendants(/*@p:y*/{[Calendar].[2004]}/*@/p*/, [Calendar].[Year])))), SOLVE_ORDER = -12\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Calendar].[Year].Members, Descendants(/*@p:y*/{[Calendar].[2004]}/*@/p*/, [Calendar].[Year]))), {[Measures].[Amount]}) ON COLUMNS\nFROM [Calendar lab]\nWHERE {Intersect([__s1], Descendants(TopCount(Generate([__s1], {Ancestor([Markets].CurrentMember, [Markets].[Territory])}), 1, ([Calendar].[__f1], [Measures].[Amount])), [Markets].[Country]))}",
+          "measureCaptions": {
+            "[Measures].[Amount]": "Amount"
+          },
+          "filterText": "Top 1 Territory by Amount; Country is Spain, USA, Canada; Year is 2004",
+          "filterParts": [
+            {
+              "text": "Top 1 Territory by Amount"
+            },
+            {
+              "param": "p",
+              "text": "Country is Spain, USA, Canada"
+            },
+            {
+              "param": "y",
+              "text": "Year is 2004"
+            }
+          ],
+          "params": [
+            {
+              "name": "p",
+              "label": "Country",
+              "level": "[Markets].[Country]",
+              "hierarchy": "[Markets]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Markets].[EMEA].[Spain]",
+                  "c": "Spain"
+                },
+                {
+                  "u": "[Markets].[NA].[USA]",
+                  "c": "USA"
+                },
+                {
+                  "u": "[Markets].[NA].[Canada]",
+                  "c": "Canada"
+                }
+              ]
+            },
+            {
+              "name": "y",
+              "label": "Year",
+              "level": "[Calendar].[Year]",
+              "hierarchy": "[Calendar]",
+              "mode": "include",
+              "values": [
+                {
+                  "u": "[Calendar].[2004]",
+                  "c": "2004"
+                }
+              ]
+            }
+          ]
+        }
+      }
     }
-  ]
+  ],
+  "metas": {
+    "Lab": {
+      "catalog": "Filter lab",
+      "cube": "Lab",
+      "caption": "Lab",
+      "measures": [
+        {
+          "uniqueName": "[Measures].[Amount]",
+          "name": "Amount",
+          "caption": "Amount",
+          "aggregator": "SUM",
+          "calculated": false
+        },
+        {
+          "uniqueName": "[Measures].[Cost]",
+          "name": "Cost",
+          "caption": "Cost",
+          "aggregator": "SUM",
+          "calculated": false
+        },
+        {
+          "uniqueName": "[Measures].[Margin]",
+          "name": "Margin",
+          "caption": "Margin",
+          "aggregator": "UNKNOWN",
+          "calculated": true
+        }
+      ],
+      "dimensions": [
+        {
+          "uniqueName": "[Markets]",
+          "name": "Markets",
+          "caption": "Markets",
+          "type": "OTHER",
+          "hierarchies": [
+            {
+              "uniqueName": "[Markets]",
+              "name": "Markets",
+              "caption": "Markets",
+              "hasAll": true,
+              "levels": [
+                {
+                  "uniqueName": "[Markets].[(All)]",
+                  "name": "(All)",
+                  "caption": "(All)",
+                  "depth": 0,
+                  "levelType": "ALL",
+                  "cardinality": 1
+                },
+                {
+                  "uniqueName": "[Markets].[Territory]",
+                  "name": "Territory",
+                  "caption": "Territory",
+                  "depth": 1,
+                  "levelType": "REGULAR",
+                  "cardinality": 5
+                },
+                {
+                  "uniqueName": "[Markets].[Country]",
+                  "name": "Country",
+                  "caption": "Country",
+                  "depth": 2,
+                  "levelType": "REGULAR",
+                  "cardinality": 5
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uniqueName": "[Product]",
+          "name": "Product",
+          "caption": "Product",
+          "type": "OTHER",
+          "hierarchies": [
+            {
+              "uniqueName": "[Product]",
+              "name": "Product",
+              "caption": "Product",
+              "hasAll": true,
+              "levels": [
+                {
+                  "uniqueName": "[Product].[(All)]",
+                  "name": "(All)",
+                  "caption": "(All)",
+                  "depth": 0,
+                  "levelType": "ALL",
+                  "cardinality": 1
+                },
+                {
+                  "uniqueName": "[Product].[Line]",
+                  "name": "Line",
+                  "caption": "Line",
+                  "depth": 1,
+                  "levelType": "REGULAR",
+                  "cardinality": 5
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uniqueName": "[Time]",
+          "name": "Time",
+          "caption": "Time",
+          "type": "TIME",
+          "hierarchies": [
+            {
+              "uniqueName": "[Time]",
+              "name": "Time",
+              "caption": "Time",
+              "hasAll": true,
+              "levels": [
+                {
+                  "uniqueName": "[Time].[(All)]",
+                  "name": "(All)",
+                  "caption": "(All)",
+                  "depth": 0,
+                  "levelType": "ALL",
+                  "cardinality": 1
+                },
+                {
+                  "uniqueName": "[Time].[Years]",
+                  "name": "Years",
+                  "caption": "Years",
+                  "depth": 1,
+                  "levelType": "REGULAR",
+                  "cardinality": 5,
+                  "dateFormat": "[yyyy]"
+                },
+                {
+                  "uniqueName": "[Time].[Months]",
+                  "name": "Months",
+                  "caption": "Months",
+                  "depth": 2,
+                  "levelType": "REGULAR",
+                  "cardinality": 5,
+                  "dateFormat": "[yyyy].[M]"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uniqueName": "[Channel]",
+          "name": "Channel",
+          "caption": "Channel",
+          "type": "OTHER",
+          "hierarchies": [
+            {
+              "uniqueName": "[Channel]",
+              "name": "Channel",
+              "caption": "Channel",
+              "hasAll": true,
+              "levels": [
+                {
+                  "uniqueName": "[Channel].[(All)]",
+                  "name": "(All)",
+                  "caption": "(All)",
+                  "depth": 0,
+                  "levelType": "ALL",
+                  "cardinality": 1
+                },
+                {
+                  "uniqueName": "[Channel].[Channel]",
+                  "name": "Channel",
+                  "caption": "Channel",
+                  "depth": 1,
+                  "levelType": "REGULAR",
+                  "cardinality": 5
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "Calendar lab": {
+      "catalog": "Filter lab",
+      "cube": "Calendar lab",
+      "caption": "Calendar lab",
+      "measures": [
+        {
+          "uniqueName": "[Measures].[Amount]",
+          "name": "Amount",
+          "caption": "Amount",
+          "aggregator": "SUM",
+          "calculated": false
+        },
+        {
+          "uniqueName": "[Measures].[Cost]",
+          "name": "Cost",
+          "caption": "Cost",
+          "aggregator": "SUM",
+          "calculated": false
+        },
+        {
+          "uniqueName": "[Measures].[Margin]",
+          "name": "Margin",
+          "caption": "Margin",
+          "aggregator": "UNKNOWN",
+          "calculated": true
+        }
+      ],
+      "dimensions": [
+        {
+          "uniqueName": "[Markets]",
+          "name": "Markets",
+          "caption": "Markets",
+          "type": "OTHER",
+          "hierarchies": [
+            {
+              "uniqueName": "[Markets]",
+              "name": "Markets",
+              "caption": "Markets",
+              "hasAll": true,
+              "levels": [
+                {
+                  "uniqueName": "[Markets].[(All)]",
+                  "name": "(All)",
+                  "caption": "(All)",
+                  "depth": 0,
+                  "levelType": "ALL",
+                  "cardinality": 1
+                },
+                {
+                  "uniqueName": "[Markets].[Territory]",
+                  "name": "Territory",
+                  "caption": "Territory",
+                  "depth": 1,
+                  "levelType": "REGULAR",
+                  "cardinality": 5
+                },
+                {
+                  "uniqueName": "[Markets].[Country]",
+                  "name": "Country",
+                  "caption": "Country",
+                  "depth": 2,
+                  "levelType": "REGULAR",
+                  "cardinality": 5
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uniqueName": "[Calendar]",
+          "name": "Calendar",
+          "caption": "Calendar",
+          "type": "OTHER",
+          "hierarchies": [
+            {
+              "uniqueName": "[Calendar]",
+              "name": "Calendar",
+              "caption": "Calendar",
+              "hasAll": false,
+              "levels": [
+                {
+                  "uniqueName": "[Calendar].[Year]",
+                  "name": "Year",
+                  "caption": "Year",
+                  "depth": 0,
+                  "levelType": "REGULAR",
+                  "cardinality": 5
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
 }
