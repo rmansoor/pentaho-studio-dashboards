@@ -1210,6 +1210,30 @@
                 }
               ]
             }
+          ],
+          "dates": [
+            {
+              "id": "f11",
+              "kind": "relativeDate",
+              "level": "[Time].[Months]",
+              "hierarchy": "[Time]",
+              "caption": "Months",
+              "count": 6,
+              "includeCurrent": true,
+              "dateFormat": "[yyyy].['QTR'q].[MMM]",
+              "asOf": "2005-05-17"
+            },
+            {
+              "id": "f12",
+              "kind": "relativeDate",
+              "level": "[Time].[Years]",
+              "hierarchy": "[Time]",
+              "caption": "Years",
+              "count": 2,
+              "includeCurrent": false,
+              "dateFormat": "[yyyy]",
+              "asOf": "2005-05-17"
+            }
           ]
         }
       }
@@ -1368,6 +1392,19 @@
                   "c": "NA"
                 }
               ]
+            }
+          ],
+          "dates": [
+            {
+              "id": "p5",
+              "kind": "relativeDate",
+              "level": "[Ship Time].[Months]",
+              "hierarchy": "[Ship Time]",
+              "caption": "Months",
+              "count": 3,
+              "includeCurrent": true,
+              "dateFormat": "[yyyy].[MMM]",
+              "asOf": "2005-01-31"
             }
           ]
         }

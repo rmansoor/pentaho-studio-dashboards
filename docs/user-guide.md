@@ -432,7 +432,8 @@ A chart or KPI tile you built in the dashboard on a cube is rebuilt on the serve
 the cube as the schedule's owner sees it. What you saved with the dashboard doesn't decide the query. If a chart can't
 run, for example because it uses a level the owner can't see, or a calculated measure whose formula isn't a single
 expression (no comments, semicolons, commas outside brackets, or `LookupCube`), the PDF says why in the chart's place.
-A relative date filter with no fixed date counts back from the day the PDF is made.
+A relative date filter with no fixed date counts back from the day the PDF is made, in the schedule's time zone, or the
+server's if it has none. This also applies to saved analyses on the dashboard, and the PDF names the periods they cover.
 
 The PDF prints each page under its title, with sections and containers laid out.
 

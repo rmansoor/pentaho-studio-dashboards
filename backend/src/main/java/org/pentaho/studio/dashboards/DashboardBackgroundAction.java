@@ -7,6 +7,7 @@ import org.pentaho.platform.api.action.IStreamProcessingAction;
 import org.pentaho.platform.api.action.IStreamingAction;
 import org.pentaho.platform.api.action.IVarArgsAction;
 import org.pentaho.studio.render.StudioParams;
+import org.pentaho.studio.common.ScheduleClock;
 import org.pentaho.studio.util.Json;
 
 import java.io.InputStream;
@@ -56,7 +57,9 @@ public class DashboardBackgroundAction implements IStreamingAction, IStreamProce
       throw new IllegalStateException( "No output stream was provided to the Studio Dashboards action" );
     }
     JsonNode f = Json.parse( new String( in.readAllBytes(), StandardCharsets.UTF_8 ) );
-    new DashboardRenderer().pdf( f, StudioParams.parse( varArgs.get( StudioParams.JOB_PARAM ) ), out );
+    DashboardRenderer renderer = new DashboardRenderer();
+    renderer.today = ScheduleClock.today( varArgs );
+    renderer.pdf( f, StudioParams.parse( varArgs.get( StudioParams.JOB_PARAM ) ), out );
     out.flush();
     ok = true;
     LOG.info( "Studio Dashboards: rendered dashboard '" + Json.text( f, "title", "dashboard" ) + "' as pdf" );
