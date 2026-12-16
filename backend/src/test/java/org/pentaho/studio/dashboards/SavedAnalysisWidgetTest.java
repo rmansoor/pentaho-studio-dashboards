@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.pentaho.studio.common.PluginQueries;
+import org.pentaho.studio.mdx.MdxBuilder;
+import org.pentaho.studio.mdx.SavedAnalysis;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.render.TableData;
 import org.pentaho.studio.util.Json;
@@ -11,7 +13,9 @@ import org.pentaho.studio.util.Json;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -21,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** CWBA-427: a widget that shows a saved analysis gets its query when the PDF is made, with its own filters and period. */
 class SavedAnalysisWidgetTest {
   private static final LocalDate TODAY = LocalDate.of( 2005, 5, 17 );
+  /** The widgets the runs warned about. */
+  private static final Set<String> oldRows = new HashSet<>();
 
   private static BuilderResource.Cubes cubes( JsonNode meta, int[] asked ) {
     return new BuilderResource.Cubes() {
@@ -103,6 +109,7 @@ class SavedAnalysisWidgetTest {
       + "\"exec\":{\"widgets\":{\"w1\":{\"mdx\":\"SELECT OLD SNAPSHOT\",\"params\":[]}}},"
       + "\"widgets\":[{\"id\":\"w1\",\"type\":\"analysis\",\"title\":\"A\"," + binding + "\"path\":\"/a.xview\"},{\"id\":\"w2\",\"type\":\"analysis\",\"title\":\"B\",\"path\":\"/a.xview\"}]}";
     r.pdf( Json.parse( dash ), StudioParams.none(), new ByteArrayOutputStream() );
+    oldRows.addAll( r.oldRows );
     assertEquals( 2, ran.size() );
     return ran;
   }
@@ -136,5 +143,67 @@ class SavedAnalysisWidgetTest {
       assertEquals( "SELECT OLD FILE", ran.get( 1 ).path( "exec" ).path( "mdx" ).asText() );
     }
     assertEquals( "SELECT OLD SNAPSHOT", run( file(), null, new int[ 1 ] ).get( 0 ).path( "exec" ).path( "mdx" ).asText(), "no cube description" );
+  }
+
+  // ------------------------------------------------------------------ what the reader is told (CWBA-446)
+
+  private static final JsonNode PLAIN = Json.parse( "{\"type\":\"analysis\"}" );
+  private static final JsonNode BOUND = Json.parse( "{\"type\":\"analysis\",\"bindings\":[{\"parameter\":\"t\"}]}" );
+  private static final JsonNode NONE = Json.MAPPER.missingNode();
+
+  private static ObjectNode ranked() {
+    ObjectNode f = file();
+    f.withArray( "filters" ).addObject().put( "id", "t" ).put( "kind", "topN" ).put( "level", "[Markets].[Territory]" ).put( "hierarchy", "[Markets]" );
+    return f;
+  }
+
+  /** The copy a dashboard saved with this analysis. */
+  private static ObjectNode copy( ObjectNode file, int build, String... levels ) {
+    ObjectNode snap = Json.MAPPER.createObjectNode().put( "mdx", "SELECT" ).put( "build", build ).put( "from", file.path( "exec" ).path( "mdx" ).asText().hashCode() );
+    for ( String l : levels ) {
+      snap.withArray( "params" ).addObject().put( "level", l ).put( "hierarchy", l.substring( 0, l.indexOf( '.' ) ) ).put( "allowAll", true );
+    }
+    return snap;
+  }
+
+  @Test
+  void aStoredQueryIsOnlyReportedWhenItsRowsCanDiffer() {
+    assertNull( InlineWidgets.oldRows( PLAIN, file(), NONE ) );
+    assertEquals( SavedAnalysis.MAY_DIFFER, InlineWidgets.oldRows( PLAIN, ranked(), NONE ) );
+    assertEquals( InlineWidgets.OLD_COPY, InlineWidgets.oldRows( BOUND, file(), NONE ), "it runs without the dashboard's filter" );
+
+    assertNull( InlineWidgets.oldRows( BOUND, file(), copy( file(), 0, "[Markets].[Territory]" ) ) );
+    assertNull( InlineWidgets.oldRows( BOUND, ranked(), copy( ranked(), MdxBuilder.BUILD, "[Markets].[Territory]" ) ) );
+    assertEquals( InlineWidgets.OLD_COPY, InlineWidgets.oldRows( BOUND, ranked(), copy( ranked(), 0 ) ) );
+
+    ObjectNode changed = file();
+    ( (ObjectNode) changed.path( "exec" ) ).put( "mdx", "SELECT SOMETHING ELSE" );
+    assertEquals( InlineWidgets.OLD_COPY, InlineWidgets.oldRows( BOUND, changed, copy( file(), MdxBuilder.BUILD ) ), "the analysis was saved after the dashboard" );
+    ObjectNode before = copy( file(), MdxBuilder.BUILD );
+    before.remove( "from" );
+    assertEquals( InlineWidgets.OLD_COPY, InlineWidgets.oldRows( BOUND, file(), before ), "it doesn't say what it was made from" );
+  }
+
+  /** The browser writes {@code from}: exec.test.ts has the same text and number. */
+  @Test
+  void theBrowserHashesATextTheSame() {
+    assertEquals( 932021445, "SELECT {[Märkte].[日本 😀]} ON COLUMNS".hashCode() );
+  }
+
+  @Test
+  void aDashboardFilterReplacesTheAnalysissOwn() {
+    ObjectNode f = file();
+    f.withArray( "filters" ).addObject().put( "id", "t" ).put( "kind", "members" ).put( "level", "[Markets].[Territory]" ).put( "hierarchy", "[Markets]" );
+    assertNull( InlineWidgets.oldRows( BOUND, f, copy( f, 0, "[Markets].[Territory]" ) ) );
+    assertEquals( InlineWidgets.OLD_COPY, InlineWidgets.oldRows( BOUND, f, copy( f, 0, "[Markets].[Country]" ) ), "two levels of one field" );
+  }
+
+  @Test
+  void theRunNamesTheWidgets() throws Exception {
+    oldRows.clear();
+    run( file(), ChartFixtures.META, new int[ 1 ] );
+    assertTrue( oldRows.isEmpty(), oldRows.toString() );
+    run( file().put( "version", 2 ), ChartFixtures.META, new int[ 1 ] );
+    assertEquals( Set.of( "A" ), oldRows, "B shows the file's own query, where nothing can differ" );
   }
 }

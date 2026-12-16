@@ -28,6 +28,13 @@ function periodLevel(w: DashboardWidget, time: DashboardTime, file: AnalysisSpec
   return dateFormat ? { ...target, dateFormat } : null;
 }
 
+/** Java's String.hashCode: the server compares it with the query the analysis holds when a PDF is made (CWBA-446). */
+export function textHash(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
+  return h;
+}
+
 /**
  * Snapshots for dashboard widgets that are wired to dashboard parameters, saved in the dashboard's
  * `exec.widgets[<widget id>]`. The server renders other widgets straight from their own saved file.
@@ -81,7 +88,7 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
         if (!bindings.length && !kpiTile && !scen.params.length && !inline) continue;
         const exec = (s: AnalysisSpec) => {
           const e = analysisExec(s, meta, bindings);
-          return { ...e, params: [...e.params, ...scen.params], ...(period ? { period } : {}) };
+          return { ...e, params: [...e.params, ...scen.params], ...(period ? { period } : {}), ...(inline ? {} : { from: textHash(file.exec?.mdx ?? '') }) };
         };
         if (kpiTile) {
           if (!kpiProblem(kpi, meta)) widgets[w.id] = exec(kpiSpec(base, meta, kpi!));

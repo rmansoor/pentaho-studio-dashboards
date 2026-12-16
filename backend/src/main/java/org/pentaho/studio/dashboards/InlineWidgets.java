@@ -14,8 +14,10 @@ import org.pentaho.studio.util.Json;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Widgets built in the dashboard, run on the server for PDFs and schedules (CWBA-308). A schedule runs as its owner,
@@ -164,6 +166,10 @@ final class InlineWidgets {
    * can't change what runs. A widget that can't be built is refused with the reason, which the PDF prints.
    */
   static ObjectNode cubeChartFile( JsonNode widget, JsonNode dash, BuilderResource.Cubes cubes, LocalDate today ) throws Refused {
+    return cubeChartFile( widget, dash, cubes, today, AnalysisCheck.Limits.CHART );
+  }
+
+  private static ObjectNode cubeChartFile( JsonNode widget, JsonNode dash, BuilderResource.Cubes cubes, LocalDate today, AnalysisCheck.Limits max ) throws Refused {
     JsonNode query = widget.path( "query" );
     try {
       String[] src = InlineCharts.source( query );
@@ -173,7 +179,7 @@ final class InlineWidgets {
       } catch ( PluginQueries.Failure e ) {
         throw new Refused( NO_ACCESS );
       }
-      AnalysisCheck.check( query.path( "spec" ), cube );
+      AnalysisCheck.check( query.path( "spec" ), cube, max );
       ObjectNode file = ( (ObjectNode) query.path( "spec" ) ).deepCopy();
       file.set( "exec", InlineExec.build( widget, dash, cube, today ) );
       return file;
@@ -196,7 +202,45 @@ final class InlineWidgets {
     }
     ObjectNode built = widget.deepCopy();
     built.putObject( "query" ).put( "kind", "analysis" ).set( "spec", file );
-    return cubeChartFile( built, dash, cubes, today ).path( "exec" );
+    return cubeChartFile( built, dash, cubes, today, AnalysisCheck.Limits.SAVED ).path( "exec" );
+  }
+
+  /** What a reader is told when a copy saved with the dashboard ran and {@link #oldRows} gives it. */
+  static final String OLD_COPY = "These rows may not match the screen, because they come from an older copy of the analysis. To fix it, save the analysis again, and then this dashboard.";
+
+  /**
+   * What to tell the reader about a widget whose query couldn't be built now (CWBA-446), or null when the rows of the
+   * stored one are those of the screen. {@code snap} is the copy saved with the dashboard, if it has one; it says which
+   * query the analysis held then ({@code from}, textHash in exec.ts).
+   */
+  static String oldRows( JsonNode widget, JsonNode file, JsonNode snap ) {
+    JsonNode saved = file.path( "exec" );
+    if ( !snap.isObject() ) {
+      // it runs without the dashboard's filters or the tile's settings
+      boolean plain = widget.path( "bindings" ).size() == 0 && Json.text( widget.path( "kpi" ), "measure", "" ).isEmpty();
+      return !plain ? OLD_COPY : SavedAnalysis.mayDiffer( file, saved, List.of() ) ? SavedAnalysis.MAY_DIFFER : null;
+    }
+    if ( !snap.path( "from" ).isInt() || snap.path( "from" ).asInt() != Json.text( saved, "mdx", "" ).hashCode() ) {
+      return OLD_COPY; // the analysis was changed since
+    }
+    // a filter of the dashboard takes the place of the analysis's own on the same level
+    Set<String> levels = new HashSet<>();
+    List<String> bound = new ArrayList<>();
+    for ( JsonNode p : snap.path( "params" ) ) {
+      if ( p.path( "allowAll" ).asBoolean( false ) ) {
+        levels.add( Json.text( p, "level", "" ) );
+        bound.add( Json.text( p, "hierarchy", "" ) );
+      }
+    }
+    ObjectNode left = file.deepCopy();
+    ArrayNode filters = left.putArray( "filters" );
+    for ( JsonNode f : file.path( "filters" ) ) {
+      boolean replaced = levels.contains( Json.text( f, "level", "" ) ) && Set.of( "members", "captions" ).contains( Json.text( f, "kind", "" ) );
+      if ( !replaced ) {
+        filters.add( f );
+      }
+    }
+    return SavedAnalysis.mayDiffer( left, snap, bound ) ? OLD_COPY : null;
   }
 
   /** A cube chart's table cut at the endpoint's cap: 1,000 points for a chart, 5,000 cells for a pivot table. */
