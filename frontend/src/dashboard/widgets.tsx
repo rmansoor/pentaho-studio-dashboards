@@ -172,13 +172,17 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   const rollsUp = useMemo(() => canWindow(meta.data), [meta.data]);
   const windowed = useMemo(() => (drilled && periodId ? windowMeasures(drilled, extra.find((f) => f.id === periodId), rollsUp) : drilled), [drilled, extra, periodId, rollsUp]);
   const windowedCmp = useMemo(() => (drilled && periodId && compareExtra ? windowMeasures(drilled, compareExtra.find((f) => f.id === periodId), rollsUp) : drilled), [drilled, compareExtra, periodId, rollsUp]);
+  // what's drawn decides which totals are asked for: KPI tiles show each measure's total (CWBA-411)
+  const view = kpi ? 'kpi' : widget.viewOverride ?? file.data?.view;
+  const shown = useMemo(() => (windowed && view ? { ...windowed, view } : windowed), [windowed, view]);
+  const shownCmp = useMemo(() => (windowedCmp && view ? { ...windowedCmp, view } : windowedCmp), [windowedCmp, view]);
   // a chart built in the dashboard runs through the server, which checks it against the cube and caps it (CWBA-303)
   const inline = !widget.path && !!widget.query;
   const run = useMemo(() => (inline && windowed ? inlineChartRunner({ ...windowed, filters: [...windowed.filters, ...extra] }) : undefined), [inline, windowed, extra]);
   const runCmp = useMemo(() => (inline && windowedCmp ? inlineChartRunner({ ...windowedCmp, filters: [...windowedCmp.filters, ...(compareExtra ?? [])] }) : undefined), [inline, windowedCmp, compareExtra]);
   const runKey = inline ? (windowed?.view === 'table' ? 'inline-pivot' : 'inline-chart') : undefined;
-  const res = useAnalysisResult(windowed, meta.data, extra, membersReady, run, runKey);
-  const cmp = useAnalysisResult(windowedCmp, meta.data, compareExtra ?? undefined, membersReady && !!compareExtra, runCmp, runKey);
+  const res = useAnalysisResult(shown, meta.data, extra, membersReady, run, runKey);
+  const cmp = useAnalysisResult(shownCmp, meta.data, compareExtra ?? undefined, membersReady && !!compareExtra, runCmp, runKey);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [details, setDetails] = useState<{ source: DetailSource; title: string; note?: string } | null>(null);
   const pointer = useRef({ x: 0, y: 0 });
@@ -193,7 +197,6 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
   if (res.buildError || res.queryError) return <ErrorBox error={res.buildError ?? res.queryError} />;
   if (!res.model || !file.data) return <Centered><Spinner label="Loading…" /></Centered>;
-  const view = kpi ? 'kpi' : widget.viewOverride ?? file.data.view;
   // the comparison window beside the period's numbers (CWBA-147): periods on the rows are matched by position
   const onAxis = (axis: { hierarchy: string }[] | undefined) => !!timeHierarchy && (axis ?? []).some((l) => l.hierarchy === timeHierarchy);
   const model =
@@ -240,6 +243,9 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
     else if (items.length) setMenu({ items, at });
   };
   const crumbs = drillCrumbs(steps);
+  // only tables and tiles show totals; a tile for a single row shows that row
+  const showsTotals = view === 'table' || (view === 'kpi' && res.model.rows.filter((r) => r.kind === 'data').length > 1);
+  const totalsNote = showsTotals ? res.totalsProblem ?? (compareExtra ? cmp.totalsProblem : null) : null;
   return (
     <div className="flex h-full flex-col" onMouseDownCapture={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}>
       {crumbs.length > 0 && (
@@ -260,7 +266,7 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
         <AnalysisView
           compact
           model={model}
-          view={view}
+          view={view!}
           options={options!}
           handlers={{
             onMemberClick: (cell) => clicked(cell, pointer.current),
@@ -272,6 +278,7 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
         />
         {selected && <span className="absolute left-1 top-1 max-w-[70%] truncate rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-white" title={selected}>{selected}</span>}
       </div>
+      {totalsNote && <p role="status" className="shrink-0 px-1 pt-1 text-[11px] text-ink-soft">{totalsNote}</p>}
       {widget.insight?.show && res.effective && <InsightCaption widget={widget} spec={res.effective} meta={meta.data} cellSet={res.cellSet} />}
       <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
       <DetailDrawer source={details?.source ?? null} title={details?.title ?? ''} note={details?.note} onClose={() => setDetails(null)} />

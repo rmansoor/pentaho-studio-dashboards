@@ -153,7 +153,10 @@ export function windowMeasures(spec: AnalysisSpec, filter: OlapFilter | undefine
   if (!filter || filter.kind !== 'members' || filter.mode !== 'include' || !filter.members.length) return spec;
   const members = filter.members.map((m) => m.u);
   if (!members.every((u) => NAME.test(u) && u.startsWith(`${filter.hierarchy}.`))) return spec;
-  return windowMeasuresOver(spec, filter.hierarchy, filter.level, `{${members.join(', ')}}`, rollsUp);
+  const limited = windowMeasuresOver(spec, filter.hierarchy, filter.level, `{${members.join(', ')}}`, rollsUp);
+  // says which measures now limit themselves to the window, so their totals aren't limited a second time (CWBA-411)
+  const window = { hierarchy: filter.hierarchy, filter: filter.id };
+  return limited === spec ? spec : { ...limited, measures: limited.measures.map((m, i) => (m.kind === 'calc' && spec.measures[i].kind === 'base' ? { ...m, window } : m)) };
 }
 
 /** windowMeasures over any set of periods (the scheduled PDF uses a parameter marker the server fills in). */

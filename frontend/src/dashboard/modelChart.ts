@@ -89,7 +89,8 @@ export function drawingSpec(c: ModelChartSpec): AnalysisSpec {
     cube: c.source.model,
     rows: [x, ...rest].filter(Boolean).map((d) => lvl(d!)),
     columns: color ? [lvl(color)] : [],
-    measures: c.measures.map((m) => ({ id: measureKey(m), kind: 'base', base: `m:${m.column}:${m.agg}`, caption: m.caption })),
+    // there's no cube to ask, so the chart says which values KPI tiles may add up (CWBA-411)
+    measures: c.measures.map((m) => ({ id: measureKey(m), kind: 'base', base: `m:${m.column}:${m.agg}`, caption: m.caption, additive: m.agg === 'SUM' || m.agg === 'COUNT' })),
     filters: [],
     view: c.view,
     options: { showEmpty: false, grandTotalRows: false, grandTotalCols: false, legend: c.options.legend, dataLabels: c.options.dataLabels, palette: c.options.palette, emptyCellText: '', autoRefresh: false },

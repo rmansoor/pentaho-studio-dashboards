@@ -50,7 +50,7 @@ class InsightsTest {
   static final java.util.Set<String> CAPTIONS = java.util.Set.of( "Sales", "Quantity" );
 
   static String caption( TableData t, String unit ) {
-    return Insights.phrase( Insights.facts( Insights.fromTableData( t, CAPTIONS ), unit, Insights.addsUp( t ) ), "Sales", unit );
+    return Insights.phrase( Insights.facts( Insights.fromTableData( t, CAPTIONS ), unit, Insights.addsUp( t ), true ), "Sales", unit );
   }
 
   @Test
@@ -112,12 +112,12 @@ class InsightsTest {
       }
     }
     assertEquals( "EMEA leads with 50.0% of Sales ($5,000); Japan is lowest at 5.0% ($500).", caption( t, null ) );
-    assertEquals( "b leads with 30.", Insights.phrase( Insights.facts( Insights.fromTableData( table( new String[] { "a", "b" }, SALES, new double[] { -10, 30 } ), CAPTIONS ), null, true ), "Margin", null ) );
+    assertEquals( "b leads with 30.", Insights.phrase( Insights.facts( Insights.fromTableData( table( new String[] { "a", "b" }, SALES, new double[] { -10, 30 } ), CAPTIONS ), null, true, true ), "Margin", null ) );
   }
 
   @Test
   void theModelsWordingKeepsToTheFactsNumbers() throws Exception {
-    List<Map<String, Object>> facts = Insights.facts( Insights.fromTableData( table( new String[] { "Q3 2004", "Q4 2004" }, SALES, new double[] { 1000, 1500 } ), CAPTIONS ), "quarter", true );
+    List<Map<String, Object>> facts = Insights.facts( Insights.fromTableData( table( new String[] { "Q3 2004", "Q4 2004" }, SALES, new double[] { 1000, 1500 } ), CAPTIONS ), "quarter", true, true );
     assertEquals( List.of(), Insights.numbersOutside( "Sales jumped 50% to 1500 in Q4 2004, from 1,000 in Q3.", facts, "Sales" ) );
     assertEquals( List.of( "2,000" ), Insights.numbersOutside( "Sales jumped 50.0% to 1,500, the best in 3 years, and should reach 2,000.", facts, "Sales" ) );
     // the model's caption is used when it keeps to the numbers, else null (the template is shown)
@@ -157,12 +157,25 @@ class InsightsTest {
 
   @Test
   void factsFromTheBrowserAreReadIntoTheServersOwnForm() {
-    List<Map<String, Object>> facts = Insights.facts( Insights.fromTableData( table( new String[] { "Dec", "Jan", "Feb", "Mar" }, SALES, new double[] { 1300, 1000, 1200, 900 } ), CAPTIONS ), "month", true );
+    List<Map<String, Object>> facts = Insights.facts( Insights.fromTableData( table( new String[] { "Dec", "Jan", "Feb", "Mar" }, SALES, new double[] { 1300, 1000, 1200, 900 } ), CAPTIONS ), "month", true, true );
     // what the browser sends back is the same facts: parsing them gives the same caption
     List<Map<String, Object>> again = Insights.parseFacts( Json.MAPPER.valueToTree( facts ) );
     assertEquals( Insights.phrase( facts, "Sales", "month" ), Insights.phrase( again, "Sales", "month" ) );
     assertEquals( "$1,234.5", Insights.parseFacts( Json.parse( "[{\"kind\":\"peak\",\"label\":\"Nov\",\"value\":\"$1,234.5\",\"ago\":6}]" ) ).get( 0 ).get( "value" ) );
     org.junit.jupiter.api.Assertions.assertThrows( IllegalArgumentException.class, () -> Insights.parseFacts( Json.parse( "[{\"kind\":\"peak\",\"label\":\"a\\nb\",\"value\":\"1\",\"ago\":6}]" ) ) );
     org.junit.jupiter.api.Assertions.assertThrows( IllegalArgumentException.class, () -> Insights.parseFacts( Json.parse( "[{\"kind\":\"outliers\",\"items\":[{\"label\":\"a\",\"value\":\"1\"},{\"label\":\"b\",\"value\":\"1\"},{\"label\":\"c\",\"value\":\"1\"},{\"label\":\"d\",\"value\":\"1\"}]}]" ) ) );
+  }
+
+  @Test
+  void averagesAndRatiosHaveNoSharesAndNoTotalAcrossColumns() {
+    // the same cases as insights.test.ts (CWBA-411)
+    TableData t = table( new String[] { "France", "Spain", "Italy" }, SALES, new double[] { 0.4, 0.3, 0.1 } );
+    assertEquals( "France leads with 0.4; Italy is lowest at 0.1.", Insights.phrase( Insights.facts( Insights.fromTableData( t, CAPTIONS ), null, true, false ), "Margin", null ) );
+    Insights.Table wide = Insights.fromTableData( t, CAPTIONS );
+    wide.names.add( "other" );
+    wide.values.add( wide.values.get( 0 ) );
+    wide.formatted.add( wide.formatted.get( 0 ) );
+    assertEquals( List.of(), Insights.facts( wide, "year", true, false ) );
+    assertEquals( false, Insights.facts( wide, "year", false, false ).isEmpty() );
   }
 }
