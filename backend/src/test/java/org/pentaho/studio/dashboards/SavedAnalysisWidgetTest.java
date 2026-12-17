@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import com.lowagie.text.pdf.PdfReader;
 import org.junit.jupiter.api.Test;
+import org.pentaho.studio.common.NoDataAccess;
 import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.mdx.MdxBuilder;
 import org.pentaho.studio.mdx.SavedAnalysis;
@@ -116,6 +117,38 @@ class SavedAnalysisWidgetTest {
       assertEquals( table ? Set.of( "Sales by month" ) : Set.of(), r.incomplete );
       assertTrue( r.oldRows.isEmpty(), "saving it again doesn't help" );
     }
+  }
+
+  /** A refusal (CWBA-472) and a note about missing totals stand side by side, each at its own tile. */
+  @Test
+  void aRefusalAndAMissingTotalDontHideEachOther() throws Exception {
+    NoDataAccess refused = new NoDataAccess( "Продажи" );
+    DashboardRenderer r = new DashboardRenderer( ( f, p ) -> {
+      if ( "Closed".equals( f.path( "title" ).asText() ) ) {
+        throw refused;
+      }
+      TableData t = new TableData();
+      t.headers.add( "Month" );
+      t.numeric.add( false );
+      t.labelColumns = 1;
+      t.addNotice( SavedAnalysis.TOTALS_MISSING );
+      t.addRow( TableData.RowKind.DATA, List.of( "Jan" ), List.of( "Jan" ) );
+      return t;
+    }, path -> {
+      ObjectNode f = file();
+      f.put( "title", path.startsWith( "/closed" ) ? "Closed" : "Open" );
+      return f;
+    }, src -> null, new BuilderResourceTest.FakeReports(), cubes( ChartFixtures.META, new int[ 1 ] ) );
+    r.today = TODAY;
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    r.pdf( Json.parse( "{\"version\":2,\"kind\":\"dashboard\",\"title\":\"D\",\"theme\":\"light\",\"rowHeight\":40,\"parameters\":[],"
+      + "\"pages\":[{\"id\":\"p1\",\"title\":\"P\",\"layouts\":{\"lg\":[{\"i\":\"w1\",\"x\":0,\"y\":0,\"w\":12,\"h\":8},{\"i\":\"w2\",\"x\":0,\"y\":8,\"w\":12,\"h\":8}]}}],"
+      + "\"widgets\":[{\"id\":\"w1\",\"type\":\"analysis\",\"title\":\"First\",\"path\":\"/closed.xview\"},{\"id\":\"w2\",\"type\":\"analysis\",\"title\":\"Second\",\"path\":\"/open.xview\"}]}" ), StudioParams.none(), out );
+    String text = new PdfTextExtractor( new PdfReader( out.toByteArray() ) ).getTextFromPage( 1 ).replaceAll( "\\s+", " " );
+    assertTrue( text.contains( refused.getMessage() ), text );
+    assertTrue( text.contains( SavedAnalysis.TOTALS_MISSING ), text );
+    assertTrue( text.indexOf( refused.getMessage() ) < text.indexOf( "Second" ), text );
+    assertEquals( Set.of( "Second" ), r.incomplete );
   }
 
   /** What the analytics plugin is asked to run for two widgets on the same saved analysis. */
