@@ -4,7 +4,7 @@ import { Spinner, Toggle, cx, inputCls } from '@studio/common/components/ui';
 import { ChartTypeSelect } from '@studio/common/components/ChartTypeSelect';
 import { PALETTES } from '@studio/common/lib/chart';
 import type { ChartType, ModelChartSpec } from '@studio/common/lib/types';
-import { NO_ACCESS, isNoAccess } from './builder';
+import { isNoAccess, noAccessText } from './builder';
 import { AGGS, CHART_POINTS, drawingSpec, measureKey, modelChartMeasures, setEncoding, useModelChart } from './modelChart';
 import type { ModelField } from './tableSpec';
 import { modelShape } from './fieldStart';
@@ -24,7 +24,7 @@ export function ChartPreview({ chart }: { chart: ModelChartSpec }) {
       </div>
       <div className={cx('relative min-h-0 flex-1 p-2', res.loading && 'opacity-60')}>
         {res.error ? (
-          <p role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{isNoAccess(res.error) ? NO_ACCESS : res.error.message}</p>
+          <p role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{isNoAccess(res.error) ? noAccessText(res.error) : res.error.message}</p>
         ) : res.model ? (
           <AnalysisView compact model={res.model} view={chart.view} options={drawingSpec(chart).options} />
         ) : (

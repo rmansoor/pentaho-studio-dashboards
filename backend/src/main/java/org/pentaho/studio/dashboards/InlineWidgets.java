@@ -42,6 +42,11 @@ final class InlineWidgets {
 
   static final String NO_ACCESS = "You don't have access to this data.";
 
+  /** What to say when a source is refused: the plugin's own sentence, which names the data model and who can help (CWBA-472). */
+  static String noAccess( PluginQueries.Failure e ) {
+    return e.status == 403 && e.getMessage() != null && !e.getMessage().isBlank() ? e.getMessage() : NO_ACCESS;
+  }
+
   /**
    * The dashboard's member filters on a table or model chart: each binding to a model column with values in this run
    * becomes an IN filter (by the member's key when the binding matches keys, else by caption), as the browser does.
@@ -123,7 +128,7 @@ final class InlineWidgets {
     } catch ( InvalidSpec e ) {
       throw new Refused( e.getMessage() );
     } catch ( PluginQueries.Failure e ) {
-      throw new Refused( e.status == 403 ? NO_ACCESS : "The table couldn't be run." );
+      throw new Refused( e.status == 403 ? noAccess( e ) : "The table couldn't be run." );
     }
   }
 
@@ -155,7 +160,7 @@ final class InlineWidgets {
     } catch ( InvalidSpec e ) {
       throw new Refused( e.getMessage() );
     } catch ( PluginQueries.Failure e ) {
-      throw new Refused( e.status == 403 ? NO_ACCESS : "The chart couldn't be run." );
+      throw new Refused( e.status == 403 ? noAccess( e ) : "The chart couldn't be run." );
     }
   }
 
@@ -177,7 +182,7 @@ final class InlineWidgets {
       try {
         cube = new CubeModel( cubes.describe( src[0], src[1] ) );
       } catch ( PluginQueries.Failure e ) {
-        throw new Refused( NO_ACCESS );
+        throw new Refused( noAccess( e ) );
       }
       AnalysisCheck.check( query.path( "spec" ), cube, max );
       ObjectNode file = ( (ObjectNode) query.path( "spec" ) ).deepCopy();
@@ -198,7 +203,7 @@ final class InlineWidgets {
     } catch ( InvalidSpec e ) {
       throw new Refused( e.getMessage() );
     } catch ( PluginQueries.Failure e ) {
-      throw new Refused( NO_ACCESS );
+      throw new Refused( noAccess( e ) );
     }
     ObjectNode built = widget.deepCopy();
     built.putObject( "query" ).put( "kind", "analysis" ).set( "spec", file );
@@ -259,7 +264,7 @@ final class InlineWidgets {
     try {
       return InlineTables.columns( reports.describe( src[0], src[1] ) );
     } catch ( PluginQueries.Failure e ) {
-      throw new Refused( NO_ACCESS );
+      throw new Refused( noAccess( e ) );
     }
   }
 

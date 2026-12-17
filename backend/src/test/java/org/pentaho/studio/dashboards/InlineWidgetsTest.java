@@ -104,7 +104,8 @@ class InlineWidgetsTest {
     assertTrue( assertThrows( InlineWidgets.Refused.class, () -> InlineWidgets.cubeChartFile( widget( q.replace( "[Time].[Months]", "[Time].[Weeks]" ), "" ), Json.parse( EMPTY_DASH ), cubes, TODAY ) )
       .getMessage().contains( "isn't one of this cube's" ) );
     cubes.readable = false;
-    assertEquals( InlineWidgets.NO_ACCESS, assertThrows( InlineWidgets.Refused.class, () -> InlineWidgets.cubeChartFile( widget( q, "" ), Json.parse( EMPTY_DASH ), cubes, TODAY ) ).getMessage() );
+    // the plugin's own sentence, which names the data and who can help (CWBA-472)
+    assertEquals( "No cube SteelWheelsSales that you can open", assertThrows( InlineWidgets.Refused.class, () -> InlineWidgets.cubeChartFile( widget( q, "" ), Json.parse( EMPTY_DASH ), cubes, TODAY ) ).getMessage() );
   }
 
   @Test

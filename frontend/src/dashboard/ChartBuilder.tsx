@@ -10,7 +10,7 @@ import { Button, Modal, Spinner, Toggle, cx, inputCls, toast, type MenuItem } fr
 import { ChartTypeSelect } from '@studio/common/components/ChartTypeSelect';
 import { PALETTES, chartMeasures } from '@studio/common/lib/chart';
 import type { AnalysisSpec, ChartType, InlineQuery } from '@studio/common/lib/types';
-import { NO_ACCESS, inlineChartRunner, isNoAccess } from './builder';
+import { inlineChartRunner, isNoAccess, noAccessText } from './builder';
 import { applyDrop } from './cubeDrop';
 import { cubeShape } from './fieldStart';
 import { SuggestedViews } from './SuggestedViews';
@@ -137,7 +137,7 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
             </div>
             <div className={cx('relative min-h-0 flex-1 p-2', res.loading && 'opacity-60')}>
               {error ? (
-                <p role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{isNoAccess(error) ? NO_ACCESS : (error as Error).message}</p>
+                <p role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{isNoAccess(error) ? noAccessText(error) : (error as Error).message}</p>
               ) : res.model ? (
                 <AnalysisView compact model={res.model} view={spec.view} options={options} />
               ) : (

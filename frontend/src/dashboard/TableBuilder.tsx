@@ -6,7 +6,7 @@ import { metaApi } from '@studio/common/lib/api';
 import type { InlineQuery, ModelChartSpec, ReportSpec } from '@studio/common/lib/types';
 import { AGG_LABEL, OP_LABEL, SUMMARY_LABEL, opsFor } from '@studio/common/report/reportModel';
 import { ReportTable } from '@studio/common/report/ReportView';
-import { NO_ACCESS, isNoAccess, useInlineTable } from './builder';
+import { isNoAccess, useInlineTable, noAccessText } from './builder';
 import { addChartField, chartProblem, chartToTable, tableToChart } from './modelChart';
 import { ChartPreview, ChartSettings } from './ModelChartPanes';
 import { ColumnFormat } from './TableFormats';
@@ -129,7 +129,7 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
           </label>
           <div className="min-h-0 flex-1 overflow-auto p-1 text-sm">
             {model.isLoading && <Spinner label="Reading the model…" />}
-            {model.error && <p className="p-2 text-xs text-ink-soft">{isNoAccess(model.error) ? NO_ACCESS : String((model.error as Error).message)}</p>}
+            {model.error && <p className="p-2 text-xs text-ink-soft">{isNoAccess(model.error) ? noAccessText(model.error) : String((model.error as Error).message)}</p>}
             {byCategory.map((cat) => (
               <section key={cat}>
                 <h3 className="px-2 pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{cat}</h3>
@@ -170,7 +170,7 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
           </div>
           <div className={cx('min-h-0 flex-1 overflow-auto', preview.loading && 'opacity-60')}>
             {preview.error ? (
-              <p role="alert" className="m-3 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{isNoAccess(preview.error) ? NO_ACCESS : preview.error.message}</p>
+              <p role="alert" className="m-3 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{isNoAccess(preview.error) ? noAccessText(preview.error) : preview.error.message}</p>
             ) : preview.data && ran ? (
               <ReportTable compact spec={{ ...ran, options: { ...ran.options, pageSize: 0 } }} lines={preview.lines} />
             ) : (
