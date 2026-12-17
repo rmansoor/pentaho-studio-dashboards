@@ -6,10 +6,10 @@ import com.lowagie.text.Font;
 import com.lowagie.text.FontFactory;
 import com.lowagie.text.Image;
 import com.lowagie.text.Paragraph;
-import com.lowagie.text.Phrase;
 import com.lowagie.text.Rectangle;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
+import org.pentaho.studio.render.PdfText;
 import org.pentaho.studio.render.TableData;
 import org.pentaho.studio.render.TableRenderer;
 
@@ -155,12 +155,12 @@ public final class KpiTile {
     }
     tile.setBackgroundColor( TILE_BG );
     tile.setPadding( 8 );
-    tile.addElement( new Paragraph( caption.toUpperCase() + ( r.period == null ? "" : " · " + r.period ), label ) );
-    tile.addElement( new Paragraph( r.formatted, big ) );
+    tile.addElement( PdfText.paragraph( caption.toUpperCase() + ( r.period == null ? "" : " · " + r.period ), label ) );
+    tile.addElement( PdfText.paragraph( r.formatted, big ) );
     if ( r.compare != null ) {
       Paragraph p = new Paragraph();
-      p.add( new Phrase( deltaText( r ), delta ) );
-      p.add( new Phrase( " vs " + r.compareLabel + " (" + r.compareFormatted + ")", soft ) );
+      p.add( PdfText.phrase( deltaText( r ), delta ) );
+      p.add( PdfText.phrase( " vs " + r.compareLabel + " (" + r.compareFormatted + ")", soft ) );
       tile.addElement( p );
     }
     if ( r.spark.size() > 1 ) {
