@@ -93,10 +93,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
-          cache-dependency-path: |
-            pentaho-studio-dashboards/backend/pom.xml
-            pentaho-studio-common/java/pom.xml
+      # The local Maven repository, so a build doesn't fetch everything from Maven Central again. Keyed by the poms,
+      # and a pom change falls back to the latest cache (setup-java's own Maven cache has no fallback, so every pom
+      # change downloaded everything). The Studio jars are left out: each build installs them itself.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.m2/repository
+            !~/.m2/repository/org/pentaho/studio
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-
       - uses: actions/setup-node@v5
         with:
           node-version: '26.7.0'
@@ -141,7 +147,7 @@ jobs:
       - name: Install the studio-common jar
         working-directory: pentaho-studio-common/java
         run: >
-          mvn -B -ntp install
+          "$GITHUB_WORKSPACE/pentaho-studio-dashboards/.github/scripts/retry-downloads.sh" mvn -B -ntp install
           -Dpentaho.lib="${{ steps.server.outputs.lib }}"
           -Dpentaho.version="${{ steps.server.outputs.version }}"
           -Djackson.version="${{ steps.server.outputs.jackson }}"
@@ -155,7 +161,7 @@ jobs:
           JACKSON_VERSION: ${{ steps.server.outputs.jackson }}
         run: |
           echo '<settings/>' > "$RUNNER_TEMP/settings.xml"
-          MVN_SETTINGS="$RUNNER_TEMP/settings.xml" ./build.sh
+          MVN_SETTINGS="$RUNNER_TEMP/settings.xml" "$GITHUB_WORKSPACE/pentaho-studio-dashboards/.github/scripts/retry-downloads.sh" ./build.sh
 
       # The plugins have no frontend tests yet; run them as they are added.
       - name: Frontend tests
