@@ -551,6 +551,10 @@ public class DashboardRenderer {
         default:
           return;
       }
+    } catch ( SecurityException e ) {
+      // a refusal, worded for people: what can't be opened and who can give access (CWBA-472)
+      LOG.info( "Analytics Studio: dashboard widget '" + Json.text( w, "title", "" ) + "' was refused: " + e.getMessage() );
+      cell.addElement( new Paragraph( e.getMessage() == null ? InlineWidgets.NO_ACCESS : e.getMessage(), soft ) );
     } catch ( Exception e ) {
       LOG.warn( "Analytics Studio: dashboard widget '" + Json.text( w, "title", "" ) + "' failed", e );
       cell.addElement( PdfText.paragraph( "Could not render this widget: " + ( e.getMessage() == null ? e.getClass().getSimpleName()

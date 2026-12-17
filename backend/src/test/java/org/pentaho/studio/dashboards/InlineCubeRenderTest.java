@@ -141,7 +141,7 @@ class InlineCubeRenderTest {
     assertTrue( kpi.page.contains( "can't run: The measure is not in this cube" ), kpi.page );
     assertTrue( kpi.files.isEmpty() );
     Run noAccess = render( dash( "", BuilderChartTest.SPEC.replace( "SteelWheelsSales", "HR" ), null, null ), StudioParams.none() );
-    assertTrue( noAccess.page.contains( InlineWidgets.NO_ACCESS ), noAccess.page );
+    assertTrue( noAccess.page.contains( "No cube HR that you can open" ), noAccess.page );
   }
 
   @Test

@@ -29,7 +29,7 @@ import { contentQuery, contentUrl, hasParameterDefinition, loadContentParams } f
 import { linkLabel } from './links';
 import { useLinkOpener } from './LinkPanel';
 import { useRefetchOn } from './refresh';
-import { NO_ACCESS, hasData, inlineChartRunner, isNoAccess, useInlineTable } from './builder';
+import { hasData, inlineChartRunner, isNoAccess, useInlineTable, noAccessText } from './builder';
 import { CHART_POINTS, drawingSpec, orderedDimensions, useModelChart } from './modelChart';
 import { DatasetBadge } from './DatasetBadge';
 import { reportToXlsx } from '@studio/common/lib/xlsx';
@@ -136,7 +136,7 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
   useRefetchOn(refreshKey, res.refetch);
   useReportFreshness(widget.id, res.updatedAt);
   if (!chart) return null;
-  if (res.error) return isNoAccess(res.error) ? <Centered>{NO_ACCESS}</Centered> : <ErrorBox error={res.error} />;
+  if (res.error) return isNoAccess(res.error) ? <Centered>{noAccessText(res.error)}</Centered> : <ErrorBox error={res.error} />;
   if (!res.model) return <Centered><Spinner label="Loading…" /></Centered>;
   const x = orderedDimensions(chart)[0];
   return (
@@ -193,7 +193,7 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   const fileOptions = file.data?.options;
   const options = useMemo(() => (fileOptions ? { ...fileOptions, legend: fileOptions.legend === 'right' ? ('bottom' as const) : fileOptions.legend } : undefined), [fileOptions]);
   if (!hasData(widget)) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
-  if (widget.query && meta.error && isNoAccess(meta.error)) return <Centered>{NO_ACCESS}</Centered>;
+  if (widget.query && meta.error && isNoAccess(meta.error)) return <Centered>{noAccessText(meta.error)}</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
   if (res.buildError || res.queryError) return <ErrorBox error={res.buildError ?? res.queryError} />;
   if (!res.model || !file.data) return <Centered><Spinner label="Loading…" /></Centered>;
@@ -340,7 +340,7 @@ export function KpiWidget({ widget, params, refreshKey, time, compareParams }: W
     return periodKpi(rowsFromCellSet(q.data), rowsFromCellSet(cq.data), kpi, compareLabel(time.compare));
   }, [q.data, cq.data, kpi, timed, time?.compare]);
   if (!hasData(widget)) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
-  if (widget.query && meta.error && isNoAccess(meta.error)) return <Centered>{NO_ACCESS}</Centered>;
+  if (widget.query && meta.error && isNoAccess(meta.error)) return <Centered>{noAccessText(meta.error)}</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
   if (built && 'problem' in built) return <Centered>{built.problem}</Centered>;
   if (q.error || cq.error) return <ErrorBox error={q.error ?? cq.error} />;
@@ -407,7 +407,7 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
   useRefetchOn(refreshKey, res.refetch);
   useReportFreshness(widget.id, res.updatedAt);
   if (!hasData(widget)) return <Centered>Choose a saved report in this widget’s settings.</Centered>;
-  if (inline && res.error && isNoAccess(res.error)) return <Centered>{NO_ACCESS}</Centered>;
+  if (inline && res.error && isNoAccess(res.error)) return <Centered>{noAccessText(res.error)}</Centered>;
   if (file.error || res.error) return <ErrorBox error={file.error ?? res.error} />;
   if (!file.data || !res.data) return <Centered><Spinner label="Loading…" /></Centered>;
   const aggregated = reportAggregates(file.data);

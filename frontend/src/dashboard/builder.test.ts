@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardSpec, MetaModel } from '@studio/common/lib/types';
-import { choiceName, hasData, inlineOk, isNoAccess, pickerSections, startingQuery, startingReport, widgetTypeOf, START_COLUMNS, TABLE_ROWS, type DatasetItem } from './builder';
+import { ApiError } from '@studio/common/lib/api';
+import { choiceName, hasData, inlineOk, isNoAccess, noAccessText, pickerSections, startingQuery, startingReport, widgetTypeOf, START_COLUMNS, TABLE_ROWS, type DatasetItem } from './builder';
 import { migrateDashboard } from './spec';
 import { META } from './testFixtures';
 
@@ -107,6 +108,14 @@ describe('dashboard builder: the widget it starts (CWBA-299)', () => {
     expect(isNoAccess(new Error('Unknown model MODEL_1'))).toBe(true); // what reporting answers suzy for a model she can't read
     expect(isNoAccess(new Error('OlapServiceImpl.ERROR_0003 - !OlapServiceImpl.ERROR_0003_INSUFFICIENT_PERMISSION!'))).toBe(true);
     expect(isNoAccess(new Error('Timeout'))).toBe(false);
+  });
+
+  it('shows the server\'s sentence for data that can\'t be opened, in any language (CWBA-472)', () => {
+    const refused = new ApiError(403, 'Diese Daten können nicht geöffnet werden.');
+    expect(isNoAccess(refused)).toBe(true);
+    expect(noAccessText(refused)).toBe('Diese Daten können nicht geöffnet werden.');
+    expect(noAccessText(new Error('Unknown model MODEL_1'))).toBe('You don’t have access to this data.');
+    expect(isNoAccess(new ApiError(500, 'Timeout'))).toBe(false);
   });
 });
 

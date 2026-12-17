@@ -6,7 +6,7 @@ import { useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { Button, IconButton, Spinner, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi } from '@studio/common/lib/api';
 import type { DashboardSpec, InlineQuery } from '@studio/common/lib/types';
-import { NO_ACCESS, isNoAccess } from './builder';
+import { isNoAccess, noAccessText } from './builder';
 import { DataPicker } from './DataPicker';
 import { FIELD_MIME, type DraggedField } from './fieldStart';
 import { useWidgetSources } from './FilterPicker';
@@ -75,7 +75,7 @@ export function FieldsPanel({ open, onClose, spec }: { open: boolean; onClose: (
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-2 text-sm">
         {(cube.isLoading || model.isLoading) && <Spinner label="Reading fields…" />}
-        {error && <p className="p-2 text-xs text-ink-soft">{isNoAccess(error) ? NO_ACCESS : (error as Error).message}</p>}
+        {error && <p className="p-2 text-xs text-ink-soft">{isNoAccess(error) ? noAccessText(error) : (error as Error).message}</p>}
         {!source && <p className="p-2 text-xs text-ink-soft">Choose data with Other… to see its fields.</p>}
         {groups.map((g) => (
           <section key={g}>
