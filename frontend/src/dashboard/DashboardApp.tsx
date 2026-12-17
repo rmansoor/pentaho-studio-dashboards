@@ -63,7 +63,7 @@ import { FieldsPanel } from './FieldsPanel';
 import { SettingsRestoreBar } from './SettingsRestoreBar';
 import { FIELD_MIME, readDragged, startFromField } from './fieldStart';
 import { copyHere, extOf, savable, saveInlineAs } from './saveInline';
-import { NO_ACCESS, isNoAccess, widgetTypeOf } from './builder';
+import { isNoAccess, widgetTypeOf, noAccessText } from './builder';
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { StarterDialog } from './StarterDialog';
 import { ViewsMenu } from './ViewsMenu';
@@ -330,7 +330,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       set(() => ({ ...added, pages: added.pages.map((p) => (p.id === pageId ? { ...p, layouts: { ...p.layouts, lg: p.layouts.lg.map((it) => (it.i === widget.id ? { ...it, ...at } : it)) } } : p)) }));
       toast(`“${title}” added. Use its menu to change it; save the dashboard to keep it.`);
     } catch (err) {
-      toast(isNoAccess(err) ? NO_ACCESS : err instanceof Error ? err.message : String(err), 'error');
+      toast(isNoAccess(err) ? noAccessText(err) : err instanceof Error ? err.message : String(err), 'error');
     }
   };
   const addWidget = (type: WidgetType) => {

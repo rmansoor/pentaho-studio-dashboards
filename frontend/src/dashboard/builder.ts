@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
+import { CONTEXT, getJson, isRefusal, postJson, send } from '@studio/common/lib/api';
 import { displaySpec, layoutReport, newReport } from '@studio/common/report/reportModel';
 import type { AnalysisSpec, CellSetJson, CubeMeta, CubeRef, DashboardWidget, InlineQuery, MetaModel, MetaQueryResult, ModelRef, ReportColumn, ReportFilter, ReportSpec } from '@studio/common/lib/types';
 import { cubeStarter } from './starter';
@@ -223,8 +223,10 @@ export { inlineOk } from './inline';
 export const hasData = (w: Pick<DashboardWidget, 'path' | 'query'>) => !!w.path || !!w.query;
 
 /** An error from reading or running a source that means "this user can't read it". */
-// what the plugins answer for a source the user can't read (or that's gone): reporting's 400 "Unknown model", Mondrian's
+// what the plugins answer for a source the user can't read (or that's gone): a 403, from older plugins reporting's 400 "Unknown model", Mondrian's
 // INSUFFICIENT_PERMISSION, and plain 401/403/404s
 export const isNoAccess = (e: unknown) =>
-  /\b(401|403|404)\b|forbidden|not authori[sz]ed|access denied|no access|not found|don.t have access|unknown (model|domain|cube|catalog)|insufficient_?permission/i.test(e instanceof Error ? e.message : String(e ?? ''));
+  isRefusal(e) || /\b(401|403|404)\b|forbidden|not authori[sz]ed|access denied|no access|not found|don.t have access|unknown (model|domain|cube|catalog)|insufficient_?permission/i.test(e instanceof Error ? e.message : String(e ?? ''));
 export const NO_ACCESS = 'You don’t have access to this data.';
+/** What to say then: the server's sentence, which names the data model and who can help (CWBA-472), or the general one. */
+export const noAccessText = (e: unknown) => (isRefusal(e) ? e.message : NO_ACCESS);

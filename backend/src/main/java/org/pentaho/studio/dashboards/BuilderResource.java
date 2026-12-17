@@ -209,7 +209,7 @@ public class BuilderResource {
       model = reports.describe( src[0], src[1] );
     } catch ( PluginQueries.Failure e ) {
       // a model the user can't read is refused the same way as one that isn't there
-      return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+      return LoadTimeQueryResource.Reply.error( 403, InlineWidgets.noAccess( e ) );
     }
     ObjectNode q;
     try {
@@ -225,7 +225,7 @@ public class BuilderResource {
       LOG.info( "Dashboard builder: a table for " + user.get() + " on " + src[0] + " / " + src[1] + " failed (" + e.status + ")" );
       LOG.debug( "Dashboard builder: the reporting plugin answered", e );
       if ( e.status == 403 ) {
-        return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+        return LoadTimeQueryResource.Reply.error( 403, InlineWidgets.noAccess( e ) );
       }
       return LoadTimeQueryResource.Reply.error( 502, "The table couldn't be run" + ( admin.getAsBoolean() ? ": " + e.getMessage() : ". Try again, or ask an administrator." ) );
     }
@@ -266,7 +266,7 @@ public class BuilderResource {
     try {
       meta = cubes.describe( src[0], src[1] );
     } catch ( PluginQueries.Failure e ) {
-      return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+      return LoadTimeQueryResource.Reply.error( 403, InlineWidgets.noAccess( e ) );
     }
     try {
       AnalysisCheck.check( query.path( "spec" ), new CubeModel( meta ) );
@@ -280,7 +280,7 @@ public class BuilderResource {
       LOG.info( "Dashboard builder: a chart for " + user.get() + " on " + src[0] + " / " + src[1] + " failed (" + e.status + ")" );
       LOG.debug( "Dashboard builder: the analytics plugin answered", e );
       if ( e.status == 403 ) {
-        return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+        return LoadTimeQueryResource.Reply.error( 403, InlineWidgets.noAccess( e ) );
       }
       return LoadTimeQueryResource.Reply.error( 502, "The chart couldn't be run" + ( admin.getAsBoolean() ? ": " + e.getMessage() : ". Try again, or ask an administrator." ) );
     }
@@ -320,7 +320,7 @@ public class BuilderResource {
     try {
       model = reports.describe( src[0], src[1] );
     } catch ( PluginQueries.Failure e ) {
-      return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+      return LoadTimeQueryResource.Reply.error( 403, InlineWidgets.noAccess( e ) );
     }
     InlineModelCharts.Plan plan;
     try {
@@ -334,7 +334,7 @@ public class BuilderResource {
       LOG.info( "Dashboard builder: a model chart for " + user.get() + " on " + src[0] + " / " + src[1] + " failed (" + e.status + ")" );
       LOG.debug( "Dashboard builder: the reporting plugin answered", e );
       if ( e.status == 403 ) {
-        return LoadTimeQueryResource.Reply.error( 403, "You don't have access to this data." );
+        return LoadTimeQueryResource.Reply.error( 403, InlineWidgets.noAccess( e ) );
       }
       return LoadTimeQueryResource.Reply.error( 502, "The chart couldn't be run" + ( admin.getAsBoolean() ? ": " + e.getMessage() : ". Try again, or ask an administrator." ) );
     }
