@@ -115,6 +115,8 @@ public class DashboardRenderer {
   LocalDate today = LocalDate.now();
   /** The widgets whose rows may not match the screen, by title, once the PDF is made (CWBA-446). */
   final Set<String> oldRows = new LinkedHashSet<>();
+  /** The widgets whose table lacks something, by title, once the PDF is made (CWBA-449). */
+  final Set<String> incomplete = new LinkedHashSet<>();
 
   public DashboardRenderer() {
     this( DashboardRenderer::runInOwningPlugin, DashboardRenderer::readRepositoryJson, DashboardRenderer::queryLoadTime );
@@ -345,6 +347,11 @@ public class DashboardRenderer {
     grid.addCell( empty );
   }
 
+  private static String name( JsonNode widget, JsonNode file ) {
+    String title = Json.text( widget, "title", "" );
+    return title.isBlank() ? Json.text( file, "title", "Analysis" ) : title;
+  }
+
   private void widget( PdfPCell cell, JsonNode w, JsonNode dash, StudioParams params, float width, float height ) {
     String type = Json.text( w, "type", "" );
     Font head = FontFactory.getFont( FontFactory.HELVETICA_BOLD, 10, Font.NORMAL, TableRenderer.INK );
@@ -428,7 +435,12 @@ public class DashboardRenderer {
           TableData t = tables.run( file, params );
           if ( notice != null ) {
             cell.addElement( PdfText.paragraph( notice, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, TableRenderer.INK ) ) );
-            oldRows.add( Json.text( w, "title", "" ).isBlank() ? Json.text( file, "title", "Analysis" ) : Json.text( w, "title", "" ) );
+            oldRows.add( name( w, file ) );
+          }
+          // a number or a chart shows neither the table's totals nor its layout
+          if ( t.notice != null && "analysis".equals( type ) && !ChartImages.supports( override( w, t ) ) ) {
+            cell.addElement( PdfText.paragraph( t.notice, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, TableRenderer.INK ) ) );
+            incomplete.add( name( w, file ) );
           }
           if ( dated && t.subtitle != null && !t.subtitle.isBlank() ) {
             // the periods it covers: "last 3 months" alone doesn't say which

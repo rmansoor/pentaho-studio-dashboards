@@ -2,6 +2,8 @@ package org.pentaho.studio.dashboards;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
+import com.lowagie.text.pdf.PdfReader;
 import org.junit.jupiter.api.Test;
 import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.mdx.MdxBuilder;
@@ -85,6 +87,35 @@ class SavedAnalysisWidgetTest {
       }
     }
     assertTrue( same > 40, same + " widgets" );
+  }
+
+  /** CWBA-449: what a table lacks is said above it and named for the email; a chart doesn't show it anyway. */
+  @Test
+  void aTileSaysWhatItsTableLacks() throws Exception {
+    for ( String view : List.of( "table", "bar" ) ) {
+      DashboardRenderer r = new DashboardRenderer( ( f, p ) -> {
+        TableData t = new TableData();
+        t.headers.addAll( List.of( "Month", "Sales" ) );
+        t.numeric.addAll( List.of( false, true ) );
+        t.keys.add( null );
+        t.keys.add( "[Measures].[Sales]" );
+        t.labelColumns = 1;
+        t.view = view;
+        t.addNotice( SavedAnalysis.TOTALS_MISSING );
+        t.addRow( TableData.RowKind.DATA, List.of( "Jan", "5" ), List.of( "Jan", 5.0 ) );
+        return t;
+      }, path -> file(), src -> null, new BuilderResourceTest.FakeReports(), cubes( ChartFixtures.META, new int[ 1 ] ) );
+      r.today = TODAY;
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      r.pdf( Json.parse( "{\"version\":2,\"kind\":\"dashboard\",\"title\":\"D\",\"theme\":\"light\",\"rowHeight\":40,\"parameters\":[],"
+        + "\"pages\":[{\"id\":\"p1\",\"title\":\"P\",\"layouts\":{\"lg\":[{\"i\":\"w1\",\"x\":0,\"y\":0,\"w\":12,\"h\":8}]}}],"
+        + "\"widgets\":[{\"id\":\"w1\",\"type\":\"analysis\",\"title\":\"Sales by month\",\"path\":\"/a.xview\"}]}" ), StudioParams.none(), out );
+      String text = new PdfTextExtractor( new PdfReader( out.toByteArray() ) ).getTextFromPage( 1 ).replaceAll( "\\s+", " " );
+      boolean table = "table".equals( view );
+      assertEquals( table, text.contains( SavedAnalysis.TOTALS_MISSING ), text );
+      assertEquals( table ? Set.of( "Sales by month" ) : Set.of(), r.incomplete );
+      assertTrue( r.oldRows.isEmpty(), "saving it again doesn't help" );
+    }
   }
 
   /** What the analytics plugin is asked to run for two widgets on the same saved analysis. */

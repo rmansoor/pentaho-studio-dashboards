@@ -67,6 +67,9 @@ public class DashboardBackgroundAction implements IStreamingAction, IStreamProce
     if ( !renderer.oldRows.isEmpty() ) {
       TableBackgroundAction.addToEmail( varArgs, "These parts may not match the dashboard on screen: " + String.join( ", ", renderer.oldRows ) + ". The PDF says how to fix it." );
     }
+    if ( !renderer.incomplete.isEmpty() ) {
+      TableBackgroundAction.addToEmail( varArgs, "Something is missing in these tables: " + String.join( ", ", renderer.incomplete ) + ". The PDF says what." );
+    }
     ok = true;
     LOG.info( "Studio Dashboards: rendered dashboard '" + Json.text( f, "title", "dashboard" ) + "' as pdf" );
   }
