@@ -119,7 +119,7 @@ export function reshape(c: ModelChartSpec, cs: CellSetJson): CellSetJson {
   const rowKeys: string[] = [];
   const rowTuples: OlapMember[][] = [];
   const series: OlapMember[] = [];
-  const cells = new Map<string, [number | string | null, string | null]>();
+  const cells = new Map<string, CellSetJson['cells'][number][number]>();
   cs.rows.forEach((t, r) => {
     const rowTuple = [x, ...rest].map((d) => mem(t[at(d.column)], d.column));
     const rk = rowTuple.map((m) => m.u).join('|');
