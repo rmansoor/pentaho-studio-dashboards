@@ -256,6 +256,7 @@ final class InlineWidgets {
     if ( t.rows.size() > keep ) {
       t.rows.subList( keep, t.rows.size() ).clear();
       t.truncated = true;
+      t.pivot = null; // it has every row, and totals over all of them
     }
     return t;
   }

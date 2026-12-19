@@ -443,7 +443,8 @@ server's if it has none. This also applies to saved analyses on the dashboard, a
 If the PDF says that a widget's rows may not match the screen, save its analysis again, and then the dashboard. The
 email says so too, and your **Schedules** page shows a note until a run without the problem.
 
-The PDF prints each page under its title, with sections and containers laid out.
+The PDF prints each page under its title, with sections and containers laid out. An analysis shown as a table prints as on
+screen, with its subtotals, total columns, formats and colors. Only its first 25 rows print.
 
 A table you built in the dashboard prints as it looks on screen: each column's number and date format, its own style,
 and its conditional formatting (colour rules, colour scales, data bars and trend icons). Numbers and dates are written

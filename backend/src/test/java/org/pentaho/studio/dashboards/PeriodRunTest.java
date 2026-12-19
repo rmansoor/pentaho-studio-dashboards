@@ -87,6 +87,7 @@ class PeriodRunTest {
 
   private static final JsonNode OLAP_SNAP = Json.parse( "{\"mdx\":\"SELECT x ON 0 FROM [C] WHERE /*@p:period*/{[Time].[Quarters].Members}/*@/p*/\","
     + "\"totalsMdx\":\"T /*@p:period*/{[Time].[Quarters].Members}/*@/p*/ /*@p:Territory*/{[Markets].[EMEA]}/*@/p*/\","
+    + "\"totals\":[{\"rows\":0,\"mdx\":\"S /*@p:period*/{[Time].[Quarters].Members}/*@/p*/\"},{\"rows\":\"grand\",\"mdx\":null}],"
     + "\"params\":[{\"name\":\"period\",\"level\":\"[Time].[Quarters]\",\"hierarchy\":\"[Time]\",\"values\":[],\"allowAll\":true},"
     + "{\"name\":\"Territory\",\"level\":\"[Markets].[Territory]\",\"hierarchy\":\"[Markets]\",\"values\":[]}],"
     + "\"period\":{\"param\":\"period\",\"kind\":\"olap\",\"level\":\"[Time].[Quarters]\",\"hierarchy\":\"[Time]\",\"dateFormat\":\"[yyyy].['QTR'q]\",\"onRows\":true}}" );
@@ -98,6 +99,8 @@ class PeriodRunTest {
     assertEquals( "SELECT x ON 0 FROM [C] WHERE " + set, out.path( "mdx" ).asText() );
     // other parameters' markers are left for StudioParams
     assertEquals( "T " + set + " /*@p:Territory*/{[Markets].[EMEA]}/*@/p*/", out.path( "totalsMdx" ).asText() );
+    assertEquals( "S " + set, out.path( "totals" ).get( 0 ).path( "mdx" ).asText() );
+    assertTrue( out.path( "totals" ).get( 1 ).path( "mdx" ).isNull() );
     assertEquals( 1, out.path( "params" ).size() );
     assertEquals( "Territory", out.path( "params" ).get( 0 ).path( "name" ).asText() );
     // the saved snapshot is untouched

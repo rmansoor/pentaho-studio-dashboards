@@ -31,6 +31,7 @@ import org.pentaho.studio.mdx.CubeModel;
 import org.pentaho.studio.render.AlertRule;
 import org.pentaho.studio.render.ChartImages;
 import org.pentaho.studio.render.RelativeDates;
+import org.pentaho.studio.render.PdfText;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.render.TableData;
 import org.pentaho.studio.render.TableRenderer;
@@ -114,6 +115,8 @@ public class DashboardRenderer {
   LocalDate today = LocalDate.now();
   /** The widgets whose rows may not match the screen, by title, once the PDF is made (CWBA-446). */
   final Set<String> oldRows = new LinkedHashSet<>();
+  /** The widgets whose table lacks something, by title, once the PDF is made (CWBA-449). */
+  final Set<String> incomplete = new LinkedHashSet<>();
 
   public DashboardRenderer() {
     this( DashboardRenderer::runInOwningPlugin, DashboardRenderer::readRepositoryJson, DashboardRenderer::queryLoadTime );
@@ -146,13 +149,13 @@ public class DashboardRenderer {
         cell.addElement( img );
         return;
       }
-      cell.addElement( new Paragraph( "No data.", soft ) );
+      cell.addElement( PdfText.paragraph( "No data.", soft ) );
       return;
     }
     // a built table keeps its formats, colour rules and data bars (CWBA-351)
     cell.addElement( t instanceof InlineTableData inline ? InlineTablePdf.table( inline, MAX_TABLE_ROWS, 7 ) : TableRenderer.table( t, MAX_TABLE_ROWS, 7 ) );
     if ( t.truncated ) {
-      cell.addElement( new Paragraph( "More rows than the PDF shows.", soft ) );
+      cell.addElement( PdfText.paragraph( "More rows than the PDF shows.", soft ) );
     }
   }
 
@@ -244,10 +247,10 @@ public class DashboardRenderer {
     doc.open();
     Font titleFont = FontFactory.getFont( FontFactory.HELVETICA_BOLD, 16, Font.NORMAL, TableRenderer.INK );
     Font sub = FontFactory.getFont( FontFactory.HELVETICA, 9, Font.NORMAL, TableRenderer.SOFT );
-    doc.add( new Paragraph( title, titleFont ) );
+    doc.add( PdfText.paragraph( title, titleFont ) );
     period = Periods.context( dash, params, today );
     if ( period != null ) {
-      doc.add( new Paragraph( "Period: " + period.periodText, sub ) );
+      doc.add( PdfText.paragraph( "Period: " + period.periodText, sub ) );
     }
     List<String> filters = new ArrayList<>();
     dash.path( "parameters" ).forEach( p -> {
@@ -263,8 +266,8 @@ public class DashboardRenderer {
       filters.add( Json.text( p, "label", name ) + ": " + ( caps.isEmpty() ? "All" : String.join( ", ", caps ) ) );
     } );
     String stamp = new SimpleDateFormat( "yyyy-MM-dd HH:mm" ).format( runAt );
-    doc.add( new Paragraph( ( filters.isEmpty() ? "" : String.join( "  ·  ", filters ) + "  ·  " ) + "Generated " + stamp, sub ) );
-    doc.add( new Paragraph( " ", sub ) );
+    doc.add( PdfText.paragraph( ( filters.isEmpty() ? "" : String.join( "  ·  ", filters ) + "  ·  " ) + "Generated " + stamp, sub ) );
+    doc.add( PdfText.paragraph( " ", sub ) );
 
     float contentWidth = doc.getPageSize().getWidth() - 56;
     boolean titledPages = pages.size() > 1;
@@ -281,14 +284,14 @@ public class DashboardRenderer {
       }
       any = true;
       if ( titledPages ) {
-        Paragraph heading = new Paragraph( page.title.isBlank() ? "Page " + ( pi + 1 ) : page.title, pageFont );
+        Paragraph heading = PdfText.paragraph( page.title.isBlank() ? "Page " + ( pi + 1 ) : page.title, pageFont );
         heading.setSpacingAfter( 6 );
         doc.add( heading );
       }
       doc.add( grid( widgets, dash, params, contentWidth ) );
     }
     if ( !any ) {
-      doc.add( new Paragraph( "This dashboard has no widgets.", sub ) );
+      doc.add( PdfText.paragraph( "This dashboard has no widgets.", sub ) );
     }
     doc.close();
   }
@@ -344,12 +347,17 @@ public class DashboardRenderer {
     grid.addCell( empty );
   }
 
+  private static String name( JsonNode widget, JsonNode file ) {
+    String title = Json.text( widget, "title", "" );
+    return title.isBlank() ? Json.text( file, "title", "Analysis" ) : title;
+  }
+
   private void widget( PdfPCell cell, JsonNode w, JsonNode dash, StudioParams params, float width, float height ) {
     String type = Json.text( w, "type", "" );
     Font head = FontFactory.getFont( FontFactory.HELVETICA_BOLD, 10, Font.NORMAL, TableRenderer.INK );
     Font soft = FontFactory.getFont( FontFactory.HELVETICA_OBLIQUE, 8, Font.NORMAL, TableRenderer.SOFT );
     if ( w.path( "showTitle" ).asBoolean( true ) && !Json.text( w, "title", "" ).isBlank() && !"section".equals( type ) ) {
-      Paragraph p = new Paragraph( Json.text( w, "title", "" ), head );
+      Paragraph p = PdfText.paragraph( Json.text( w, "title", "" ), head );
       p.setSpacingAfter( 4 );
       cell.addElement( p );
     }
@@ -364,7 +372,7 @@ public class DashboardRenderer {
           String notice = null;
           String inlineKind = path == null && w.path( "query" ).isObject() ? Json.text( w.path( "query" ), "kind", "" ) : "";
           if ( path == null && inlineKind.isEmpty() ) {
-            cell.addElement( new Paragraph( "No document chosen for this widget.", soft ) );
+            cell.addElement( PdfText.paragraph( "No document chosen for this widget.", soft ) );
             return;
           }
           if ( "report".equals( inlineKind ) || "chart".equals( inlineKind ) ) {
@@ -376,7 +384,7 @@ public class DashboardRenderer {
               TableData t = "report".equals( inlineKind ) ? InlineWidgets.table( w, params, reports ) : InlineWidgets.modelChart( w, params, reports );
               drawInline( cell, t, width, height, soft );
             } catch ( InlineWidgets.Refused e ) {
-              cell.addElement( new Paragraph( e.getMessage(), soft ) );
+              cell.addElement( PdfText.paragraph( e.getMessage(), soft ) );
             }
             return;
           }
@@ -388,7 +396,7 @@ public class DashboardRenderer {
               snap = checked.path( "exec" );
               file = checked;
             } catch ( InlineWidgets.Refused e ) {
-              cell.addElement( new Paragraph( e.getMessage(), soft ) );
+              cell.addElement( PdfText.paragraph( e.getMessage(), soft ) );
               return;
             }
           } else {
@@ -426,12 +434,17 @@ public class DashboardRenderer {
           }
           TableData t = tables.run( file, params );
           if ( notice != null ) {
-            cell.addElement( new Paragraph( notice, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, TableRenderer.INK ) ) );
-            oldRows.add( Json.text( w, "title", "" ).isBlank() ? Json.text( file, "title", "Analysis" ) : Json.text( w, "title", "" ) );
+            cell.addElement( PdfText.paragraph( notice, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, TableRenderer.INK ) ) );
+            oldRows.add( name( w, file ) );
+          }
+          // a number or a chart shows neither the table's totals nor its layout
+          if ( t.notice != null && "analysis".equals( type ) && !ChartImages.supports( override( w, t ) ) ) {
+            cell.addElement( PdfText.paragraph( t.notice, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, TableRenderer.INK ) ) );
+            incomplete.add( name( w, file ) );
           }
           if ( dated && t.subtitle != null && !t.subtitle.isBlank() ) {
             // the periods it covers: "last 3 months" alone doesn't say which
-            cell.addElement( new Paragraph( t.subtitle, soft ) );
+            cell.addElement( PdfText.paragraph( t.subtitle, soft ) );
           }
           if ( !inlineKind.isEmpty() ) {
             t = InlineWidgets.capCube( t, w );
@@ -479,23 +492,23 @@ public class DashboardRenderer {
               img.setAlignment( Element.ALIGN_CENTER );
               cell.addElement( img );
             } else {
-              cell.addElement( new Paragraph( "No data.", soft ) );
+              cell.addElement( PdfText.paragraph( "No data.", soft ) );
             }
           } else {
             if ( "analysis".equals( type ) && !"table".equals( t.view ) ) {
-              cell.addElement( new Paragraph( "This chart type is shown as a table in PDFs.", soft ) );
+              cell.addElement( PdfText.paragraph( "This chart type is shown as a table in PDFs.", soft ) );
             }
-            cell.addElement( TableRenderer.table( t, MAX_TABLE_ROWS, 7 ) );
+            cell.addElement( TableRenderer.table( t, MAX_TABLE_ROWS, 7, width ) );
           }
           if ( !totals.isEmpty() ) {
-            Paragraph p = new Paragraph( String.join( "  ·  ", totals ), soft );
+            Paragraph p = PdfText.paragraph( String.join( "  ·  ", totals ), soft );
             p.setSpacingBefore( 4 );
             cell.addElement( p );
           }
           if ( "analysis".equals( type ) && w.path( "insight" ).path( "show" ).asBoolean( false ) ) {
             String caption = insight( w.path( "insight" ), file, own, additiveColumns( file ) );
             if ( !caption.isEmpty() ) {
-              Paragraph p = new Paragraph( caption, FontFactory.getFont( FontFactory.HELVETICA, 8, Font.NORMAL, TableRenderer.SOFT ) );
+              Paragraph p = PdfText.paragraph( caption, FontFactory.getFont( FontFactory.HELVETICA, 8, Font.NORMAL, TableRenderer.SOFT ) );
               p.setSpacingBefore( 4 );
               cell.addElement( p );
             }
@@ -504,7 +517,7 @@ public class DashboardRenderer {
         }
         case "section": {
           // a heading across the page (CWBA-150); folding is for screens, so the PDF shows everything
-          Paragraph p = new Paragraph( interpolate( Json.text( w, "title", "" ), params ), FontFactory.getFont( FontFactory.HELVETICA_BOLD, 12, Font.NORMAL, TableRenderer.INK ) );
+          Paragraph p = PdfText.paragraph( interpolate( Json.text( w, "title", "" ), params ), FontFactory.getFont( FontFactory.HELVETICA_BOLD, 12, Font.NORMAL, TableRenderer.INK ) );
           cell.addElement( p );
           cell.setBorder( Rectangle.BOTTOM );
           cell.setBorderColor( TableRenderer.LINE );
@@ -517,7 +530,7 @@ public class DashboardRenderer {
           for ( DashboardLayout.Tab t : tabs ) {
             List<DashboardLayout.Placed> inner = withoutPrompts( t.widgets );
             if ( titled ) {
-              Paragraph p = new Paragraph( t.title, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 9, Font.NORMAL, TableRenderer.SOFT ) );
+              Paragraph p = PdfText.paragraph( t.title, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 9, Font.NORMAL, TableRenderer.SOFT ) );
               p.setSpacingBefore( 4 );
               cell.addElement( p );
             }
@@ -533,7 +546,7 @@ public class DashboardRenderer {
           }
           return;
         case "embed":
-          cell.addElement( new Paragraph( "Embedded content is not included in PDFs.", soft ) );
+          cell.addElement( PdfText.paragraph( "Embedded content is not included in PDFs.", soft ) );
           return;
         default:
           return;
@@ -541,10 +554,10 @@ public class DashboardRenderer {
     } catch ( SecurityException e ) {
       // a refusal, worded for people: what can't be opened and who can give access (CWBA-472)
       LOG.info( "Analytics Studio: dashboard widget '" + Json.text( w, "title", "" ) + "' was refused: " + e.getMessage() );
-      cell.addElement( new Paragraph( e.getMessage() == null ? InlineWidgets.NO_ACCESS : e.getMessage(), soft ) );
+      cell.addElement( PdfText.paragraph( e.getMessage() == null ? InlineWidgets.NO_ACCESS : e.getMessage(), soft ) );
     } catch ( Exception e ) {
       LOG.warn( "Analytics Studio: dashboard widget '" + Json.text( w, "title", "" ) + "' failed", e );
-      cell.addElement( new Paragraph( "Could not render this widget: " + ( e.getMessage() == null ? e.getClass().getSimpleName()
+      cell.addElement( PdfText.paragraph( "Could not render this widget: " + ( e.getMessage() == null ? e.getClass().getSimpleName()
         : e.getMessage() ), soft ) );
     }
   }
@@ -607,13 +620,13 @@ public class DashboardRenderer {
     Font body = FontFactory.getFont( FontFactory.HELVETICA, 9, Font.NORMAL, TableRenderer.INK );
     String plain = block.replaceAll( "\\*\\*([^*]+)\\*\\*", "$1" ).replaceAll( "\\*([^*]+)\\*", "$1" );
     if ( plain.startsWith( "# " ) ) {
-      cell.addElement( new Paragraph( plain.substring( 2 ), FontFactory.getFont( FontFactory.HELVETICA_BOLD, 14, Font.NORMAL,
+      cell.addElement( PdfText.paragraph( plain.substring( 2 ), FontFactory.getFont( FontFactory.HELVETICA_BOLD, 14, Font.NORMAL,
         TableRenderer.INK ) ) );
     } else if ( plain.startsWith( "## " ) ) {
-      cell.addElement( new Paragraph( plain.substring( 3 ), FontFactory.getFont( FontFactory.HELVETICA_BOLD, 11, Font.NORMAL,
+      cell.addElement( PdfText.paragraph( plain.substring( 3 ), FontFactory.getFont( FontFactory.HELVETICA_BOLD, 11, Font.NORMAL,
         TableRenderer.INK ) ) );
     } else {
-      Paragraph p = new Paragraph( plain.replaceAll( "(?m)^[-*] ", "• " ), body );
+      Paragraph p = PdfText.paragraph( plain.replaceAll( "(?m)^[-*] ", "• " ), body );
       p.setSpacingAfter( 4 );
       cell.addElement( p );
     }
@@ -780,8 +793,8 @@ public class DashboardRenderer {
       tile.setBorderColor( TableRenderer.LINE );
       tile.setBackgroundColor( TILE_BG );
       tile.setPadding( 8 );
-      tile.addElement( new Paragraph( t.headers.get( c ).toUpperCase(), label ) );
-      tile.addElement( new Paragraph( value == null || value.isEmpty() ? "—" : value, big ) );
+      tile.addElement( PdfText.paragraph( t.headers.get( c ).toUpperCase(), label ) );
+      tile.addElement( PdfText.paragraph( value == null || value.isEmpty() ? "—" : value, big ) );
       tiles.addCell( tile );
     }
     tiles.completeRow();
