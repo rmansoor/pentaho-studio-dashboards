@@ -29,6 +29,8 @@ fi
 OUT="$ROOT/dist/studio-dashboards"
 rm -rf "$OUT" && mkdir -p "$OUT/lib" "$OUT/resources/web"
 cp "$ROOT/plugin/plugin.xml" "$ROOT/plugin/plugin.spring.xml" "$ROOT/plugin/settings.xml" "$OUT/"
+# The New menu labels (overlay resource bundle: content/studio-dashboards/resources/messages[_<lang>].properties, CWBA-54)
+cp "$ROOT"/plugin/resources/messages*.properties "$OUT/resources/"
 cp "$ROOT/backend/target/studio-dashboards-backend.jar" "$COMMON_JAR" "$OUT/lib/"
 # the widget assistant's Anthropic SDK and what it needs (CWBA-151)
 cp "$ROOT/backend/target/lib/"*.jar "$OUT/lib/"

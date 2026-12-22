@@ -14,15 +14,15 @@
 
   <!-- File > New and Home "Create New" launchers -->
   <overlays>
-    <overlay id="startup.studioDashboards" priority="3">
+    <overlay id="startup.studioDashboards" priority="3" resourcebundle="content/studio-dashboards/resources/messages">
       <menubar id="newmenu">
-        <menuitem id="studio-new-dashboard" label="Studio Dashboard" type="MENU_ITEM" how="LAST_CHILD"
-                  command="mantleXulHandler.openUrl('Studio Dashboard','Studio Dashboard','api/repos/studio-dashboards/dashboards.new?type=dashboard')"/>
+        <menuitem id="studio-new-dashboard" label="${newDashboard}" type="MENU_ITEM" how="LAST_CHILD"
+                  command="mantleXulHandler.openUrl('${newDashboard}','${newDashboard}','api/repos/studio-dashboards/dashboards.new?type=dashboard')"/>
       </menubar>
     </overlay>
-    <overlay id="launch" priority="3">
-      <button id="studioDashboard" label="Studio Dashboard"
-              command="Home.openFile('Studio Dashboard','Studio Dashboard','api/repos/studio-dashboards/dashboards.new?type=dashboard');$('#btnCreateNew').popover('hide')"/>
+    <overlay id="launch" priority="3" resourcebundle="content/studio-dashboards/resources/messages">
+      <button id="studioDashboard" label="${newDashboard}"
+              command="Home.openFile('${newDashboard}','${newDashboard}','api/repos/studio-dashboards/dashboards.new?type=dashboard');$('#btnCreateNew').popover('hide')"/>
     </overlay>
   </overlays>
 
