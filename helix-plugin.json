@@ -9,13 +9,7 @@
   "license": "helix.studio-dashboards",
   "requires": {
     "helix": ">=1.0.0 <2.0.0",
-    "java": 17,
-    "plugins": [
-      {
-        "id": "studio-common",
-        "version": "^0.2.0"
-      }
-    ]
+    "java": 17
   },
   "provides": {
     "contentTypes": [
