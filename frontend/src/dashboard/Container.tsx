@@ -3,6 +3,8 @@ import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layo
 import { cx } from '@studio/common/components/ui';
 import type { DashboardBreakpoint, DashboardLayoutItem, DashboardWidget } from '@studio/common/lib/types';
 import { COLS, autoLayout } from './responsive';
+import { dashboardTexts as t } from '../i18n/dashboard';
+import { withNode } from './withNode';
 
 /** The drag handle of widgets inside a container: not the page grid's, so dragging one doesn't drag the container. */
 export const INNER_HANDLE = 'inner-drag';
@@ -34,10 +36,10 @@ export function ContainerBody({ widget, edit, bp, rowHeight, byId, renderCard, o
     <div className="flex h-full flex-col">
       {widget.container?.style === 'tabs' && (
         <div role="tablist" aria-label={widget.title} className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-1">
-          {tabs.map((t, i) => (
-            <button key={t.id} role="tab" aria-selected={t.id === tab.id} onClick={() => setActive(i)}
-              className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-1.5 text-xs font-medium', t.id === tab.id ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
-              {t.title}
+          {tabs.map((x, i) => (
+            <button key={x.id} role="tab" aria-selected={x.id === tab.id} onClick={() => setActive(i)}
+              className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-1.5 text-xs font-medium', x.id === tab.id ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
+              {x.title}
             </button>
           ))}
         </div>
@@ -45,7 +47,7 @@ export function ContainerBody({ widget, edit, bp, rowHeight, byId, renderCard, o
       <div ref={containerRef} className="min-h-0 flex-1 overflow-auto" role={widget.container?.style === 'tabs' ? 'tabpanel' : undefined} aria-label={widget.container?.style === 'tabs' ? tab.title : undefined}>
         {!items.length ? (
           <p className="p-3 text-xs text-ink-soft">
-            {edit ? <>Empty. Put widgets here from their menu: <b>Move into {widget.title}{tabs.length > 1 ? ` › ${tab.title}` : ''}</b>.</> : 'Nothing here yet.'}
+            {edit ? withNode(t('container.empty', { target: '\u0000' }), <b>{tabs.length > 1 ? t('widgetMenu.moveIntoTab', { container: widget.title, tab: tab.title }) : t('widgetMenu.moveInto', { container: widget.title })}</b>) : t('container.nothing')}
           </p>
         ) : (
           mounted && (

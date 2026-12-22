@@ -1,3 +1,5 @@
+import { currentLocale } from '@studio/common/lib/i18n';
+import { widgetsTexts as tw } from '../i18n/widgets';
 import type { AnalysisSpec, CellSetJson, CubeMeta, KpiConfig, LevelMeta, MeasureField } from '@studio/common/lib/types';
 import { levelUnit, type PeriodUnit } from './dates';
 
@@ -36,13 +38,13 @@ export function periodsPerYear(level: LevelMeta | undefined): number | null {
 
 /** Why a KPI configuration can't run as asked, or null. */
 export function kpiProblem(kpi: KpiConfig | undefined, meta: CubeMeta | undefined): string | null {
-  if (!kpi?.measure) return 'Choose a measure.';
-  if (meta && !meta.measures.some((m) => m.uniqueName === kpi.measure)) return 'The measure is not in this cube.';
+  if (!kpi?.measure) return tw('kpi.chooseMeasure');
+  if (meta && !meta.measures.some((m) => m.uniqueName === kpi.measure)) return tw('kpi.measureMissing');
   const t = timeLevels(meta).find((x) => x.level.uniqueName === kpi.compareLevel);
-  if ((kpi.compare === 'previous' || kpi.compare === 'yearAgo' || kpi.sparkline) && !kpi.compareLevel) return 'Choose a time level for comparisons and sparklines.';
-  if (kpi.compareLevel && meta && !t) return 'The time level is not in this cube.';
-  if (kpi.compare === 'yearAgo' && meta && !periodsPerYear(t?.level)) return 'A year-ago comparison needs a year, quarter, month or day level.';
-  if (kpi.compare === 'target' && !Number.isFinite(kpi.target)) return 'Enter a target.';
+  if ((kpi.compare === 'previous' || kpi.compare === 'yearAgo' || kpi.sparkline) && !kpi.compareLevel) return tw('kpi.chooseTimeLevel');
+  if (kpi.compareLevel && meta && !t) return tw('kpi.timeLevelMissing');
+  if (kpi.compare === 'yearAgo' && meta && !periodsPerYear(t?.level)) return tw('kpi.yearAgoLevel');
+  if (kpi.compare === 'target' && !Number.isFinite(kpi.target)) return tw('kpi.enterTarget');
   return null;
 }
 
@@ -104,7 +106,7 @@ export function rowsFromCellSet(cs: CellSetJson): KpiRow[] {
 }
 
 /** Up to 2 decimals for small numbers; whole numbers from 100 up, so a change reads like the value beside it. */
-export const fmtNumber = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: Math.abs(n) >= 100 ? 0 : 2 });
+export const fmtNumber = (n: number) => n.toLocaleString(currentLocale(), { maximumFractionDigits: Math.abs(n) >= 100 ? 0 : 2 });
 
 /** Value, comparison, change and status from the query rows. The server computes the same (DashboardRenderer#kpi). */
 export function kpiResult(all: KpiRow[], kpi: KpiConfig): KpiResult {
@@ -115,9 +117,9 @@ export function kpiResult(all: KpiRow[], kpi: KpiConfig): KpiResult {
   const last = rows[rows.length - 1];
   const value = last?.value ?? null;
   let compare: KpiResult['compare'] = null;
-  if (kpi.compare === 'target' && Number.isFinite(kpi.target)) compare = { value: kpi.target!, formatted: fmtNumber(kpi.target!), label: 'target' };
-  else if (kpi.compare === 'previous' && last?.compare !== null && last?.compare !== undefined) compare = { value: last.compare, formatted: last.compareFormatted || fmtNumber(last.compare), label: 'previous period' };
-  else if (kpi.compare === 'yearAgo' && last?.compare !== null && last?.compare !== undefined) compare = { value: last.compare, formatted: last.compareFormatted || fmtNumber(last.compare), label: 'a year earlier' };
+  if (kpi.compare === 'target' && Number.isFinite(kpi.target)) compare = { value: kpi.target!, formatted: fmtNumber(kpi.target!), label: tw('kpi.target') };
+  else if (kpi.compare === 'previous' && last?.compare !== null && last?.compare !== undefined) compare = { value: last.compare, formatted: last.compareFormatted || fmtNumber(last.compare), label: tw('kpi.previous') };
+  else if (kpi.compare === 'yearAgo' && last?.compare !== null && last?.compare !== undefined) compare = { value: last.compare, formatted: last.compareFormatted || fmtNumber(last.compare), label: tw('kpi.yearAgo') };
   const delta = value !== null && compare ? value - compare.value : null;
   const deltaPct = delta !== null && compare && compare.value !== 0 ? (delta / Math.abs(compare.value)) * 100 : null;
   return {

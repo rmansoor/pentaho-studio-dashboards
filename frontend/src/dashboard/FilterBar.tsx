@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import type { DashboardSpec, DashboardWidget, ParamValue } from '@studio/common/lib/types';
 import { valueText } from './params';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 /**
  * The "Filtered by" bar under the dashboard header: one chip per parameter that has a value, each with its own clear
@@ -19,25 +20,25 @@ export function FilterBar({ params, parameters, sourceOf, onShowSource, onClear,
   const active = Object.entries(params).filter(([, v]) => v.length);
   if (!active.length) return null;
   return (
-    <div role="region" aria-label="Active filters" className="no-print flex flex-wrap items-center gap-1.5 border-b border-line bg-surface px-4 py-1.5 text-xs">
-      <span className="text-ink-soft">Filtered by</span>
+    <div role="region" aria-label={t('filterBar.region')} className="no-print flex flex-wrap items-center gap-1.5 border-b border-line bg-surface px-4 py-1.5 text-xs">
+      <span className="text-ink-soft">{t('filterBar.by')}</span>
       {active.map(([k, v]) => {
-        const label = `${parameters.find((p) => p.name === k)?.label ?? k}: ${valueText(v)}`;
+        const label = t('filterBar.chip', { label: parameters.find((p) => p.name === k)?.label ?? k, value: valueText(v) });
         const src = sourceOf?.(k);
         return (
           <span key={k} className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-accent-strong" data-filter-chip={k}>
             {src && onShowSource ? (
-              <button className="hover:underline" title={`Set from “${src.title}”: click to show it`} onClick={() => onShowSource(src.id)}>
-                {label} <span className="text-ink-soft">· from {src.title}</span>
+              <button className="hover:underline" title={t('filterBar.setFrom', { title: src.title })} onClick={() => onShowSource(src.id)}>
+                {label} <span className="text-ink-soft">{t('filterBar.from', { title: src.title })}</span>
               </button>
             ) : (
               label
             )}
-            <button aria-label={`Clear ${k}`} onClick={() => onClear(k)}><X size={12} /></button>
+            <button aria-label={t('filterBar.clear', { name: k })} onClick={() => onClear(k)}><X size={12} /></button>
           </span>
         );
       })}
-      <button className="ml-1 text-ink-soft hover:text-accent" onClick={onClearAll}>Clear all</button>
+      <button className="ml-1 text-ink-soft hover:text-accent" onClick={onClearAll}>{t('filterBar.clearAll')}</button>
     </div>
   );
 }

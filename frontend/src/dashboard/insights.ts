@@ -1,3 +1,4 @@
+import { widgetsTexts as t } from '../i18n/widgets';
 import type { AnalysisSpec, CellSetJson, CubeMeta } from '@studio/common/lib/types';
 import { levelUnit, type PeriodUnit } from './dates';
 
@@ -137,46 +138,52 @@ export function insightFacts(input: InsightInput): Fact[] {
   return facts;
 }
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+/** "A, B and C" in the current language. */
+const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : t('insight.and', { rest: xs.slice(0, -1).join(t('listSep')), last: xs[xs.length - 1] }));
 
-/** The facts as plain sentences: the caption when the assistant doesn't phrase it. */
+/** The facts as plain sentences, in the current language: the caption when the assistant doesn't phrase it. */
 export function phrase(facts: Fact[], measure: string, unit: PeriodUnit | null): string {
   const u = unit ?? 'period';
   const out: string[] = [];
+  const year = facts.find((f) => f.kind === 'yearAgo');
+  const yearText = !year ? '' : year.dir === 'flat' ? t('insight.yearAgoFlat') : t(year.dir === 'up' ? 'insight.yearAgoUp' : 'insight.yearAgoDown', { pct: year.pct });
+  const bottom = facts.find((f) => f.kind === 'bottom');
+  const bottomText = !bottom ? '' : bottom.share !== null ? t('insight.bottomShare', { label: bottom.label, share: bottom.share, value: bottom.value }) : t('insight.bottom', { label: bottom.label, value: bottom.value });
   let change = '';
   for (const f of facts) {
     switch (f.kind) {
-      case 'change':
-        change = `${measure} ${f.dir === 'up' ? 'rose' : f.dir === 'down' ? 'fell' : 'held steady'}${f.pct && f.dir !== 'flat' ? ` ${f.pct}%` : ''} in the latest ${u} (${f.latest}: ${f.value}, against ${f.was} in ${f.previous})`;
+      case 'change': {
+        const key = f.dir === 'flat' ? 'flat' : f.dir === 'up' ? (f.pct ? 'upPct' : 'up') : f.pct ? 'downPct' : 'down';
+        change = t(`insight.${key}`, { measure, pct: f.pct, when: t(`insight.latest.${u}`), latest: f.latest, value: f.value, was: f.was, previous: f.previous, more: yearText });
         break;
-      case 'yearAgo':
-        change += f.dir === 'flat' ? ', level with a year earlier' : `, ${f.dir} ${f.pct}% on a year earlier`;
-        break;
+      }
       case 'driver':
-        out.push(f.share !== null ? `${f.series} made up ${f.share}% of the ${f.dir === 'up' ? 'rise' : 'fall'} (${f.delta}).` : `${f.series} led the ${f.dir === 'up' ? 'rise' : 'fall'} (${f.delta}).`);
+        out.push(
+          f.share !== null
+            ? t(f.dir === 'up' ? 'insight.driverShareUp' : 'insight.driverShareDown', { series: f.series, share: f.share, delta: f.delta })
+            : t(f.dir === 'up' ? 'insight.driverUp' : 'insight.driverDown', { series: f.series, delta: f.delta }),
+        );
         break;
       case 'break':
-        out.push(`That is the first ${f.dir === 'up' ? 'rise' : 'fall'} after ${f.run} ${f.dir === 'up' ? 'falls' : 'rises'}.`);
+        out.push(t(f.dir === 'up' ? 'insight.breakUp' : 'insight.breakDown', { run: f.run }));
         break;
       case 'peak':
-        out.push(`It peaked ${plural(f.ago, u)} ago at ${f.value} (${f.label}).`);
+        out.push(t(`insight.peak.${u}`, { ago: f.ago, value: f.value, label: f.label }));
         break;
       case 'outliers':
-        out.push(`${list(f.items.map((x) => `${x.label} (${x.value})`))} ${f.items.length === 1 ? 'stands' : 'stand'} out above the usual range.`);
+        out.push(t('insight.outliers', { count: f.items.length, items: list(f.items.map((x) => t('insight.item', { label: x.label, value: x.value }))) }));
         break;
       case 'top':
-        out.push(`${f.label} leads with ${f.share !== null ? `${f.share}% of ${measure} (${f.value})` : f.value}`);
-        break;
-      case 'bottom':
-        out[out.length - 1] += `; ${f.label} is lowest at ${f.share !== null ? `${f.share}% (${f.value})` : f.value}`;
+        out.push(
+          f.share !== null
+            ? t('insight.topShare', { label: f.label, share: f.share, measure, value: f.value, more: bottomText })
+            : t('insight.top', { label: f.label, value: f.value, more: bottomText }),
+        );
         break;
     }
-    if (f.kind === 'top' && !facts.some((x) => x.kind === 'bottom')) out[out.length - 1] += '.';
-    if (f.kind === 'bottom') out[out.length - 1] += '.';
   }
-  if (change) out.unshift(`${change}.`);
-  return out.join(' ');
+  if (change) out.unshift(change);
+  return out.reduce((all, next) => (all ? t('sentences', { first: all, next }) : next), '');
 }
 
 // ------------------------------------------------------------------ checking a model's wording

@@ -4,6 +4,7 @@ import { CONTEXT, getJson, isRefusal, postJson, send } from '@studio/common/lib/
 import { displaySpec, layoutReport, newReport } from '@studio/common/report/reportModel';
 import type { AnalysisSpec, CellSetJson, CubeMeta, CubeRef, DashboardWidget, InlineQuery, MetaModel, MetaQueryResult, ModelRef, ReportColumn, ReportFilter, ReportSpec } from '@studio/common/lib/types';
 import { cubeStarter } from './starter';
+import { en, buildersTexts as t } from '../i18n/builders';
 
 /**
  * The dashboard builder (CWBA-299): "Chart or table from data…" picks a dataset, model or cube and adds a widget
@@ -81,7 +82,7 @@ export const builderApi = {
   chart: (body: { query: InlineQuery; mdx: string }, signal?: AbortSignal) => postJson<CellSetJson>(CHART, body, signal),
   saveSettings: async (onlyCertified: boolean) => {
     const res = await send('PUT', SETTINGS, { body: JSON.stringify({ onlyCertified }), headers: { 'Content-Type': 'application/json' } });
-    if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `Saving failed (${res.status})`);
+    if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? t('errors.savingFailed', { status: res.status }));
     return (await res.json()) as BuilderSettings;
   },
 };
@@ -201,7 +202,7 @@ export function startingReport(model: MetaModel, title: string): ReportSpec {
 /** A first chart on a cube: the starter's first chart (a trend or the main breakdown), as the dashboard starter makes it. */
 export function startingAnalysis(meta: CubeMeta, title: string): AnalysisSpec {
   const first = cubeStarter(meta).docs.find((d) => d.ext === 'xview');
-  if (!first) throw new Error('This cube has nothing to chart.');
+  if (!first) throw new Error(t('errors.nothingToChart'));
   return { ...(first.spec as AnalysisSpec), title };
 }
 
@@ -211,7 +212,7 @@ export function startingQuery(choice: DataChoice, read: { model?: MetaModel; cub
   const title = choiceName(choice);
   if (read.model) return { kind: 'report', spec: startingReport(read.model, title), ...dataset };
   if (read.cube) return { kind: 'analysis', spec: startingAnalysis(read.cube, title), ...dataset };
-  throw new Error('That data couldn’t be read.');
+  throw new Error(t('errors.dataUnreadable'));
 }
 
 /** The widget type an inline query shows as. */
@@ -227,6 +228,7 @@ export const hasData = (w: Pick<DashboardWidget, 'path' | 'query'>) => !!w.path 
 // INSUFFICIENT_PERMISSION, and plain 401/403/404s
 export const isNoAccess = (e: unknown) =>
   isRefusal(e) || /\b(401|403|404)\b|forbidden|not authori[sz]ed|access denied|no access|not found|don.t have access|unknown (model|domain|cube|catalog)|insufficient_?permission/i.test(e instanceof Error ? e.message : String(e ?? ''));
-export const NO_ACCESS = 'You don’t have access to this data.';
+/** The general sentence, in English (noAccessText gives it in the user's language). */
+export const NO_ACCESS = en.errors.noAccess;
 /** What to say then: the server's sentence, which names the data model and who can help (CWBA-472), or the general one. */
-export const noAccessText = (e: unknown) => (isRefusal(e) ? e.message : NO_ACCESS);
+export const noAccessText = (e: unknown) => (isRefusal(e) ? e.message : t('errors.noAccess'));

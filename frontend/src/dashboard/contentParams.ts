@@ -1,3 +1,4 @@
+import { widgetsTexts as t } from '../i18n/widgets';
 import { CONTEXT } from '@studio/common/lib/api';
 import { pathId, viewerUrl } from '@studio/common/lib/repo';
 import type { ContentParamMapping, ParamValue } from '@studio/common/lib/types';
@@ -39,7 +40,7 @@ export const hasParameterDefinition = (path: string | undefined) => !!path && /\
 
 export async function loadContentParams(path: string): Promise<ContentParam[]> {
   const res = await fetch(`${CONTEXT}/api/repos/${pathId(path)}/parameter`, { credentials: 'same-origin', headers: { Accept: 'text/xml' } });
-  if (!res.ok) throw new Error(`Couldn't read the content's parameters (${res.status})`);
+  if (!res.ok) throw new Error(t('content.readFailed', { status: String(res.status) }));
   return parseParameterXml(await res.text());
 }
 

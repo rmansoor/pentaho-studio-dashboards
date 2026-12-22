@@ -4,6 +4,7 @@ import { depthLookup } from '@studio/common/analyzer/useAnalysis';
 import { ApiError, getJson, pluginApi, postJson, send } from '@studio/common/lib/api';
 import { buildMdx } from '@studio/common/lib/mdx';
 import { newReport, queryBody, reportExec } from '@studio/common/report/reportModel';
+import { buildersTexts as t } from '../i18n/builders';
 import type { AnalysisSpec, ChartType, CubeMeta, MetaModel, MetaOp, OlapFilter, OlapMember, ReportSpec } from '@studio/common/lib/types';
 
 /**
@@ -204,10 +205,10 @@ export async function buildWidget(request: string, source: { kind: 'olap'; meta:
   let previous: Answer | undefined;
   let error: string | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
-    deps.onStep?.(attempt ? 'Fixing it' : 'Asking the assistant');
+    deps.onStep?.(attempt ? t('assistant.fixing') : t('assistant.asking'));
     const answer = await deps.ask({ request, ...(previous ? { previous, error } : {}) });
     try {
-      deps.onStep?.('Running the query');
+      deps.onStep?.(t('assistant.runningQuery'));
       if (source.kind === 'olap') {
         const spec = await toAnalysis(answer as OlapAnswer, source.meta, deps.members);
         const res = await deps.runMdx(buildMdx(spec, source.meta.cube, depthLookup(source.meta), source.meta).mdx);
@@ -219,11 +220,11 @@ export async function buildWidget(request: string, source: { kind: 'olap'; meta:
     } catch (e) {
       previous = answer;
       error = message(e);
-      if (attempt === 1) throw new Error(`The widget couldn't be built: ${error}`);
+      if (attempt === 1) throw new Error(t('assistant.notBuilt', { error }));
     }
   }
-  throw new Error('The widget couldn’t be built.');
+  throw new Error(t('assistant.notBuiltShort'));
 }
 
 /** A file name for the widget's saved document, from its title. */
-export const fileStem = (title: string) => title.replace(/[\\/:*?"<>|\t\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Assistant widget';
+export const fileStem = (title: string) => title.replace(/[\\/:*?"<>|\t\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || t('assistant.fileStem');

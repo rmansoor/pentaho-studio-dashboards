@@ -1,5 +1,6 @@
 import { ApiError, CONTEXT, directQuery, send, type QueryTransport } from '@studio/common/lib/api';
 import type { CellSetJson, MetaQueryResult } from '@studio/common/lib/types';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 /**
  * Batched widget queries (CWBA-140). Queries issued within a few milliseconds of each other (one dashboard refresh,
@@ -39,7 +40,7 @@ export interface BatcherOptions {
   onBatch?: (size: number) => void;
 }
 
-const abortError = () => new DOMException('The query was cancelled', 'AbortError');
+const abortError = () => new DOMException(t('query.cancelled'), 'AbortError');
 
 export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flush: () => void } {
   const wait = opts.wait ?? BATCH_WAIT_MS;
@@ -99,7 +100,7 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
       } catch {
         /* plain text */
       }
-      if (res.status === 401) msg = 'Your Pentaho session has expired. Please log in again.';
+      if (res.status === 401) msg = t('query.expired');
       if (!msg || msg.startsWith('<')) msg = `${res.status} ${res.statusText}`;
       live.forEach((p) => settle(p, false, new ApiError(res.status, msg)));
       return;
@@ -116,7 +117,7 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
       if (!p) return;
       if (a.status === 200) settle(p, true, a.result);
       else if (a.status === 501) runDirect(p);
-      else settle(p, false, new ApiError(a.status, a.error || `Query failed (${a.status})`));
+      else settle(p, false, new ApiError(a.status, a.error || t('query.failed', { status: String(a.status) })));
     };
     const reader = res.body.getReader();
     const dec = new TextDecoder();
@@ -137,7 +138,7 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
       live.forEach((p) => settle(p, false, e));
       return;
     }
-    live.filter((p) => !p.handedOff).forEach((p) => settle(p, false, new ApiError(500, 'The server sent no answer for this query.')));
+    live.filter((p) => !p.handedOff).forEach((p) => settle(p, false, new ApiError(500, t('query.noAnswer'))));
   }
 
   function flush() {

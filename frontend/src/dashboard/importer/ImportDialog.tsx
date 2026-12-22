@@ -6,6 +6,8 @@ import { exists, homeFolder, readFile, saveFile } from '@studio/common/lib/repo'
 import type { ModelRef } from '@studio/common/lib/types';
 import { convertXdash } from './xdash';
 import { createPrptReport, quickReportsArePrpt } from '../prptReports';
+import { dashboardTexts as t } from '../../i18n/dashboard';
+import { withNode } from '../withNode';
 
 /**
  * "Import Dashboard Designer file" (CWBA-144): pick an .xdash, convert it, write the dashboard and the analyses and
@@ -54,25 +56,25 @@ export function ImportDialog({ open, onClose, onOpenDashboard }: { open: boolean
   };
 
   if (state.kind === 'idle') {
-    return <FileDialog open={open} onOpenChange={(o) => !o && close()} mode="open" extensions={['xdash']} title="Import a Dashboard Designer file" onChoose={(p) => void run(p)} />;
+    return <FileDialog open={open} onOpenChange={(o) => !o && close()} mode="open" extensions={['xdash']} title={t('importer.pick')} onChoose={(p) => void run(p)} />;
   }
   return (
-    <Modal open={open} onOpenChange={(o) => !o && close()} title="Import Dashboard Designer file" footer={
+    <Modal open={open} onOpenChange={(o) => !o && close()} title={t('importer.title')} footer={
       state.kind === 'done' ? (
         <>
-          <Button variant="ghost" onClick={close}>Close</Button>
-          <Button variant="primary" onClick={() => onOpenDashboard(state.path)}>Open dashboard</Button>
+          <Button variant="ghost" onClick={close}>{t('importer.close')}</Button>
+          <Button variant="primary" onClick={() => onOpenDashboard(state.path)}>{t('importer.open')}</Button>
         </>
-      ) : state.kind === 'failed' ? <Button onClick={close}>Close</Button> : null
+      ) : state.kind === 'failed' ? <Button onClick={close}>{t('importer.close')}</Button> : null
     }>
-      {state.kind === 'running' && <p className="text-sm text-ink-soft">Converting {state.source}…</p>}
+      {state.kind === 'running' && <p className="text-sm text-ink-soft">{t('importer.converting', { source: state.source })}</p>}
       {state.kind === 'failed' && (
         <div className="text-sm">
-          <p role="alert" className="text-danger">The import failed: {state.error}</p>
+          <p role="alert" className="text-danger">{t('importer.failed', { error: state.error })}</p>
           {state.written.length > 0 && (
             <>
-              <p className="mt-2">These files were saved before it stopped; delete them if you don’t need them:</p>
-              <ul className="mt-1 max-h-48 list-disc overflow-auto pl-5 text-ink-soft" aria-label="Files saved before the failure">
+              <p className="mt-2">{t('importer.savedBefore')}</p>
+              <ul className="mt-1 max-h-48 list-disc overflow-auto pl-5 text-ink-soft" aria-label={t('importer.savedBeforeLabel')}>
                 {state.written.map((f) => <li key={f}>{f}</li>)}
               </ul>
             </>
@@ -81,15 +83,15 @@ export function ImportDialog({ open, onClose, onOpenDashboard }: { open: boolean
       )}
       {state.kind === 'done' && (
         <div className="text-sm">
-          <p className="mb-2">Saved <span className="font-medium">{state.path}</span>{state.files ? `, with ${state.files} converted ${state.files === 1 ? 'file' : 'files'} next to it` : ''}.</p>
+          <p className="mb-2">{withNode(state.files ? t('importer.savedWith', { path: '\u0000', count: state.files }) : t('importer.saved', { path: '\u0000' }), <span className="font-medium">{state.path}</span>)}</p>
           {state.notes.length ? (
             <>
-              <p className="mb-1 font-medium">What changed in the import</p>
-              <ul className="max-h-72 list-disc space-y-1 overflow-auto pl-5 text-ink-soft" aria-label="Import report">
+              <p className="mb-1 font-medium">{t('importer.changes')}</p>
+              <ul className="max-h-72 list-disc space-y-1 overflow-auto pl-5 text-ink-soft" aria-label={t('importer.report')}>
                 {state.notes.map((n) => <li key={n}>{n}</li>)}
               </ul>
             </>
-          ) : <p className="text-ink-soft">Everything carried over.</p>}
+          ) : <p className="text-ink-soft">{t('importer.allCarried')}</p>}
         </div>
       )}
     </Modal>

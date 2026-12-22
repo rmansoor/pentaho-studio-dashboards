@@ -6,6 +6,8 @@ import { metaApi, olapApi } from '@studio/common/lib/api';
 import type { DashboardSpec, InlineQuery } from '@studio/common/lib/types';
 import { builderApi, choiceKey, choiceName, pickerSections, startingQuery, useBuilderSettings, type DataChoice } from './builder';
 import { useWidgetSources } from './FilterPicker';
+import { currentLocale } from '@studio/common/lib/i18n';
+import { buildersTexts as t } from '../i18n/builders';
 
 /**
  * Step 1 of "Chart or table from data…" (CWBA-299): pick a dataset (certified first), or a model or cube under
@@ -88,12 +90,12 @@ export function DataPicker({ open, onClose, spec, editing, pickOnly, onPick }: {
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{choiceName(c)}</span>
             <span className="block truncate text-xs text-ink-soft">
-              {d ? ['dataset', d.owner, d.description].filter(Boolean).join(' · ') : c.kind === 'model' ? ['model', c.model.description].filter(Boolean).join(' · ') : c.kind === 'cube' ? `cube · ${c.cube.catalog}` : ''}
+              {d ? [t('picker.kindDataset'), d.owner, d.description].filter(Boolean).join(' · ') : c.kind === 'model' ? [t('picker.kindModel'), c.model.description].filter(Boolean).join(' · ') : c.kind === 'cube' ? t('picker.kindCube', { catalog: c.cube.catalog }) : ''}
             </span>
           </span>
-          {d?.certification && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ok/10 px-2 py-0.5 text-[11px] text-ok" title={`Certified by ${d.certification.by}${d.certification.note ? `: ${d.certification.note}` : ''}`}><BadgeCheck size={12} /> Certified</span>}
-          {d && !d.certification && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-soft">Not certified</span>}
-          {d?.warning && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-danger/10 px-2 py-0.5 text-[11px] text-danger" title={d.warning.message ?? ''}><AlertTriangle size={12} /> Last refresh failed</span>}
+          {d?.certification && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ok/10 px-2 py-0.5 text-[11px] text-ok" title={d.certification.note ? t('picker.certifiedByNote', { by: d.certification.by, note: d.certification.note }) : t('picker.certifiedBy', { by: d.certification.by })}><BadgeCheck size={12} /> {t('picker.certified')}</span>}
+          {d && !d.certification && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-soft">{t('picker.notCertified')}</span>}
+          {d?.warning && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-danger/10 px-2 py-0.5 text-[11px] text-danger" title={d.warning.message ?? ''}><AlertTriangle size={12} /> {t('picker.refreshFailed')}</span>}
         </button>
       </li>
     );
@@ -111,60 +113,60 @@ export function DataPicker({ open, onClose, spec, editing, pickOnly, onPick }: {
     <Modal
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={pickOnly ? 'Choose data to drag from' : editing ? 'Change the data' : 'Chart or table from data'}
+      title={pickOnly ? t('picker.titlePick') : editing ? t('picker.titleChange') : t('picker.titleAdd')}
       width={860}
       footer={
         <>
           {settings.data?.admin && <AdminSwitch value={onlyCertified} />}
           <span className="flex-1" />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!chosen || busy} onClick={() => void add()}>{busy ? 'Reading…' : editing || pickOnly ? 'Use this data' : 'Add'}</Button>
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button variant="primary" disabled={!chosen || busy} onClick={() => void add()}>{busy ? t('picker.reading') : editing || pickOnly ? t('picker.useData') : t('common.add')}</Button>
         </>
       }
     >
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="relative min-w-0 flex-1">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-2.5 text-ink-soft" />
-          <input className={cx(inputCls, 'pl-8')} placeholder="Search data…" aria-label="Search data" value={search} onChange={(e) => setSearch(e.target.value)} autoFocus />
+          <input className={cx(inputCls, 'pl-8')} placeholder={t('picker.search')} aria-label={t('picker.searchLabel')} value={search} onChange={(e) => setSearch(e.target.value)} autoFocus />
         </label>
         <div role="tablist" className="inline-flex rounded-md border border-line p-0.5 text-sm">
-          {(['datasets', 'all'] as const).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={cx('rounded px-3 py-1', tab === t ? 'bg-accent-soft font-medium' : 'text-ink-soft')} onClick={() => setTab(t)}>
-              {t === 'datasets' ? 'Datasets' : 'All data'}
+          {(['datasets', 'all'] as const).map((v) => (
+            <button key={v} role="tab" aria-selected={tab === v} className={cx('rounded px-3 py-1', tab === v ? 'bg-accent-soft font-medium' : 'text-ink-soft')} onClick={() => setTab(v)}>
+              {v === 'datasets' ? t('picker.datasets') : t('picker.allData')}
             </button>
           ))}
         </div>
       </div>
       <div className="grid min-h-[360px] grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_300px]">
         <div className="max-h-[52vh] min-w-0 overflow-auto pr-1">
-          {loading && <Spinner label="Reading what you can open…" />}
+          {loading && <Spinner label={t('picker.readingList')} />}
           {!loading && tab === 'datasets' && (
             <>
-              {group('Used on this dashboard', sections.used)}
-              {group('Certified', sections.certified)}
-              {group(onlyCertified ? 'Others' : 'Not certified', sections.others)}
+              {group(t('picker.used'), sections.used)}
+              {group(t('picker.certified'), sections.certified)}
+              {group(onlyCertified ? t('picker.others') : t('picker.notCertified'), sections.others)}
               {sections.unpublished.length > 0 && (
                 <section>
-                  <h3 className="mb-1 mt-3 px-2 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Not published yet</h3>
+                  <h3 className="mb-1 mt-3 px-2 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('picker.notPublished')}</h3>
                   <ul className="space-y-0.5">
                     {sections.unpublished.map((d) => (
-                      <li key={d.id} className="flex items-center gap-2 px-2 py-1.5 text-sm text-ink-faint" title="Publish it in Datasets to use it in a dashboard">
+                      <li key={d.id} className="flex items-center gap-2 px-2 py-1.5 text-sm text-ink-faint" title={t('picker.publishFirst')}>
                         <Database size={15} className="shrink-0" /> <span className="truncate">{d.name}</span>
                       </li>
                     ))}
                   </ul>
                 </section>
               )}
-              {onlyCertified && <p className="mt-3 px-2 text-xs text-ink-soft">Your administrator shows only certified datasets here. Other data is under All data.</p>}
-              {datasetsEmpty && <p className="px-2 text-sm text-ink-soft">{search ? 'No datasets match.' : 'There are no datasets you can open. Try All data.'}</p>}
+              {onlyCertified && <p className="mt-3 px-2 text-xs text-ink-soft">{t('picker.onlyCertifiedNote')}</p>}
+              {datasetsEmpty && <p className="px-2 text-sm text-ink-soft">{search ? t('picker.noDatasetsMatch') : t('picker.noDatasets')}</p>}
             </>
           )}
           {!loading && tab === 'all' && (
             <>
-              {group('Used on this dashboard', sections.used)}
-              {group('Models (tables)', sections.models)}
-              {group('Cubes (charts)', sections.cubes)}
-              {!sections.models.length && !sections.cubes.length && <p className="px-2 text-sm text-ink-soft">{search ? 'Nothing matches.' : 'There is no other data you can open.'}</p>}
+              {group(t('picker.used'), sections.used)}
+              {group(t('picker.models'), sections.models)}
+              {group(t('picker.cubes'), sections.cubes)}
+              {!sections.models.length && !sections.cubes.length && <p className="px-2 text-sm text-ink-soft">{search ? t('picker.nothingMatches') : t('picker.noOtherData')}</p>}
             </>
           )}
         </div>
@@ -182,26 +184,26 @@ function Preview({ choice }: { choice: DataChoice | null }) {
   const profile = useQuery({ queryKey: ['dataset-profile', datasetId], queryFn: () => builderApi.profile(datasetId!), enabled: !!datasetId, staleTime: 5 * 60_000, retry: false });
   const modelQ = useQuery({ queryKey: ['metaModel', model?.domain, model?.model], queryFn: () => metaApi.model(model!.domain, model!.model), enabled: !!model, staleTime: 10 * 60_000, retry: false });
   const cubeQ = useQuery({ queryKey: ['cube', cube?.catalog, cube?.cube], queryFn: () => olapApi.cube(cube!.catalog, cube!.cube), enabled: !!cube && !datasetId, staleTime: 10 * 60_000, retry: false });
-  if (!choice) return <aside className="rounded-md border border-dashed border-line p-3 text-sm text-ink-soft">Pick data to see its columns.</aside>;
+  if (!choice) return <aside className="rounded-md border border-dashed border-line p-3 text-sm text-ink-soft">{t('picker.pickToSee')}</aside>;
   const d = choice.kind === 'dataset' ? choice.dataset : null;
   const cols: { name: string; type: string; note?: string }[] = profile.data
-    ? profile.data.columns.map((c) => ({ name: c.name, type: c.type.toLowerCase(), note: c.distinct != null ? `${c.distinct.toLocaleString()} distinct${c.empty ? ` · ${c.empty.toLocaleString()} empty` : ''}` : undefined }))
+    ? profile.data.columns.map((c) => ({ name: c.name, type: c.type.toLowerCase(), note: c.distinct != null ? (c.empty ? t('picker.distinctEmpty', { distinct: c.distinct, empty: c.empty }) : t('picker.distinct', { distinct: c.distinct })) : undefined }))
     : modelQ.data
       ? modelQ.data.categories.flatMap((c) => c.columns.map((col) => ({ name: col.name, type: col.dataType.toLowerCase(), note: c.name })))
       : cubeQ.data
-        ? [...cubeQ.data.measures.map((m) => ({ name: m.caption, type: 'measure' })), ...cubeQ.data.dimensions.flatMap((dim) => dim.hierarchies.flatMap((h) => h.levels.map((l) => ({ name: l.caption, type: 'level', note: dim.caption }))))]
+        ? [...cubeQ.data.measures.map((m) => ({ name: m.caption, type: t('picker.measure') })), ...cubeQ.data.dimensions.flatMap((dim) => dim.hierarchies.flatMap((h) => h.levels.map((l) => ({ name: l.caption, type: t('picker.level'), note: dim.caption }))))]
         : [];
   const pending = profile.isLoading || modelQ.isLoading || cubeQ.isLoading;
   const error = profile.error ?? modelQ.error ?? cubeQ.error;
   return (
-    <aside className="flex min-w-0 flex-col rounded-md border border-line p-3 text-sm" aria-label="Preview">
+    <aside className="flex min-w-0 flex-col rounded-md border border-line p-3 text-sm" aria-label={t('common.preview')}>
       <p className="font-medium">{choiceName(choice)}</p>
-      {d?.certification && <p className="text-xs text-ok">Certified by {d.certification.by}{d.certification.note ? `: ${d.certification.note}` : ''}</p>}
-      {d?.warning && <p className="text-xs text-danger">The last refresh failed{d.warning.at ? ` (${new Date(d.warning.at).toLocaleString()})` : ''}. It may show older data.</p>}
-      {profile.data && <p className="text-xs text-ink-soft">{profile.data.truncated ? `From its first ${profile.data.rows.toLocaleString()} rows` : `${profile.data.rows.toLocaleString()} rows`}</p>}
+      {d?.certification && <p className="text-xs text-ok">{d.certification.note ? t('picker.certifiedByNote', { by: d.certification.by, note: d.certification.note }) : t('picker.certifiedBy', { by: d.certification.by })}</p>}
+      {d?.warning && <p className="text-xs text-danger">{d.warning.at ? t('picker.lastRefreshFailedAt', { at: new Date(d.warning.at).toLocaleString(currentLocale()) }) : t('picker.lastRefreshFailed')}</p>}
+      {profile.data && <p className="text-xs text-ink-soft">{profile.data.truncated ? t('picker.firstRows', { count: profile.data.rows }) : t('picker.rows', { count: profile.data.rows })}</p>}
       <div className="mt-2 min-h-0 flex-1 overflow-auto">
-        {pending && <Spinner label="Reading columns…" />}
-        {error && !pending && <p className="text-xs text-ink-soft">The columns couldn’t be read{d ? ' for the preview' : ''}. {error instanceof Error ? error.message : ''}</p>}
+        {pending && <Spinner label={t('picker.readingColumns')} />}
+        {error && !pending && <p className="text-xs text-ink-soft">{t(d ? 'picker.columnsFailedPreview' : 'picker.columnsFailed', { error: error instanceof Error ? error.message : '' })}</p>}
         <ul className="space-y-1">
           {cols.slice(0, 60).map((c, i) => (
             <li key={i} className="flex items-baseline gap-2">
@@ -211,7 +213,7 @@ function Preview({ choice }: { choice: DataChoice | null }) {
             </li>
           ))}
         </ul>
-        {cols.length > 60 && <p className="mt-1 text-xs text-ink-faint">and {cols.length - 60} more</p>}
+        {cols.length > 60 && <p className="mt-1 text-xs text-ink-faint">{t('picker.andMore', { count: cols.length - 60 })}</p>}
       </div>
     </aside>
   );
@@ -225,5 +227,5 @@ function AdminSwitch({ value }: { value: boolean }) {
     onSuccess: (s) => qc.setQueryData(['builder-settings'], s),
     onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
   });
-  return <Toggle checked={value} onChange={(v) => save.mutate(v)} label="Only certified datasets (for everyone)" />;
+  return <Toggle checked={value} onChange={(v) => save.mutate(v)} label={t('picker.onlyCertifiedSwitch')} />;
 }

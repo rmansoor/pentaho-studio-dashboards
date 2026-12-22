@@ -2,6 +2,8 @@ import { levelIndex, newSpec, toLevelField, toMeasureField } from '@studio/commo
 import type { AnalysisSpec, ChartType, CubeMeta, InlineQuery, MetaModel, ModelChartSpec } from '@studio/common/lib/types';
 import { CHART_POINTS } from './modelChart';
 import { fieldsOf, isNumeric } from './tableSpec';
+import { currentLanguage } from '@studio/common/lib/i18n';
+import { buildersTexts as t } from '../i18n/builders';
 
 /**
  * Chart suggestions and starting a widget from one field (CWBA-306). Suggestions come from the fields a chart already
@@ -59,27 +61,27 @@ export const FIELD_MIME = 'application/x-studio-field';
 export function startFromField(f: DraggedField, read: { cube?: CubeMeta; model?: MetaModel }): { query: InlineQuery; title: string } {
   if (f.kind === 'level' || f.kind === 'measure') {
     const meta = read.cube;
-    if (!meta) throw new Error('That cube couldn’t be read.');
+    if (!meta) throw new Error(t('errors.cubeUnreadable'));
     const main = meta.measures.find((m) => !m.calculated) ?? meta.measures[0];
     const base = newSpec(meta.catalog, meta.cube, '');
     if (f.kind === 'measure') {
       const m = meta.measures.find((x) => x.uniqueName === f.measure);
-      if (!m) throw new Error('That measure isn’t in the cube.');
+      if (!m) throw new Error(t('errors.noMeasure'));
       const spec: AnalysisSpec = { ...base, title: m.caption, measures: [toMeasureField(m)], view: 'kpi' };
       return { query: { kind: 'analysis', spec }, title: m.caption };
     }
     const at = levelIndex(meta).get(f.level);
-    if (!at || !main) throw new Error('That level isn’t in the cube.');
+    if (!at || !main) throw new Error(t('errors.noLevel'));
     const title = `${main.caption} by ${at.level.caption.toLowerCase()}`;
     const draft: AnalysisSpec = { ...base, title, rows: [toLevelField(at.level, at.hierarchy)], measures: [toMeasureField(main)] };
     const view = suggestViews(cubeShape(draft, meta))[0] ?? 'column';
     return { query: { kind: 'analysis', spec: { ...draft, view } }, title };
   }
   const model = read.model;
-  if (!model) throw new Error('That model couldn’t be read.');
+  if (!model) throw new Error(t('errors.modelUnreadable'));
   const fields = fieldsOf(model);
   const col = fields.find((x) => x.id === f.column);
-  if (!col) throw new Error('That column isn’t in the model.');
+  if (!col) throw new Error(t('errors.noColumn'));
   const dim = (x: typeof col) => ({ column: x.id, category: x.categoryId, caption: x.name, dataType: x.dataType });
   let dimensions: ModelChartSpec['dimensions'];
   let measures: ModelChartSpec['measures'];
@@ -90,9 +92,10 @@ export function startFromField(f: DraggedField, read: { cube?: CubeMeta; model?:
   } else {
     const num = fields.find((x) => isNumeric(x.dataType));
     dimensions = [dim(col)];
-    measures = [num ? { ...dim(num), agg: 'SUM' } : { ...dim(col), caption: `Count of ${col.name}`, agg: 'COUNT' }];
+    measures = [num ? { ...dim(num), agg: 'SUM' } : { ...dim(col), caption: t('start.countOf', { name: col.name }), agg: 'COUNT' }];
   }
-  const title = dimensions.length ? `${measures[0].caption} by ${dimensions[0].caption.toLowerCase()}` : measures[0].caption;
+  // English lower-cases the dimension ("Amount by ordered"); other languages keep its caption as it is
+  const title = dimensions.length ? t('start.by', { measure: measures[0].caption, dimension: currentLanguage() === 'en' ? dimensions[0].caption.toLowerCase() : dimensions[0].caption }) : measures[0].caption;
   const chart: ModelChartSpec = {
     version: 1,
     kind: 'modelChart',

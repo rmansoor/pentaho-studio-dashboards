@@ -1,3 +1,4 @@
+import { widgetsTexts as t } from '../i18n/widgets';
 import { formatValue } from '@studio/common/lib/format';
 import { cellMembers, detailsPlan, type DetailsPlan } from '@studio/common/lib/details';
 import type { PivotModel } from '@studio/common/lib/pivot';
@@ -52,7 +53,7 @@ export function applyDrill(spec: AnalysisSpec, steps: DrillStep[]): AnalysisSpec
 
 /** Breadcrumb labels: where the widget started, then each kept member. */
 export function drillCrumbs(steps: DrillStep[]): string[] {
-  return steps.length ? [`All ${steps[0].from.caption}`, ...steps.map((s) => s.member.c)] : [];
+  return steps.length ? [t('details.allOf', { level: steps[0].from.caption }), ...steps.map((s) => s.member.c)] : [];
 }
 
 /** The rows behind one number: how to find them, the number, and what to say about them. */
@@ -78,8 +79,8 @@ export function cellDetails(model: PivotModel, rowIndex: number | null, colIndex
   return {
     plan: detailsPlan(m.window ? withPeriodShown(spec, m.window.filter) : spec, meta, depthLookup(meta), m.base, at),
     value: row.values[colIndex!],
-    title: `${m.caption} · ${at.map((x) => x.c).join(' · ') || 'All'}`,
-    note: isAdditive(m, meta) ? undefined : "this number isn't a sum, so the rows don't add up to it",
+    title: `${m.caption} · ${at.map((x) => x.c).join(' · ') || t('details.all')}`,
+    note: isAdditive(m, meta) ? undefined : t('details.notSum'),
   };
 }
 
@@ -140,7 +141,7 @@ export function reportDetailSpec(spec: ReportSpec, raw: readonly unknown[], extr
       options: { ...spec.options, distinct: false, rowLimit: 500, pageSize: 0, showGrandTotal: false },
       exec: undefined,
     },
-    title: known.map((k) => formatValue(k.value, k.dataType) || String(k.value)).join(' · ') || 'All rows',
+    title: known.map((k) => formatValue(k.value, k.dataType) || String(k.value)).join(' · ') || t('details.allRows'),
     loose: keys.length - known.length,
   };
 }

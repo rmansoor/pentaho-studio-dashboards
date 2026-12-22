@@ -2,6 +2,7 @@ import { depthLookup } from '@studio/common/analyzer/useAnalysis';
 import { buildMdx } from '@studio/common/lib/mdx';
 import type { AnalysisSpec, CellSetJson, CubeMeta, DashboardSpec, DashboardWidget, OlapFilter, OlapMember } from '@studio/common/lib/types';
 import { toAnalysis, type OlapAnswer } from './assistant';
+import { buildersTexts as t } from '../i18n/builders';
 import { tableFromCellSet } from './insights';
 import { olapFiltersFor, valueText, type ParamState } from './params';
 
@@ -109,12 +110,12 @@ export async function askDashboard(question: string, meta: CubeMeta, context: As
   const ran: RanQuery[] = [];
   const measureCaption = (u: string) => meta.measures.find((m) => m.uniqueName === u)?.caption ?? u;
   for (let i = 0; i <= 4; i++) {
-    deps.onStep?.(i ? 'Reading the results' : 'Thinking about the question');
+    deps.onStep?.(i ? t('ask.readingResults') : t('ask.thinking'));
     const step = await deps.step({ question, context, steps });
     if (step.action === 'answer') return { text: step.text, figures: step.figures, problem: step.problem, queries: ran };
     const results: AskResult[] = [];
     for (const q of step.queries) {
-      deps.onStep?.(`Running “${q.query.title || q.id}”`);
+      deps.onStep?.(t('ask.runningQuery', { title: q.query.title || q.id }));
       try {
         const own = await toAnalysis(q.query, meta, deps.members);
         // the dashboard's filters apply to every query, beside the query's own
@@ -131,5 +132,5 @@ export async function askDashboard(question: string, meta: CubeMeta, context: As
     }
     steps.push({ queries: step.queries, results });
   }
-  throw new Error('The question took too many steps.');
+  throw new Error(t('ask.tooManySteps'));
 }

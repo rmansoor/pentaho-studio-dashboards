@@ -1,3 +1,4 @@
+import { widgetsTexts as t } from '../i18n/widgets';
 import { mdxString } from '@studio/common/lib/mdx';
 import type { DashboardSpec, ParamValue, PromptSource } from '@studio/common/lib/types';
 import type { ParamState } from './params';
@@ -26,15 +27,15 @@ export function paramSources(spec: Pick<DashboardSpec, 'widgets'>): Record<strin
 
 /** Why a parent can't narrow a child, or null when it can. */
 export function narrowingProblem(child: PromptSource, parent: PromptSource | undefined): string | null {
-  if (child.type === 'static') return 'A fixed list can’t be narrowed.';
-  if (!parent) return 'No filter on this dashboard sets that parameter.';
+  if (child.type === 'static') return t('narrowed.fixedList');
+  if (!parent) return t('narrowed.noFilter');
   if (child.type === 'olap')
     return parent.type === 'olap' && parent.catalog === child.catalog && parent.cube === child.cube
-      ? parent.hierarchy === child.hierarchy && parent.level === child.level ? 'It is the same level.' : null
-      : 'It must come from the same cube.';
+      ? parent.hierarchy === child.hierarchy && parent.level === child.level ? t('narrowed.sameLevel') : null
+      : t('narrowed.sameCube');
   return parent.type === 'meta' && parent.domain === child.domain && parent.model === child.model
-    ? parent.column === child.column ? 'It is the same column.' : null
-    : 'It must come from the same report model.';
+    ? parent.column === child.column ? t('narrowed.sameColumn') : null
+    : t('narrowed.sameModel');
 }
 
 export function narrowingFor(spec: Pick<DashboardSpec, 'widgets' | 'parameters'>, param: string, child: PromptSource, params: ParamState): Narrowing {

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, BadgeCheck } from 'lucide-react';
 import type { DashboardWidget } from '@studio/common/lib/types';
 import { builderApi } from './builder';
+import { widgetsTexts as t } from '../i18n/widgets';
 
 /**
  * The trust of the dataset an inline widget was built from (CWBA-300/305): certified, or not, and a failed refresh.
@@ -15,11 +16,11 @@ export function DatasetBadge({ widget, inline }: { widget: DashboardWidget; /** 
   return (
     <span className={inline ? 'flex shrink-0 gap-1' : 'pointer-events-auto absolute bottom-1 right-1 z-10 flex gap-1'} data-dataset-badge>
       {d.certification ? (
-        <span className="inline-flex items-center gap-0.5 rounded-full bg-ok/10 px-1.5 py-0.5 text-[10px] text-ok" title={`${d.name}: certified by ${d.certification.by}${d.certification.note ? ` (${d.certification.note})` : ''}`}><BadgeCheck size={10} /> Certified</span>
+        <span className="inline-flex items-center gap-0.5 rounded-full bg-ok/10 px-1.5 py-0.5 text-[10px] text-ok" title={d.certification.note ? t('dataset.certifiedByNote', { name: d.name, by: d.certification.by, note: d.certification.note }) : t('dataset.certifiedBy', { name: d.name, by: d.certification.by })}><BadgeCheck size={10} /> {t('dataset.certified')}</span>
       ) : (
-        <span className="rounded-full border border-line bg-surface px-1.5 py-0.5 text-[10px] text-ink-soft" title={`${d.name} isn’t certified`}>Not certified</span>
+        <span className="rounded-full border border-line bg-surface px-1.5 py-0.5 text-[10px] text-ink-soft" title={t('dataset.notCertifiedBy', { name: d.name })}>{t('dataset.notCertified')}</span>
       )}
-      {d.warning && <span className="inline-flex items-center gap-0.5 rounded-full bg-danger/10 px-1.5 py-0.5 text-[10px] text-danger" title={d.warning.message ?? 'The last refresh failed'}><AlertTriangle size={10} /> Refresh failed</span>}
+      {d.warning && <span className="inline-flex items-center gap-0.5 rounded-full bg-danger/10 px-1.5 py-0.5 text-[10px] text-danger" title={d.warning.message ?? t('dataset.refreshFailedHint')}><AlertTriangle size={10} /> {t('dataset.refreshFailed')}</span>}
     </span>
   );
 }

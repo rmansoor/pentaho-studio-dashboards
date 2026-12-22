@@ -2,6 +2,7 @@ import { CalendarRange, X } from 'lucide-react';
 import type { ParamValue } from '@studio/common/lib/types';
 import { dateValue } from './dates';
 import { DEFAULT_PERIOD, PRESETS, compareLabel, presetOf, timeWindows, windowText, type Compare, type DashboardTime } from './time';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 /**
  * The dashboard period bar (CWBA-147), under the header: the period every time-aware widget shows, what it is
@@ -24,10 +25,10 @@ export function TimeBar({ time, value, onValue, onCompare, edit, onAsOf, onRemov
   // inputCls is full width; these sit in a row
   const sel = 'h-7 rounded-md border border-line bg-surface px-1.5 text-xs text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20';
   return (
-    <div role="region" aria-label="Dashboard period" className="no-print flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-1.5 text-xs">
+    <div role="region" aria-label={t('period.region')} className="no-print flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-1.5 text-xs">
       <CalendarRange size={14} className="text-ink-soft" aria-hidden />
       <select
-        aria-label="Period"
+        aria-label={t('period.period')}
         className={sel}
         value={preset}
         onChange={(e) => {
@@ -36,39 +37,39 @@ export function TimeBar({ time, value, onValue, onCompare, edit, onAsOf, onRemov
           else onValue(PRESETS.find((p) => p.id === id)!.value);
         }}
       >
-        {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-        <option value="custom">Custom range</option>
+        {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label()}</option>)}
+        <option value="custom">{t('period.custom')}</option>
       </select>
       {preset === 'custom' && (
         <>
-          <input type="date" aria-label="Period from" className={sel} value={from} onChange={(e) => e.target.value && onValue([dateValue(e.target.value), dateValue(to || e.target.value)])} />
+          <input type="date" aria-label={t('period.from')} className={sel} value={from} onChange={(e) => e.target.value && onValue([dateValue(e.target.value), dateValue(to || e.target.value)])} />
           <span className="text-ink-soft">–</span>
-          <input type="date" aria-label="Period to" className={sel} value={to} min={from || undefined} onChange={(e) => e.target.value && onValue([dateValue(from || e.target.value), dateValue(e.target.value)])} />
+          <input type="date" aria-label={t('period.to')} className={sel} value={to} min={from || undefined} onChange={(e) => e.target.value && onValue([dateValue(from || e.target.value), dateValue(e.target.value)])} />
         </>
       )}
-      <select aria-label="Compare with" className={sel} value={time.compare ?? 'none'} onChange={(e) => onCompare(e.target.value === 'none' ? undefined : (e.target.value as Compare))}>
-        <option value="none">No comparison</option>
-        <option value="previous">vs previous period</option>
-        <option value="yearAgo">vs same period last year</option>
+      <select aria-label={t('period.compareWith')} className={sel} value={time.compare ?? 'none'} onChange={(e) => onCompare(e.target.value === 'none' ? undefined : (e.target.value as Compare))}>
+        <option value="none">{t('period.none')}</option>
+        <option value="previous">{t('period.vsPrevious')}</option>
+        <option value="yearAgo">{t('period.vsYearAgo')}</option>
       </select>
       {w && (
         <span className="text-ink-soft" data-period-window>
           {windowText(w.current)}
-          {w.compare && time.compare ? ` · ${compareLabel(time.compare)}: ${windowText(w.compare)}` : ''}
+          {w.compare && time.compare ? ` · ${t('period.compared', { label: compareLabel(time.compare), window: windowText(w.compare) })}` : ''}
         </span>
       )}
       <span className="ml-auto flex items-center gap-2 text-ink-soft">
         {edit ? (
           <>
             <label className="flex items-center gap-1">
-              As of
-              <input type="date" aria-label="Periods count back from" className={sel} value={time.asOf ?? ''} onChange={(e) => onAsOf?.(e.target.value || undefined)} />
+              {t('period.asOf')}
+              <input type="date" aria-label={t('period.asOfLabel')} className={sel} value={time.asOf ?? ''} onChange={(e) => onAsOf?.(e.target.value || undefined)} />
             </label>
-            {!time.asOf && <span>(today)</span>}
-            <button className="inline-flex items-center gap-0.5 hover:text-danger" onClick={onRemove}><X size={12} /> Remove period</button>
+            {!time.asOf && <span>{t('period.today')}</span>}
+            <button className="inline-flex items-center gap-0.5 hover:text-danger" onClick={onRemove}><X size={12} /> {t('period.remove')}</button>
           </>
         ) : (
-          time.asOf && <span>as of {windowText({ from: time.asOf, to: time.asOf })}</span>
+          time.asOf && <span>{t('period.asOfView', { date: windowText({ from: time.asOf, to: time.asOf }) })}</span>
         )}
       </span>
     </div>

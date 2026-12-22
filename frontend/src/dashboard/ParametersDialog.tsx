@@ -6,15 +6,9 @@ import { addParam, isUnused, nameProblem, paramUsage, removeParams, renameParam,
 import { valueText, type ParamState } from './params';
 import { addFilterFor, bindToExisting } from './filterFor';
 import { FilterPicker } from './FilterPicker';
+import { buildersTexts as t, textOr } from '../i18n/builders';
 
-const TYPE: Record<DashboardParamType, string> = {
-  members: 'List',
-  date: 'Date',
-  dateRange: 'Date range',
-  number: 'Number range',
-  text: 'Text',
-  scenario: 'What-if',
-};
+const typeLabel = (type: DashboardParamType) => textOr(`params.type.${type}`, type);
 
 /**
  * The editor's Parameters dialog (CWBA-198): every parameter the dashboard has, where it is used, its label (what
@@ -78,37 +72,37 @@ export function ParametersDialog({ open, onClose, spec, params, onApply, pageId 
     <Modal
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title="Parameters"
-      description="The values filters set and widgets listen to. Labels show in the filter chips and schedules; viewers start with the default."
+      title={t('params.title')}
+      description={t('params.description')}
       width={760}
       footer={
         picking ? (
           // choosing a filter (CWBA-204): one way out, back to the list; Apply returns there
-          <Button onClick={() => setPicking(false)}>Back to parameters</Button>
+          <Button onClick={() => setPicking(false)}>{t('params.backToParams')}</Button>
         ) : (
         <>
           <div className="mr-auto flex items-center gap-2">
-            {!picking && <Button size="sm" onClick={() => setPicking(true)}><ListFilter size={14} /> Add a filter for…</Button>}
+            {!picking && <Button size="sm" onClick={() => setPicking(true)}><ListFilter size={14} /> {t('params.addFilterFor')}</Button>}
             {adding === null ? (
-              !picking && <Button size="sm" variant="ghost" title="A parameter with no filter control: set by clicks, or used in text" onClick={() => setAdding('')}><Plus size={14} /> Empty parameter</Button>
+              !picking && <Button size="sm" variant="ghost" title={t('params.emptyHint')} onClick={() => setAdding('')}><Plus size={14} /> {t('params.emptyParam')}</Button>
             ) : (
-              <NameInput value={adding} label="New parameter name" problem={adding ? nameProblem(draft, adding) : null} onChange={setAdding} onCommit={commitAdd} onCancel={() => setAdding(null)} />
+              <NameInput value={adding} label={t('params.newName')} problem={adding ? nameProblem(draft, adding) : null} onChange={setAdding} onCommit={commitAdd} onCancel={() => setAdding(null)} />
             )}
             {unused.length > 0 && (
               <Button size="sm" variant="ghost" onClick={() => setDraft(removeParams(draft, unused))}>
-                <Trash2 size={14} /> Remove {unused.length} unused
+                <Trash2 size={14} /> {t('params.removeUnused', { count: unused.length })}
               </Button>
             )}
           </div>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={apply}>Apply</Button>
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button variant="primary" onClick={apply}>{t('common.apply')}</Button>
         </>
         )
       }
     >
       {!picking && (
       <label className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-medium">Filters apply</span>
+        <span className="font-medium">{t('params.filtersApply')}</span>
         <select
           className={cx(inputCls, 'h-8 w-auto')}
           value={draft.applyFilters ?? 'auto'}
@@ -117,10 +111,10 @@ export function ParametersDialog({ open, onClose, spec, params, onApply, pageId 
             setDraft(e.target.value === 'button' ? { ...rest, applyFilters: 'button' } : rest);
           }}
         >
-          <option value="auto">As viewers choose them</option>
-          <option value="button">When viewers press Apply</option>
+          <option value="auto">{t('params.asChosen')}</option>
+          <option value="button">{t('params.onApply')}</option>
         </select>
-        <span className="text-xs text-ink-soft">Apply suits heavy dashboards: change several filters, then run the widgets once.</span>
+        <span className="text-xs text-ink-soft">{t('params.applyHint')}</span>
       </label>
       )}
       {picking ? (
@@ -132,9 +126,9 @@ export function ParametersDialog({ open, onClose, spec, params, onApply, pageId 
           }}
         />
       ) : draft.parameters.length === 0 ? (
-        <p className="text-sm text-ink-soft">No parameters yet. Choose <b>Add a filter for…</b> to filter by a level or column of this dashboard’s data.</p>
+        <p className="text-sm text-ink-soft">{withBold(t('params.none', { action: MARK }), t('params.addFilterFor'))}</p>
       ) : (
-        <ul className="divide-y divide-line" aria-label="Parameters">
+        <ul className="divide-y divide-line" aria-label={t('params.title')}>
           {draft.parameters.map((p) => {
             const u = paramUsage(draft, p.name);
             const now = current(p.name);
@@ -145,7 +139,7 @@ export function ParametersDialog({ open, onClose, spec, params, onApply, pageId 
                 <div className="flex min-w-0 items-center gap-2">
                   <input
                     className={cx(inputCls, 'h-8 max-w-[14rem]')}
-                    aria-label={`Label for ${p.name}`}
+                    aria-label={t('params.labelFor', { name: p.name })}
                     value={p.label}
                     maxLength={80}
                     onChange={(e) => setDraft(setParamLabelRaw(draft, p.name, e.target.value))}
@@ -154,7 +148,7 @@ export function ParametersDialog({ open, onClose, spec, params, onApply, pageId 
                   {editing ? (
                     <NameInput
                       value={renaming.to}
-                      label={`New name for ${p.name}`}
+                      label={t('params.newNameFor', { name: p.name })}
                       problem={renaming.to !== p.name ? renameProblem(draft, p.name, renaming.to) : null}
                       onChange={(to) => setRenaming({ name: p.name, to })}
                       onCommit={commitRename}
@@ -164,27 +158,27 @@ export function ParametersDialog({ open, onClose, spec, params, onApply, pageId 
                     <span className="inline-flex items-center gap-1 text-xs text-ink-soft">
                       <code className="rounded bg-sunken px-1 py-0.5">{p.name}</code>
                       {p.type !== 'scenario' && (
-                        <IconButton label={`Rename ${p.name}`} onClick={() => setRenaming({ name: p.name, to: p.name })}><Pencil size={13} /></IconButton>
+                        <IconButton label={t('params.rename', { name: p.name })} onClick={() => setRenaming({ name: p.name, to: p.name })}><Pencil size={13} /></IconButton>
                       )}
                     </span>
                   )}
-                  <span className="rounded-full border border-line px-2 py-0.5 text-xs text-ink-soft">{TYPE[p.type] ?? p.type}</span>
+                  <span className="rounded-full border border-line px-2 py-0.5 text-xs text-ink-soft">{typeLabel(p.type)}</span>
                 </div>
                 <div className="flex items-center justify-end">
-                  <IconButton label={isUnused(u) ? `Remove ${p.name}` : `${p.name} is in use`} disabled={!isUnused(u)} onClick={() => setDraft(removeParams(draft, [p.name]))}>
+                  <IconButton label={isUnused(u) ? t('params.remove', { name: p.name }) : t('params.inUse', { name: p.name })} disabled={!isUnused(u)} onClick={() => setDraft(removeParams(draft, [p.name]))}>
                     <Trash2 size={14} />
                   </IconButton>
                 </div>
                 <div className="col-span-2 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-ink-soft">Default:</span>
-                  <span className="font-medium" data-default>{p.defaults.length ? valueText(p.defaults) : 'All'}</span>
+                  <span className="text-ink-soft">{t('params.default')}</span>
+                  <span className="font-medium" data-default>{p.defaults.length ? valueText(p.defaults) : t('params.all')}</span>
                   {!isDefault && (
                     <Button size="sm" variant="ghost" onClick={() => setDraft(setParamDefaults(draft, p.name, now))}>
-                      Use current value ({now.length ? valueText(now) : 'All'})
+                      {t('params.useCurrent', { value: now.length ? valueText(now) : t('params.all') })}
                     </Button>
                   )}
                   {p.defaults.length > 0 && (
-                    <Button size="sm" variant="ghost" onClick={() => setDraft(setParamDefaults(draft, p.name, []))}>Clear (All)</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setDraft(setParamDefaults(draft, p.name, []))}>{t('params.clearAll')}</Button>
                   )}
                 </div>
                 <div className={cx('col-span-2 text-xs', isUnused(u) ? 'italic text-ink-soft' : 'text-ink-faint')}>{usageText(u)}</div>
@@ -194,11 +188,18 @@ export function ParametersDialog({ open, onClose, spec, params, onApply, pageId 
         </ul>
       )}
       {Object.keys(renamed).length > 0 && (
-        <p className="mt-3 text-xs text-ink-soft">Links and saved views that name a renamed parameter lose that filter.</p>
+        <p className="mt-3 text-xs text-ink-soft">{t('params.renamedNote')}</p>
       )}
     </Modal>
   );
 }
+
+/** Where a translated sentence has a bold part: the sentence is made with MARK in its place. */
+const MARK = '\u0000';
+const withBold = (sentence: string, bold: string) => {
+  const [before, after = ''] = sentence.split(MARK);
+  return <>{before}<b>{bold}</b>{after}</>;
+};
 
 // while typing, keep the label as typed (spaces included); it is tidied when the field loses focus
 const setParamLabelRaw = (spec: DashboardSpec, name: string, label: string): DashboardSpec => ({
@@ -229,8 +230,8 @@ function NameInput({ value, label, problem, onChange, onCommit, onCancel }: {
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
         }}
       />
-      <IconButton label="Done" disabled={!value || !!problem} onClick={onCommit}><Check size={13} /></IconButton>
-      <IconButton label="Cancel" onClick={onCancel}><X size={13} /></IconButton>
+      <IconButton label={t('params.done')} disabled={!value || !!problem} onClick={onCommit}><Check size={13} /></IconButton>
+      <IconButton label={t('common.cancel')} onClick={onCancel}><X size={13} /></IconButton>
       {problem && <span role="alert" className="text-xs text-danger">{problem}</span>}
     </span>
   );

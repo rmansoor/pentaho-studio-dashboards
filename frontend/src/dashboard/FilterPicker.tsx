@@ -7,6 +7,7 @@ import { readWidgetFile } from './prptReports';
 import type { AnalysisSpec, BindingTarget, DashboardSpec, ReportSpec } from '@studio/common/lib/types';
 import { hasData } from './builder';
 import { addFilterFor, bindToExisting, filterCandidates, reachableWidgets, type FilterCandidate, type WidgetSource } from './filterFor';
+import { buildersTexts as t } from '../i18n/builders';
 
 const DATA = new Set(['analysis', 'kpi', 'report']);
 
@@ -61,8 +62,8 @@ export function FilterPicker({ spec, onAdd, onCancel }: {
   const reach = useMemo(() => (chosen ? reachableWidgets(chosen, sources) : []), [chosen, sources]);
   const title = (id: string) => spec.widgets.find((w) => w.id === id)?.title ?? id;
 
-  if (!dataWidgets) return <p className="text-sm text-ink-soft">Add an analysis or a report first: filters come from the data they show.</p>;
-  if (loading && !all.length) return <div className="py-6"><Spinner label="Reading the dashboard’s data…" /></div>;
+  if (!dataWidgets) return <p className="text-sm text-ink-soft">{t('filter.first')}</p>;
+  if (loading && !all.length) return <div className="py-6"><Spinner label={t('filter.reading')} /></div>;
 
   const needle = q.trim().toLowerCase();
   const shown = all.filter((c) => !needle || c.path.toLowerCase().includes(needle) || c.group.toLowerCase().includes(needle));
@@ -72,54 +73,58 @@ export function FilterPicker({ spec, onAdd, onCancel }: {
     const already = (id: string) => !!reuse && listens(id, reuse);
     const binds = reach.filter((r) => !off.has(r.widgetId) && !already(r.widgetId));
     return (
-      <div aria-label="New filter">
+      <div aria-label={t('filter.newFilter')}>
         <div className="mb-2 text-sm">
-          A <span className="font-medium">{chosen.caption}</span> filter <span className="text-ink-soft">({chosen.path}, {chosen.control === 'dateRange' ? 'date range' : chosen.control === 'number' ? 'number range' : 'list'})</span>
+          {(() => {
+            const [before, after = ''] = t('filter.heading', { caption: '\u0000' }).split('\u0000');
+            return <>{before}<span className="font-medium">{chosen.caption}</span>{after}</>;
+          })()}{' '}
+          <span className="text-ink-soft">{t('filter.detail', { path: chosen.path, kind: chosen.control === 'dateRange' ? t('filter.kindDateRange') : chosen.control === 'number' ? t('filter.kindNumber') : t('filter.kindList') })}</span>
         </div>
         {chosen.existing.length > 0 && (
-          <fieldset className="mb-3 rounded-md border border-line p-2 text-sm" aria-label="This is already filtered">
-            <legend className="px-1 text-xs text-ink-soft">This dashboard already has a filter for it</legend>
+          <fieldset className="mb-3 rounded-md border border-line p-2 text-sm" aria-label={t('filter.alreadyFiltered')}>
+            <legend className="px-1 text-xs text-ink-soft">{t('filter.alreadyHas')}</legend>
             {chosen.existing.map((n) => (
               <label key={n} className="flex items-center gap-2">
-                <input type="radio" name="reuse" checked={reuse === n} onChange={() => setReuse(n)} /> Use the existing filter “{label(n)}”{label(n) !== n && <span className="text-xs text-ink-soft">({n})</span>}
+                <input type="radio" name="reuse" checked={reuse === n} onChange={() => setReuse(n)} /> {t('filter.useExisting', { label: label(n) })}{label(n) !== n && <span className="text-xs text-ink-soft">({n})</span>}
               </label>
             ))}
             <label className="flex items-center gap-2">
-              <input type="radio" name="reuse" checked={reuse === null} onChange={() => setReuse(null)} /> Add a second, separate filter
+              <input type="radio" name="reuse" checked={reuse === null} onChange={() => setReuse(null)} /> {t('filter.addSecond')}
             </label>
           </fieldset>
         )}
-        <div className="mb-1 text-xs text-ink-soft">It filters:</div>
-        <ul className="mb-3 space-y-1" aria-label="Widgets it filters">
+        <div className="mb-1 text-xs text-ink-soft">{t('filter.itFilters')}</div>
+        <ul className="mb-3 space-y-1" aria-label={t('filter.widgetsItFilters')}>
           {reach.map((r) => (
             <li key={r.widgetId}>
               <label className="inline-flex items-center gap-2 text-sm">
                 <input type="checkbox" disabled={already(r.widgetId)} checked={already(r.widgetId) || !off.has(r.widgetId)} onChange={(e) => setOff((s) => { const n = new Set(s); if (e.target.checked) n.delete(r.widgetId); else n.add(r.widgetId); return n; })} />
                 {title(r.widgetId)}
-                {already(r.widgetId) && <span className="text-xs text-ink-soft">(already filtered by it)</span>}
-                {r.how === 'caption' && <span className="text-xs text-ink-soft">(matched by name: {r.target.caption})</span>}
+                {already(r.widgetId) && <span className="text-xs text-ink-soft">{t('filter.alreadyBy')}</span>}
+                {r.how === 'caption' && <span className="text-xs text-ink-soft">{t('filter.byName', { caption: r.target.caption })}</span>}
               </label>
             </li>
           ))}
         </ul>
         <div className="flex gap-2">
-          <Button onClick={() => { setChosen(null); setOff(new Set()); setReuse(null); }}>Back</Button>
+          <Button onClick={() => { setChosen(null); setOff(new Set()); setReuse(null); }}>{t('common.back')}</Button>
           <Button variant="primary" disabled={!binds.length} onClick={() => onAdd(chosen, binds.map(({ widgetId, target }) => ({ widgetId, target })), reuse ?? undefined)}>
-            <ListFilter size={14} /> {reuse ? 'Connect to the existing filter' : 'Add filter'}
+            <ListFilter size={14} /> {reuse ? t('filter.connect') : t('filter.add')}
           </Button>
-          {!binds.length && <span className="self-center text-xs text-ink-soft">{reuse ? 'Every widget already listens to it.' : 'Choose at least one widget.'}</span>}
+          {!binds.length && <span className="self-center text-xs text-ink-soft">{reuse ? t('filter.everyListens') : t('filter.chooseWidget')}</span>}
         </div>
       </div>
     );
   }
 
   return (
-    <div aria-label="What to filter by">
+    <div aria-label={t('filter.whatBy')}>
       <div className="relative mb-2">
         <Search size={14} className="pointer-events-none absolute left-2 top-2.5 text-ink-faint" />
-        <input autoFocus type="search" className={cx(inputCls, 'pl-7')} placeholder="Search levels and columns…" aria-label="Search levels and columns" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input autoFocus type="search" className={cx(inputCls, 'pl-7')} placeholder={t('filter.search')} aria-label={t('filter.searchLabel')} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      {failed > 0 && <p className="mb-2 text-xs text-ink-soft">Some widgets’ sources couldn’t be read; their levels aren’t listed.</p>}
+      {failed > 0 && <p className="mb-2 text-xs text-ink-soft">{t('filter.someFailed')}</p>}
       <div className="max-h-[50vh] overflow-auto pr-1">
         {groups.map((g) => (
           <section key={g} className="mb-2">
@@ -127,14 +132,14 @@ export function FilterPicker({ spec, onAdd, onCancel }: {
             {shown.filter((c) => c.group === g).map((c) => (
               <button key={c.key} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-sunken" onClick={() => { setChosen(c); setOff(new Set()); setReuse(c.existing[0] ?? null); }}>
                 <span className="flex-1">{c.path}</span>
-                {c.existing.length > 0 && <span className="text-xs text-ink-faint">filtered by {c.existing.join(', ')}</span>}
+                {c.existing.length > 0 && <span className="text-xs text-ink-faint">{t('filter.filteredBy', { names: c.existing.join(', ') })}</span>}
               </button>
             ))}
           </section>
         ))}
-        {!shown.length && <p className="text-sm text-ink-soft">Nothing matches “{q}”.</p>}
+        {!shown.length && <p className="text-sm text-ink-soft">{t('filter.noMatch', { query: q })}</p>}
       </div>
-      {onCancel && <div className="mt-2"><Button onClick={onCancel}>Cancel</Button></div>}
+      {onCancel && <div className="mt-2"><Button onClick={onCancel}>{t('common.cancel')}</Button></div>}
     </div>
   );
 }
@@ -142,7 +147,7 @@ export function FilterPicker({ spec, onAdd, onCancel }: {
 /** The picker on its own (Add widget → Filter for…): adds the filter to the page straight away. */
 export function AddFilterDialog({ open, onClose, spec, pageId, onAdded }: { open: boolean; onClose: () => void; spec: DashboardSpec; pageId: string; onAdded: (next: DashboardSpec) => void }) {
   return (
-    <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Add a filter for…" description="Pick a level or column from the data on this dashboard. The filter and its connections are made for you." width={620}>
+    <Modal open={open} onOpenChange={(o) => !o && onClose()} title={t('filter.dialogTitle')} description={t('filter.dialogDescription')} width={620}>
       {open && (
         <FilterPicker
           spec={spec}

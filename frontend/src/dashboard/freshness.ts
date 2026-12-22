@@ -3,6 +3,8 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import { metaApi } from '@studio/common/lib/api';
 import type { DashboardSpec, ModelLoadRef, SourceLoadRef } from '@studio/common/lib/types';
 import { loadQueriesApi } from './loadQueries';
+import { currentLocale } from '@studio/common/lib/i18n';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 /**
  * Data freshness (CWBA-143). Each data widget reports when its data was fetched; its card shows "as of <time>" and,
@@ -13,10 +15,10 @@ import { loadQueriesApi } from './loadQueries';
 export const STALE_CHOICES = [0, 5, 15, 60, 240, 1440];
 
 export function staleLabel(minutes: number): string {
-  if (!(minutes > 0)) return 'Off';
-  if (minutes < 60) return `${minutes} min`;
-  if (minutes < 1440) return `${minutes / 60} h`;
-  return `${minutes / 1440} day${minutes === 1440 ? '' : 's'}`;
+  if (!(minutes > 0)) return t('freshness.off');
+  if (minutes < 60) return t('freshness.min', { n: minutes });
+  if (minutes < 1440) return t('freshness.h', { n: minutes / 60 });
+  return t('freshness.days', { count: minutes / 1440 });
 }
 
 export interface Freshness {
@@ -31,22 +33,22 @@ export interface Freshness {
 
 const age = (ms: number) => {
   const m = Math.floor(ms / 60_000);
-  if (m < 1) return 'less than a minute';
-  if (m < 60) return `${m} min`;
+  if (m < 1) return t('freshness.underMinute');
+  if (m < 60) return t('freshness.min', { n: m });
   const h = Math.floor(m / 60);
-  if (h < 48) return `${h} h`;
+  if (h < 48) return t('freshness.h', { n: h });
   const days = Math.floor(h / 24);
-  return days < 730 ? `${days} days` : `${Math.floor(days / 365)} years`;
+  return days < 730 ? t('freshness.days', { count: days }) : t('freshness.years', { count: Math.floor(days / 365) });
 };
 
 /** "14:03" today, "Dec 1, 14:03" on another day this year, "May 31, 2005, 00:00" in another year. */
 const when = (ms: number, now: number) => {
   const d = new Date(ms);
   const n = new Date(now);
-  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const time = d.toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit' });
   if (n.toDateString() === d.toDateString()) return time;
   const year = n.getFullYear() === d.getFullYear() ? {} : { year: 'numeric' as const };
-  return `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...year })}, ${time}`;
+  return `${d.toLocaleDateString(currentLocale(), { month: 'short', day: 'numeric', ...year })}, ${time}`;
 };
 
 /** The source's last load (CWBA-189), when the dashboard names one. */
@@ -64,8 +66,9 @@ export interface SourceLoad {
 export function freshness(updatedAt: number | undefined, now: number, staleAfterMinutes?: number, load?: SourceLoad): Freshness | null {
   if (!updatedAt) return null;
   const loadedAt = load?.at;
-  const label = `as of ${when(updatedAt, now)}${loadedAt ? ` · loaded ${when(loadedAt, now)}` : ''}`;
-  const title = `Data fetched ${new Date(updatedAt).toLocaleString()}${loadedAt ? `; source loaded ${new Date(loadedAt).toLocaleString()}` : ''}`;
+  const label = loadedAt ? t('freshness.asOfLoaded', { time: when(updatedAt, now), loaded: when(loadedAt, now) }) : t('freshness.asOf', { time: when(updatedAt, now) });
+  const at = (ms: number) => new Date(ms).toLocaleString(currentLocale());
+  const title = loadedAt ? t('freshness.titleLoaded', { time: at(updatedAt), loaded: at(loadedAt) }) : t('freshness.title', { time: at(updatedAt) });
   const from = load?.staleFromLoad && loadedAt ? loadedAt : updatedAt;
   // a missing, zero or negative threshold (a hand-edited spec) means no stale warning
   const stale = staleAfterMinutes !== undefined && staleAfterMinutes > 0 && now - from > staleAfterMinutes * 60_000;

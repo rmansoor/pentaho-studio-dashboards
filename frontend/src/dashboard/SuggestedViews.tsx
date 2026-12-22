@@ -3,6 +3,7 @@ import { cx } from '@studio/common/components/ui';
 import { CHART_TYPES } from '@studio/common/lib/chart';
 import type { ChartType } from '@studio/common/lib/types';
 import { suggestViews, type ChartShape } from './fieldStart';
+import { widgetsTexts as t } from '../i18n/widgets';
 
 /** Chart types that fit the chosen fields (CWBA-306), as chips; the current one is marked. */
 export function SuggestedViews({ shape, current, onPick }: { shape: ChartShape; current: ChartType; onPick: (v: ChartType) => void }) {
@@ -10,9 +11,9 @@ export function SuggestedViews({ shape, current, onPick }: { shape: ChartShape; 
   if (!views.length) return null;
   const label = (v: ChartType) => CHART_TYPES.find((c) => c.id === v)?.label ?? v;
   return (
-    <div className="flex flex-wrap items-center gap-1" aria-label="Suggested chart types">
+    <div className="flex flex-wrap items-center gap-1" aria-label={t('suggested.label')}>
       <Sparkles size={12} className="text-accent" />
-      <span className="text-xs text-ink-soft">Suggested:</span>
+      <span className="text-xs text-ink-soft">{t('suggested.title')}</span>
       {views.map((v) => (
         <button
           key={v}

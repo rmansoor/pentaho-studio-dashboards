@@ -1,5 +1,6 @@
 import { addMeasure, placeLevel, toLevelField, toMeasureField, type DragItem, type Zone } from '@studio/common/analyzer/fields';
 import type { AnalysisSpec } from '@studio/common/lib/types';
+import { buildersTexts as t } from '../i18n/builders';
 
 /**
  * A field dropped on the chart builder's layout (CWBA-303), as Analytics Studio's editor takes it: levels go on rows
@@ -7,13 +8,13 @@ import type { AnalysisSpec } from '@studio/common/lib/types';
  * from the dashboard's own filters (Settings), so a level dropped on Filters is answered with that hint.
  */
 export function applyDrop(spec: AnalysisSpec, item: DragItem, zone: Zone, index?: number): { spec: AnalysisSpec; message?: string } {
-  if (zone === 'filters') return { spec, message: 'Charts here follow the dashboard’s filters: connect them in the widget’s Settings.' };
+  if (zone === 'filters') return { spec, message: t('errors.dropFilters') };
   if (item.from === 'list') {
     if (item.kind === 'level') {
-      if (zone === 'measures') return { spec, message: 'Levels go on rows or columns.' };
+      if (zone === 'measures') return { spec, message: t('errors.dropLevel') };
       return { spec: placeLevel(spec, toLevelField(item.level, item.hierarchy), zone, index) };
     }
-    if (zone !== 'measures') return { spec, message: 'Measures go in the Measures zone.' };
+    if (zone !== 'measures') return { spec, message: t('errors.dropMeasure') };
     if (spec.measures.some((m) => m.kind === 'base' && m.base === item.measure.uniqueName)) return { spec };
     return { spec: addMeasure(spec, toMeasureField(item.measure), index) };
   }
