@@ -31,6 +31,8 @@
   <!-- Jackson modules the SDK brings match the server's Jackson (the server provides core/databind/annotations). -->
   <dependencyManagement>
     <dependencies>
+      <!-- CWBA-680: the SDK brings OpenTelemetry 1.62.0 (CVE-2026-118259); 1.67.0 has the fix. -->
+      <dependency><groupId>io.opentelemetry</groupId><artifactId>opentelemetry-bom</artifactId><version>1.67.0</version><type>pom</type><scope>import</scope></dependency>
       <dependency><groupId>com.fasterxml.jackson.datatype</groupId><artifactId>jackson-datatype-jdk8</artifactId><version>${jackson.version}</version></dependency>
       <dependency><groupId>com.fasterxml.jackson.datatype</groupId><artifactId>jackson-datatype-jsr310</artifactId><version>${jackson.version}</version></dependency>
       <dependency><groupId>com.fasterxml.jackson.module</groupId><artifactId>jackson-module-kotlin</artifactId><version>${jackson.version}</version></dependency>
