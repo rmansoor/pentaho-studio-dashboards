@@ -189,6 +189,37 @@ jobs:
           | @helix/ui | pentaho-platform@$PLATFORM_REF |
           EOF
 
+      # CWBA-569: the plugin as a Helix plugin package (.hpk) for the Plugin Manager, next to the zip, with a CycloneDX bill
+      # of materials of what it ships. Kept with the build's files; nothing is published. Unsigned until the signing key
+      # service is set up (sign-hpk, decision A5): a server installs it only with allow-unsigned.
+      - name: Plugin package contents
+        id: hpk-parts
+        run: |
+          set -euo pipefail
+          # The studio-common copy it carries: the version build.sh bundled
+          common=$(tr -d ' \t\r\n' < ../pentaho-studio-common/VERSION)
+          jq --arg c "$common" '(.provides.bundles[] | select(.id == "studio-common") | .version) = $c' helix-plugin.json > "$RUNNER_TEMP/helix-plugin.json"
+          parts="$RUNNER_TEMP/hpk-parts"
+          rm -rf "$parts" && mkdir -p "$parts"
+          unzip -q dist/studio-dashboards.zip -d "$parts"
+          echo "server=$parts/studio-dashboards" >> "$GITHUB_OUTPUT"
+      - name: Bill of materials
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: ${{ steps.hpk-parts.outputs.server }}
+          format: cyclonedx-json
+          output-file: ${{ runner.temp }}/bom.json
+          upload-artifact: false
+          dependency-snapshot: false
+      - name: Plugin package (.hpk)
+        id: hpk
+        uses: rmansoor/helix-plugin-core/.github/actions/build-hpk@009872db0b126a567a789e9b86fa83f09667df39
+        with:
+          manifest: ${{ runner.temp }}/helix-plugin.json
+          version: ${{ steps.version.outputs.version }}
+          server: ${{ steps.hpk-parts.outputs.server }}
+          sbom: ${{ runner.temp }}/bom.json
+          out: pentaho-studio-dashboards/dist/out
       - uses: actions/upload-artifact@v4
         with:
           name: studio-dashboards-${{ github.sha }}
