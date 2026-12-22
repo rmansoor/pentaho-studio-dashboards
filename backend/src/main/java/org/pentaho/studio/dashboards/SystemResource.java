@@ -20,7 +20,8 @@ import java.util.Map;
 /**
  * GET /pentaho/plugin/studio-dashboards/api/system/status - health, (re)registers the .xboard extension,
  * reports which widget document types the installed plugins can run (analytics-studio, studio-reporting), and the
- * web sites embed widgets may show (settings.xml <code>embed-allowed-hosts</code>).
+ * web sites embed widgets may show (settings.xml <code>embed-allowed-hosts</code>) and the web sites that may embed
+ * dashboards (<code>embed-host-origins</code>, CWBA-156).
  */
 @Path( "/studio-dashboards/api/system" )
 public class SystemResource {
@@ -41,6 +42,8 @@ public class SystemResource {
     }
     m.put( "widgetSources", widgets );
     m.put( "embedAllowedHosts", embedAllowedHosts( PentahoSystem.getSystemSetting( SETTINGS, "embed-allowed-hosts", "" ) ) );
+    // CWBA-156: the web sites that may embed this server's dashboards; the view talks only to these
+    m.put( "embedHostOrigins", EmbedHosts.origins( PentahoSystem.getSystemSetting( SETTINGS, EmbedHosts.SETTING, "" ) ) );
     return Json.ok( m );
   }
 
