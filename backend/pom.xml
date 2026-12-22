@@ -24,7 +24,7 @@
     <pentaho.version>11.0.0.1-259</pentaho.version>
     <!-- build.sh passes the sibling pentaho-studio-common checkout's VERSION -->
     <studio-common.version>0.1.0</studio-common.version>
-    <jackson.version>2.17.2</jackson.version>
+    <jackson.version>2.18.13</jackson.version>
     <pentaho.lib>/Applications/Pentaho/server/pentaho-server/tomcat/webapps/pentaho/WEB-INF/lib</pentaho.lib>
   </properties>
 
