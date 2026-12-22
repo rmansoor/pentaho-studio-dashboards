@@ -74,6 +74,14 @@ public class DashboardBackgroundAction implements IStreamingAction, IStreamProce
     LOG.info( "Studio Dashboards: rendered dashboard '" + Json.text( f, "title", "dashboard" ) + "' as pdf" );
   }
 
+  /**
+   * Counts this run against its owner's limit of background runs going at once on the server (CWBA-482), so one
+   * person's many slow runs can't take every scheduler thread. The scheduler finds this method by its name.
+   */
+  public boolean isLimitedPerPerson() {
+    return true;
+  }
+
   @Override
   public boolean isExecutionSuccessful() {
     return ok;
