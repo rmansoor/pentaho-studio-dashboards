@@ -809,6 +809,9 @@ public class DashboardRenderer {
 
   /** Reads a Studio JSON document from the repository as the current (schedule owner's) session. */
   public static JsonNode readRepositoryJson( String path ) throws Exception {
+    if ( path.toLowerCase( java.util.Locale.ROOT ).endsWith( ".prpt" ) ) {
+      return readPrpt( path, req -> PluginQueries.run( "prpt", req ) );
+    }
     IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
     RepositoryFile f = repo.getFile( path );
     if ( f == null ) {
@@ -817,6 +820,32 @@ public class DashboardRenderer {
     SimpleRepositoryFileData data = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class );
     try ( InputStream in = data.getInputStream() ) {
       return Json.parse( new String( in.readAllBytes(), StandardCharsets.UTF_8 ) );
+    }
+  }
+
+  /** What a report widget on a .prpt shows when the report has no Quick settings it can use (as in the browser). */
+  static final String NO_QUICK_SETTINGS =
+    "This report was made or changed in Designer, so it can't show as a table here. Show it with a Pentaho content widget instead.";
+
+  interface PrptReader {
+    String read( String requestJson ) throws PluginQueries.Failure;
+  }
+
+  /**
+   * A report widget on a .prpt (CWBA-706): its Quick settings, from Studio Reporting's {@code prpt.query} bean, read
+   * with the schedule owner's access. They run as a saved .xtable does.
+   */
+  static JsonNode readPrpt( String path, PrptReader reporting ) {
+    try {
+      return Json.parse( reporting.read( Json.MAPPER.createObjectNode().put( "path", path ).toString() ) );
+    } catch ( PluginQueries.Failure e ) {
+      if ( e.status == 501 ) {
+        throw new Json.BadRequest( "Studio Reporting isn't installed, so " + path + " can't be shown" );
+      }
+      if ( e.status == 403 || String.valueOf( e.getMessage() ).startsWith( "No such report" ) ) {
+        throw new Json.BadRequest( path + " was not found (moved, deleted, or not shared with the schedule's owner)" );
+      }
+      throw new Json.BadRequest( NO_QUICK_SETTINGS );
     }
   }
 }

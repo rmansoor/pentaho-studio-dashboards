@@ -63,8 +63,9 @@ import { FieldsPanel } from './FieldsPanel';
 import { SettingsRestoreBar } from './SettingsRestoreBar';
 import { FIELD_MIME, readDragged, startFromField } from './fieldStart';
 import { copyHere, extOf, savable, saveInlineAs } from './saveInline';
+import { isPrpt, quickReportsArePrpt } from './prptReports';
 import { isNoAccess, widgetTypeOf, noAccessText } from './builder';
-import { metaApi, olapApi } from '@studio/common/lib/api';
+import { CONTEXT, metaApi, olapApi } from '@studio/common/lib/api';
 import { StarterDialog } from './StarterDialog';
 import { ViewsMenu } from './ViewsMenu';
 import { applyStarter } from './starter';
@@ -163,6 +164,8 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   // the table builder, which also makes charts on a model (CWBA-305)
   const [tableEdit, setTableEdit] = useState<{ query: Extract<InlineQuery, { kind: 'report' }> | Extract<InlineQuery, { kind: 'chart' }>; title: string; widgetId?: string } | null>(null);
   const [starterOpen, setStarterOpen] = useState(false);
+  // CWBA-706: once Quick reports are .prpt files, a table is saved as a .prpt
+  const quickPrpt = useQuery({ queryKey: ['quickReportsArePrpt'], queryFn: () => quickReportsArePrpt(), staleTime: Infinity });
   const [paramsOpen, setParamsOpen] = useState(false);
   const [filterForOpen, setFilterForOpen] = useState(false);
   // ask this dashboard (CWBA-157): shown when an administrator allowed it
@@ -394,7 +397,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           },
         }]
       : []),
-    ...(w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') ? [{ label: 'Open in editor', icon: <ExternalLink size={14} />, onSelect: () => window.open(studioUrl(null, w.path, 'edit'), '_blank') }] : []),
+    ...(w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') ? [{ label: 'Open in editor', icon: <ExternalLink size={14} />, onSelect: () => window.open(isPrpt(w.path) ? `${CONTEXT}/api/repos/studio-reporting/reporting.new?type=designer&path=${encodeURIComponent(w.path!)}` : studioUrl(null, w.path, 'edit'), '_blank') }] : []),
     { label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: () => refreshWidget(w.id) },
     ...(edit
       ? [
@@ -701,10 +704,10 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         open={!!saveAsWidget}
         onOpenChange={(o) => !o && setSaveAsWidget(null)}
         mode="save"
-        extensions={saveAsWidget?.query ? [extOf(saveAsWidget.query)] : []}
+        extensions={saveAsWidget?.query ? [extOf(saveAsWidget.query, quickPrpt.data === true)] : []}
         title={saveAsWidget?.query?.kind === 'report' ? 'Save table as' : 'Save chart as'}
         initialPath={file.path ?? undefined}
-        defaultName={saveAsWidget ? `${safeName(saveAsWidget.title)}.${saveAsWidget.query ? extOf(saveAsWidget.query) : 'xview'}` : undefined}
+        defaultName={saveAsWidget ? `${safeName(saveAsWidget.title)}.${saveAsWidget.query ? extOf(saveAsWidget.query, quickPrpt.data === true) : 'xview'}` : undefined}
         onChoose={(p) => {
           const w = saveAsWidget;
           setSaveAsWidget(null);

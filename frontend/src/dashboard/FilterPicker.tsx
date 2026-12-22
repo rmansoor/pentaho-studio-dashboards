@@ -3,7 +3,7 @@ import { ListFilter, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button, Modal, Spinner, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
-import { readJsonFile } from '@studio/common/lib/repo';
+import { readWidgetFile } from './prptReports';
 import type { AnalysisSpec, BindingTarget, DashboardSpec, ReportSpec } from '@studio/common/lib/types';
 import { hasData } from './builder';
 import { addFilterFor, bindToExisting, filterCandidates, reachableWidgets, type FilterCandidate, type WidgetSource } from './filterFor';
@@ -15,7 +15,7 @@ export function useWidgetSources(spec: DashboardSpec, enabled: boolean) {
   // saved files, and definitions kept in the dashboard (CWBA-299)
   const data = spec.widgets.filter((w) => DATA.has(w.type) && hasData(w));
   const files = useQueries({
-    queries: data.map((w) => ({ queryKey: ['file', w.path], queryFn: () => readJsonFile<AnalysisSpec | ReportSpec>(w.path!), enabled: enabled && !!w.path, staleTime: 5 * 60_000 })),
+    queries: data.map((w) => ({ queryKey: ['file', w.path], queryFn: () => readWidgetFile<AnalysisSpec | ReportSpec>(w.path!), enabled: enabled && !!w.path, staleTime: 5 * 60_000 })),
   });
   const refs = data.map((w, i) => {
     const f = (w.path ? files[i].data : w.query?.spec) as (Partial<AnalysisSpec> & Partial<ReportSpec>) | undefined;

@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { analysisExec, type LevelBinding } from '@studio/common/analyzer/exec';
 import { olapApi } from '@studio/common/lib/api';
-import { readJsonFile } from '@studio/common/lib/repo';
+import { readWidgetFile } from './prptReports';
 import type { AnalysisSpec, CubeMeta, DashboardSpec, DashboardWidget, ReportSpec } from '@studio/common/lib/types';
 import { reportExec, type ColumnBinding } from '@studio/common/report/reportModel';
 import { kpiProblem, kpiSpec } from './kpi';
@@ -63,7 +63,7 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
     // what-if sliders (CWBA-148) reach any analysis whose formulas use them, bound or not
     if (!bound.length && !kpiTile && !time && !scenarios && !inline) continue;
     try {
-      const file: AnalysisSpec | ReportSpec = inline ?? (await qc.fetchQuery({ queryKey: ['file', w.path], queryFn: () => readJsonFile<AnalysisSpec | ReportSpec>(w.path!), staleTime: 60_000 }));
+      const file: AnalysisSpec | ReportSpec = inline ?? (await qc.fetchQuery({ queryKey: ['file', w.path], queryFn: () => readWidgetFile<AnalysisSpec | ReportSpec>(w.path!), staleTime: 60_000 }));
       if (file.kind === 'analysis') {
         const meta = await qc.fetchQuery({ queryKey: ['cube', file.catalog, file.cube], queryFn: () => olapApi.cube(file.catalog, file.cube), staleTime: 10 * 60_000 });
         const bindings: LevelBinding[] = bound.flatMap((b) =>
@@ -126,7 +126,7 @@ export async function withInsightUnits(spec: DashboardSpec, qc: QueryClient): Pr
       const inline = !w.path && w.query?.kind === 'analysis' ? w.query.spec : null;
       if (!w.insight?.show || w.type !== 'analysis' || !(w.path || inline)) return w;
       try {
-        const file: AnalysisSpec = inline ?? (await qc.fetchQuery({ queryKey: ["file", w.path], queryFn: () => readJsonFile<AnalysisSpec>(w.path!), staleTime: 60_000 }));
+        const file: AnalysisSpec = inline ?? (await qc.fetchQuery({ queryKey: ["file", w.path], queryFn: () => readWidgetFile<AnalysisSpec>(w.path!), staleTime: 60_000 }));
         if (file.kind !== 'analysis') return w;
         const meta = await qc.fetchQuery({ queryKey: ['cube', file.catalog, file.cube], queryFn: () => olapApi.cube(file.catalog, file.cube), staleTime: 10 * 60_000 });
         return { ...w, insight: { ...w.insight, unit: rowsUnit(file, meta) } };

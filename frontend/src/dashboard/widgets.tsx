@@ -6,7 +6,7 @@ import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/anal
 import { buildMdx } from '@studio/common/lib/mdx';
 import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
 import { olapApi } from '@studio/common/lib/api';
-import { readJsonFile } from '@studio/common/lib/repo';
+import { NoQuickSettings, readWidgetFile } from './prptReports';
 import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, MetaQueryResult, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import type { PivotHeaderCell } from '@studio/common/lib/pivot';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
@@ -35,7 +35,7 @@ import { DatasetBadge } from './DatasetBadge';
 import { reportToXlsx } from '@studio/common/lib/xlsx';
 
 export function useSpecFile<T>(path?: string) {
-  return useQuery({ queryKey: ['file', path], queryFn: () => readJsonFile<T>(path!), enabled: !!path, staleTime: 5 * 60_000 });
+  return useQuery({ queryKey: ['file', path], queryFn: () => readWidgetFile<T>(path!), enabled: !!path, staleTime: 5 * 60_000, retry: (n, e) => !(e instanceof NoQuickSettings) && n < 3 });
 }
 
 /**
@@ -408,6 +408,8 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
   useReportFreshness(widget.id, res.updatedAt);
   if (!hasData(widget)) return <Centered>Choose a saved report in this widget’s settings.</Centered>;
   if (inline && res.error && isNoAccess(res.error)) return <Centered>{noAccessText(res.error)}</Centered>;
+  // a .prpt changed in Designer has no table to show here (CWBA-706)
+  if (file.error instanceof NoQuickSettings) return <Centered>{file.error.message}</Centered>;
   if (file.error || res.error) return <ErrorBox error={file.error ?? res.error} />;
   if (!file.data || !res.data) return <Centered><Spinner label="Loading…" /></Centered>;
   const aggregated = reportAggregates(file.data);
