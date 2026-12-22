@@ -576,7 +576,9 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       {onButton && pendingNames.length > 0 && <ApplyBar count={pendingNames.length} onApply={applyPending} onReset={() => setPending({})} />}
 
       {(spec.pages.length > 1 || edit) && (
-        <div role="tablist" aria-label={t('pages.label')} className="no-print flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-3">
+        <div className="no-print flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-3">
+          {/* Only the page tabs are in the tablist; the page actions sit beside it (CWBA-750: aria-required-children). */}
+          <div role="tablist" aria-label={t('pages.label')} className="flex items-center gap-1">
           {spec.pages.map((p) =>
             renaming === p.id ? (
               <input key={p.id} autoFocus defaultValue={p.title} aria-label={t('pages.name')} className="my-1 h-7 w-40 rounded border border-accent bg-surface px-1.5 text-sm outline-none"
@@ -594,6 +596,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
               </button>
             ),
           )}
+          </div>
           {edit && (
             <>
               <Menu
