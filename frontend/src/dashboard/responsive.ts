@@ -1,3 +1,4 @@
+import { dashboardTexts as t } from '../i18n/dashboard';
 import type { DashboardBreakpoint, DashboardLayoutItem, DashboardPage, DashboardSpec } from '@studio/common/lib/types';
 
 /**
@@ -12,7 +13,8 @@ export const COLS: Record<DashboardBreakpoint, number> = { lg: 12, md: 6, sm: 2 
 /** The width the edit-mode device toggle previews each device at, in px (desktop: the full width). */
 export const DEVICE_WIDTH: Record<DashboardBreakpoint, number | null> = { lg: null, md: 768, sm: 390 };
 
-export const DEVICE_LABEL: Record<DashboardBreakpoint, string> = { lg: 'Desktop', md: 'Tablet', sm: 'Phone' };
+/** Device names, in the current language. */
+export const DEVICE_LABEL: Record<DashboardBreakpoint, () => string> = { lg: () => t('device.lg'), md: () => t('device.md'), sm: () => t('device.sm') };
 
 /** The device a dashboard this wide shows: phone under 600 px, tablet under 1000 px, else desktop. */
 export function breakpointFor(width: number): DashboardBreakpoint {

@@ -33,6 +33,8 @@ import { hasData, inlineChartRunner, isNoAccess, useInlineTable, noAccessText } 
 import { CHART_POINTS, drawingSpec, orderedDimensions, useModelChart } from './modelChart';
 import { DatasetBadge } from './DatasetBadge';
 import { reportToXlsx } from '@studio/common/lib/xlsx';
+import { currentLocale } from '@studio/common/lib/i18n';
+import { widgetsTexts as t } from '../i18n/widgets';
 
 export function useSpecFile<T>(path?: string) {
   return useQuery({ queryKey: ['file', path], queryFn: () => readWidgetFile<T>(path!), enabled: !!path, staleTime: 5 * 60_000, retry: (n, e) => !(e instanceof NoQuickSettings) && n < 3 });
@@ -137,7 +139,7 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
   useReportFreshness(widget.id, res.updatedAt);
   if (!chart) return null;
   if (res.error) return isNoAccess(res.error) ? <Centered>{noAccessText(res.error)}</Centered> : <ErrorBox error={res.error} />;
-  if (!res.model) return <Centered><Spinner label="Loading…" /></Centered>;
+  if (!res.model) return <Centered><Spinner label={t('loading')} /></Centered>;
   const x = orderedDimensions(chart)[0];
   return (
     <div className={cx('relative flex h-full flex-col', res.loading && 'opacity-60')}>
@@ -155,7 +157,7 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
           onPoint={(cell) => cell?.caption && widget.linkParameter && linkToggle(widget, params, setParam, { u: cell.caption, c: cell.caption })}
         />
       </div>
-      {res.truncated && <p className="px-2 pb-1 text-[11px] text-ink-soft">Showing the first {CHART_POINTS.toLocaleString()} points; filter it to see the rest.</p>}
+      {res.truncated && <p className="px-2 pb-1 text-[11px] text-ink-soft">{t('widget.chartPoints', { count: CHART_POINTS })}</p>}
       {linked$.panel}
     </div>
   );
@@ -192,11 +194,11 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   // kept stable, so a re-render doesn't redraw the chart (and drop a brushed area)
   const fileOptions = file.data?.options;
   const options = useMemo(() => (fileOptions ? { ...fileOptions, legend: fileOptions.legend === 'right' ? ('bottom' as const) : fileOptions.legend } : undefined), [fileOptions]);
-  if (!hasData(widget)) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
+  if (!hasData(widget)) return <Centered>{t('widget.chooseAnalysis')}</Centered>;
   if (widget.query && meta.error && isNoAccess(meta.error)) return <Centered>{noAccessText(meta.error)}</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
   if (res.buildError || res.queryError) return <ErrorBox error={res.buildError ?? res.queryError} />;
-  if (!res.model || !file.data) return <Centered><Spinner label="Loading…" /></Centered>;
+  if (!res.model || !file.data) return <Centered><Spinner label={t('loading')} /></Centered>;
   // the comparison window beside the period's numbers (CWBA-147): periods on the rows are matched by position
   const onAxis = (axis: { hierarchy: string }[] | undefined) => !!timeHierarchy && (axis ?? []).some((l) => l.hierarchy === timeHierarchy);
   const model =
@@ -216,7 +218,7 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
           const members = cells.flatMap((c) => (c.member ? [c.member] : []));
           const v = selectionValue(members, dateFormatOf);
           if (v) setParam(link, v, widget.id);
-          else toast(`That selects ${members.length.toLocaleString()} points. Select at most ${MAX_SELECTED} at a time, or a range of periods.`, 'error');
+          else toast(t('widget.tooMany', { count: members.length, max: MAX_SELECTED }), 'error');
         }
       }
     : undefined;
@@ -228,14 +230,14 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
     if (m && widget.clickOpen?.path) items.push({ label: linkLabel(widget.clickOpen, m.c), icon: <ExternalLink size={14} />, onSelect: () => linked$.open(widget.clickOpen!, memberValue(m)) });
     if (m && link) {
       const on = linked.length === 1 && sameValue(linked[0], memberValue(m));
-      items.push({ label: on ? `Clear the filter on ${m.c}` : `Filter the dashboard by ${m.c}`, icon: <Filter size={14} />, onSelect: () => linkToggle(widget, params, setParam, memberValue(m)) });
+      items.push({ label: on ? t('widget.clearFilterOn', { member: m.c }) : t('widget.filterBy', { member: m.c }), icon: <Filter size={14} />, onSelect: () => linkToggle(widget, params, setParam, memberValue(m)) });
     }
     const next = cell && m ? nextLevel(meta.data, cell.level.level) : null;
-    if (cell && m && next) items.push({ label: `Drill down to ${next.caption}`, hint: m.c, icon: <ChevronsDown size={14} />, onSelect: () => setSteps((s) => [...s, { from: cell.level, member: { u: m.u, c: m.c }, to: next }]) });
+    if (cell && m && next) items.push({ label: t('widget.drillTo', { level: next.caption }), hint: m.c, icon: <ChevronsDown size={14} />, onSelect: () => setSteps((s) => [...s, { from: cell.level, member: { u: m.u, c: m.c }, to: next }]) });
     const d = ref && res.effective && meta.data ? cellDetails(model, ref.rowIndex, ref.columnIndex, res.effective, meta.data) : null;
     if (d)
       items.push({
-        label: 'Show details',
+        label: t('widget.showDetails'),
         icon: <Rows3 size={14} />,
         onSelect: () => setDetails({ source: { kind: 'olap', catalog: file.data!.catalog, plan: d.plan, value: d.value, meta: meta.data! }, title: d.title, note: d.note }),
       });
@@ -249,7 +251,7 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   return (
     <div className="flex h-full flex-col" onMouseDownCapture={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}>
       {crumbs.length > 0 && (
-        <nav aria-label="Drill path" className="flex shrink-0 flex-wrap items-center gap-0.5 px-1 pb-1 text-xs">
+        <nav aria-label={t('widget.drillPath')} className="flex shrink-0 flex-wrap items-center gap-0.5 px-1 pb-1 text-xs">
           {crumbs.map((c, i) => (
             <span key={i} className="inline-flex items-center gap-0.5">
               {i > 0 && <ChevronRight size={12} className="text-ink-faint" />}
@@ -339,12 +341,12 @@ export function KpiWidget({ widget, params, refreshKey, time, compareParams }: W
     if (!cq.data) return null;
     return periodKpi(rowsFromCellSet(q.data), rowsFromCellSet(cq.data), kpi, compareLabel(time.compare));
   }, [q.data, cq.data, kpi, timed, time?.compare]);
-  if (!hasData(widget)) return <Centered>Choose a saved analysis in this widget’s settings.</Centered>;
+  if (!hasData(widget)) return <Centered>{t('widget.chooseAnalysis')}</Centered>;
   if (widget.query && meta.error && isNoAccess(meta.error)) return <Centered>{noAccessText(meta.error)}</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
   if (built && 'problem' in built) return <Centered>{built.problem}</Centered>;
   if (q.error || cq.error) return <ErrorBox error={q.error ?? cq.error} />;
-  if (!result) return <Centered><Spinner label="Loading…" /></Centered>;
+  if (!result) return <Centered><Spinner label={t('loading')} /></Centered>;
   return <KpiTile kpi={kpi} result={result} caption={kpi.label || meta.data?.measures.find((m) => m.uniqueName === kpi.measure)?.caption || ''} dim={q.isFetching || cq.isFetching} />;
 }
 
@@ -354,7 +356,7 @@ const STATUS_BAR = { good: 'bg-ok', warn: 'bg-[var(--hx-warning-fg,#b45309)]', b
 export function KpiTile({ kpi, result: r, caption, dim }: { kpi: KpiConfig; result: KpiResult; caption: string; dim?: boolean }) {
   const up = (r.delta ?? 0) > 0;
   const arrow = r.delta === null || r.delta === 0 ? '■' : up ? '▲' : '▼';
-  const pct = r.deltaPct === null ? '' : `${r.deltaPct > 0 ? '+' : ''}${r.deltaPct.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+  const pct = r.deltaPct === null ? '' : new Intl.NumberFormat(currentLocale(), { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(r.deltaPct / 100);
   const abs = r.delta === null ? '' : `${r.delta > 0 ? '+' : ''}${fmtNumber(r.delta)}`;
   const tone = r.status ? STATUS_CLS[r.status] : 'text-ink-soft';
   return (
@@ -364,7 +366,7 @@ export function KpiTile({ kpi, result: r, caption, dim }: { kpi: KpiConfig; resu
       <div className="text-3xl font-semibold tabular-nums text-ink" data-kpi-value>{r.formatted}</div>
       {r.compare && (
         <div className={cx('text-xs tabular-nums', tone)} data-kpi-delta>
-          {arrow} {pct || abs} {pct && abs ? <span className="text-ink-soft">({abs})</span> : null} <span className="text-ink-soft">vs {r.compare.label} ({r.compare.formatted})</span>
+          {arrow} {pct || abs} {pct && abs ? <span className="text-ink-soft">({abs})</span> : null} <span className="text-ink-soft">{t('kpi.vs', { label: r.compare.label, value: r.compare.formatted })}</span>
         </div>
       )}
       {kpi.sparkline && r.spark.length > 1 && <Sparkline values={r.spark} className={r.status ? tone : 'text-accent'} />}
@@ -378,7 +380,7 @@ function Sparkline({ values, className }: { values: number[]; className?: string
   const span = max - min || 1;
   const pts = values.map((v, i) => `${((i / (values.length - 1)) * 100).toFixed(2)},${(28 - ((v - min) / span) * 26).toFixed(2)}`).join(' ');
   return (
-    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className={cx('h-8 w-full', className)} role="img" aria-label={`Trend over the last ${values.length} periods`}>
+    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className={cx('h-8 w-full', className)} role="img" aria-label={t('kpi.trend', { count: values.length })}>
       <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
     </svg>
   );
@@ -406,12 +408,12 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
   const [details, setDetails] = useState<{ spec: ReportSpec; title: string; note?: string } | null>(null);
   useRefetchOn(refreshKey, res.refetch);
   useReportFreshness(widget.id, res.updatedAt);
-  if (!hasData(widget)) return <Centered>Choose a saved report in this widget’s settings.</Centered>;
+  if (!hasData(widget)) return <Centered>{t('widget.chooseReport')}</Centered>;
   if (inline && res.error && isNoAccess(res.error)) return <Centered>{noAccessText(res.error)}</Centered>;
   // a .prpt changed in Designer has no table to show here (CWBA-706)
   if (file.error instanceof NoQuickSettings) return <Centered>{file.error.message}</Centered>;
   if (file.error || res.error) return <ErrorBox error={file.error ?? res.error} />;
-  if (!file.data || !res.data) return <Centered><Spinner label="Loading…" /></Centered>;
+  if (!file.data || !res.data) return <Centered><Spinner label={t('loading')} /></Centered>;
   const aggregated = reportAggregates(file.data);
   return (
     <div className={cx('relative h-full overflow-auto', res.loading && 'opacity-60')}>
@@ -428,11 +430,11 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
                 const lv = widget.clickOpen?.path ? clickValue(c, v) : null;
                 if (lv) items.push({ label: linkLabel(widget.clickOpen!, lv.c), icon: <ExternalLink size={14} />, onSelect: () => linked$.open(widget.clickOpen!, lv) });
                 const pv = widget.linkParameter ? clickValue(c, v) : null;
-                if (pv) items.push({ label: `Filter the dashboard by ${pv.c}`, icon: <Filter size={14} />, onSelect: () => linkToggle(widget, params, setParam, pv) });
+                if (pv) items.push({ label: t('widget.filterBy', { member: pv.c }), icon: <Filter size={14} />, onSelect: () => linkToggle(widget, params, setParam, pv) });
                 const raw = line.rawIndex !== undefined ? res.data?.rows[line.rawIndex] : undefined;
                 if (aggregated && raw) {
                   const d = reportDetailSpec(file.data!, raw, extra);
-                  items.push({ label: 'Show the rows behind this line', icon: <Rows3 size={14} />, onSelect: () => setDetails({ spec: d.spec, title: d.title, note: d.loose ? 'empty values are not matched' : undefined }) });
+                  items.push({ label: t('widget.rowsBehind'), icon: <Rows3 size={14} />, onSelect: () => setDetails({ spec: d.spec, title: d.title, note: d.loose ? t('widget.emptyNotMatched') : undefined }) });
                 }
                 if (items.length === 1) items[0].onSelect?.();
                 else if (items.length) setMenu({ items, at: { x: e.clientX, y: e.clientY } });
@@ -458,14 +460,14 @@ function TablePager({ rows, page, setPage, truncated, badge, onDownload }: { row
   const to = Math.min(rows, (page + 1) * INLINE_PAGE);
   return (
     <div className="sticky bottom-0 flex items-center gap-2 border-t border-line bg-surface px-2 py-1 text-xs text-ink-soft" data-pager>
-      <span className="tabular-nums">Rows {from.toLocaleString()}–{to.toLocaleString()} of {rows.toLocaleString()}{truncated ? ' (more rows exist; the table shows the first ones)' : ''}</span>
+      <span className="tabular-nums">{t(truncated ? 'pager.rowsMore' : 'pager.rows', { from, to, total: rows })}</span>
       <span className="flex-1" />
       {/* the rows shown, with their number formats (CWBA-307); colours from rules stay on screen */}
-      {onDownload && <button className="rounded px-1.5 py-0.5 hover:bg-sunken" onClick={onDownload} title="Download these rows as Excel, with their number formats">Excel</button>}
+      {onDownload && <button className="rounded px-1.5 py-0.5 hover:bg-sunken" onClick={onDownload} title={t('pager.download')}>Excel</button>}
       {badge}
       {pages > 1 && <>
-      <button className="rounded px-1.5 py-0.5 hover:bg-sunken disabled:opacity-40" disabled={page <= 0} onClick={() => setPage(page - 1)} aria-label="Previous rows">‹ Previous</button>
-      <button className="rounded px-1.5 py-0.5 hover:bg-sunken disabled:opacity-40" disabled={page >= pages - 1} onClick={() => setPage(page + 1)} aria-label="Next rows">Next ›</button>
+      <button className="rounded px-1.5 py-0.5 hover:bg-sunken disabled:opacity-40" disabled={page <= 0} onClick={() => setPage(page - 1)} aria-label={t('pager.previousRows')}>{t('pager.previous')}</button>
+      <button className="rounded px-1.5 py-0.5 hover:bg-sunken disabled:opacity-40" disabled={page >= pages - 1} onClick={() => setPage(page + 1)} aria-label={t('pager.nextRows')}>{t('pager.next')}</button>
       </>}
     </div>
   );
@@ -477,14 +479,14 @@ function ComparisonFooter({ spec, current, previous, label }: { spec: ReportSpec
   if (!items.length) return null;
   return (
     <div className="sticky bottom-0 flex flex-wrap gap-x-4 gap-y-1 border-t border-line bg-surface px-2 py-1 text-xs text-ink-soft" data-comparison>
-      <span className="font-medium">vs {label}:</span>
+      <span className="font-medium">{t('pager.vs', { label })}</span>
       {items.map((x) => (
         <span key={x.caption}>
           {x.caption} {x.previousText}
-          {x.change !== null && <span className={cx('ml-1 tabular-nums', x.change >= 0 ? 'text-ok' : 'text-danger')}>({x.change >= 0 ? '+' : ''}{(x.change * 100).toFixed(1)}%)</span>}
+          {x.change !== null && <span className={cx('ml-1 tabular-nums', x.change >= 0 ? 'text-ok' : 'text-danger')}>({new Intl.NumberFormat(currentLocale(), { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: x.change >= 0 ? 'always' : 'auto' }).format(x.change)})</span>}
         </span>
       ))}
-      {(current.truncated || previous.truncated) && <span>(totals of the rows shown)</span>}
+      {(current.truncated || previous.truncated) && <span>{t('pager.totalsShown')}</span>}
     </div>
   );
 }
@@ -520,7 +522,7 @@ export function EmbedWidget({ widget, params, refreshKey }: WidgetProps) {
     const src = contentUrl(widget.path, contentQuery(widget.contentParams, params, definition.data), widget.hideContentPrompts);
     return <iframe key={refreshKey} title={widget.title} src={src} className="h-full w-full border-0" />;
   }
-  if (!widget.url?.trim()) return <Centered>Choose repository content or a web address in this widget’s settings.</Centered>;
+  if (!widget.url?.trim()) return <Centered>{t('widget.chooseContent')}</Centered>;
   if (!hosts) return <Centered><Spinner /></Centered>;
   const d = embedDecision(widget.url, hosts, window.location.origin);
   if (d.kind === 'blocked') return <Centered><span className="max-w-sm text-center">{d.reason}</span></Centered>;
@@ -566,7 +568,7 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
     if (next !== cur) setParam(p.parameter, next);
   }, [p, narrowed, offered, fresh, params, setParam]);
   const [text, setText] = useState('');
-  if (!p) return <Centered>Configure this filter in its settings.</Centered>;
+  if (!p) return <Centered>{t('widget.configureFilter')}</Centered>;
   if (isValueControl(p.control)) return <ValueControl prompt={p} value={params[p.parameter] ?? []} onChange={(v) => setParam(p.parameter, v)} label={widget.title} fallback={spec?.parameters.find((x) => x.name === p.parameter)?.defaults} />;
   const cur = params[p.parameter] ?? [];
   const has = (v: ParamValue) => cur.some((c) => sameValue(c, v));
@@ -578,26 +580,26 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
   const searchable = p.control !== 'text' && (!!values.data?.truncated || results.length > 12 || !!search);
   const searchBox = searchable && (
     <div className="px-2 pt-2">
-      <input className={inputCls} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…" aria-label={`Search ${widget.title}`} />
-      {(hidden > 0 || values.data?.truncated) && <p className="mt-1 text-[11px] text-ink-faint">Showing {list.length}{values.data?.truncated ? '+' : ` of ${list.length + hidden}`}. Type to narrow.</p>}
-      {!!needle && !results.length && <p className="mt-1 text-[11px] text-ink-faint">No values contain “{needle}”.</p>}
+      <input className={inputCls} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('widget.search')} aria-label={t('widget.searchIn', { title: widget.title })} />
+      {(hidden > 0 || values.data?.truncated) && <p className="mt-1 text-[11px] text-ink-faint">{values.data?.truncated ? t('widget.showingMore', { shown: list.length }) : t('widget.showingOf', { shown: list.length, total: list.length + hidden })}</p>}
+      {!!needle && !results.length && <p className="mt-1 text-[11px] text-ink-faint">{t('widget.noValues', { needle })}</p>}
     </div>
   );
   const body = ((): React.ReactNode => { switch (p.control) {
     case 'text':
       return (
         <form className="flex h-full items-start gap-2 p-2" onSubmit={(e) => { e.preventDefault(); setParam(p.parameter, text ? [{ u: text, c: text }] : []); }}>
-          <input className={inputCls} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type and press Enter" aria-label={widget.title} />
+          <input className={inputCls} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('widget.typeEnter')} aria-label={widget.title} />
         </form>
       );
     case 'dropdown':
       return (
         <div className="p-2">
           {p.multi ? (
-            <Menu items={[{ label: 'All', checked: !cur.length, onSelect: () => setParam(p.parameter, []) }, { separator: true }, ...list.map((v) => ({ label: v.c, checked: has(v), onSelect: () => pick(v) }))]} trigger={<button className={cx(inputCls, 'truncate text-left')}>{cur.length ? cur.map((c) => c.c).join(', ') : 'All'}</button>} />
+            <Menu items={[{ label: t('all'), checked: !cur.length, onSelect: () => setParam(p.parameter, []) }, { separator: true }, ...list.map((v) => ({ label: v.c, checked: has(v), onSelect: () => pick(v) }))]} trigger={<button className={cx(inputCls, 'truncate text-left')}>{cur.length ? cur.map((c) => c.c).join(', ') : t('all')}</button>} />
           ) : (
             <select className={inputCls} value={cur[0]?.u ?? ''} onChange={(e) => { const v = list.find((x) => x.u === e.target.value); setParam(p.parameter, v ? [v] : []); }} aria-label={widget.title}>
-              <option value="">All</option>
+              <option value="">{t('all')}</option>
               {list.map((v) => <option key={v.u} value={v.u}>{v.c}</option>)}
             </select>
           )}
@@ -606,7 +608,7 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
     case 'buttons':
       return (
         <div className="flex h-full flex-wrap content-start gap-1.5 overflow-auto p-2">
-          <button className={cx('rounded-full border px-3 py-1 text-xs font-medium', !cur.length ? 'border-accent bg-accent text-white' : 'border-line hover:bg-sunken')} onClick={() => setParam(p.parameter, [])}>All</button>
+          <button className={cx('rounded-full border px-3 py-1 text-xs font-medium', !cur.length ? 'border-accent bg-accent text-white' : 'border-line hover:bg-sunken')} onClick={() => setParam(p.parameter, [])}>{t('all')}</button>
           {list.map((v) => <button key={v.u} className={cx('rounded-full border px-3 py-1 text-xs font-medium', has(v) ? 'border-accent bg-accent text-white' : 'border-line hover:bg-sunken')} onClick={() => pick(v)}>{v.c}</button>)}
         </div>
       );
@@ -614,7 +616,7 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
       return (
         <div className="h-full overflow-auto p-2">
           {(p.control === 'radio' || !p.multi) && (
-            <label className="flex cursor-pointer items-center gap-2 py-0.5 text-sm"><input type={p.multi ? 'checkbox' : 'radio'} name={widget.id} checked={!cur.length} onChange={() => setParam(p.parameter, [])} /> All</label>
+            <label className="flex cursor-pointer items-center gap-2 py-0.5 text-sm"><input type={p.multi ? 'checkbox' : 'radio'} name={widget.id} checked={!cur.length} onChange={() => setParam(p.parameter, [])} /> {t('all')}</label>
           )}
           {list.map((v) => (
             <label key={v.u} className="flex cursor-pointer items-center gap-2 py-0.5 text-sm">

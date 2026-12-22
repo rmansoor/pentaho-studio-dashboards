@@ -2,6 +2,7 @@ import { CONTEXT, postJson } from '@studio/common/lib/api';
 import { readJsonFile } from '@studio/common/lib/repo';
 import type { ReportSpec } from '@studio/common/lib/types';
 import { reportExec } from '@studio/common/report/reportModel';
+import { en, buildersTexts as t } from '../i18n/builders';
 
 /**
  * Report widgets on Report Designer files (CWBA-706). A .prpt made by Quick keeps its Quick settings inside; Studio
@@ -14,12 +15,11 @@ const QUICK = `${CONTEXT}/plugin/studio-reporting/api/designer/quick`;
 export const isPrpt = (path: string | undefined | null) => !!path && /\.prpt$/i.test(path);
 
 /** What a report widget says when its .prpt has no Quick settings it can use. */
-export const NO_QUICK_SETTINGS =
-  'This report was made or changed in Designer, so it can’t show as a table here. Show it with a Pentaho content widget instead.';
+export const NO_QUICK_SETTINGS = en.errors.noQuickSettings;
 
 export class NoQuickSettings extends Error {
   constructor() {
-    super(NO_QUICK_SETTINGS);
+    super(t('errors.noQuickSettings'));
     this.name = 'NoQuickSettings';
   }
 }
@@ -31,7 +31,7 @@ async function errorText(res: Response): Promise<string> {
   } catch {
     /* not JSON */
   }
-  return `The report couldn’t be read (${res.status})`;
+  return t('errors.reportUnreadable', { status: res.status });
 }
 
 /** A .prpt's Quick settings, as a report widget's spec. */

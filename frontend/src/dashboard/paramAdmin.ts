@@ -1,3 +1,4 @@
+import { buildersTexts as t } from '../i18n/builders';
 import type { DashboardParameter, DashboardSpec, DashboardWidget, ParamValue } from '@studio/common/lib/types';
 
 /**
@@ -41,33 +42,33 @@ export const isUnused = (u: ParamUsage) => !u.setBy.length && !u.listens.length 
 
 /** One line on where a parameter is used, for the dialog. */
 export function usageText(u: ParamUsage): string {
-  const titles = (ws: DashboardWidget[]) => ws.map((w) => `“${w.title}”`).join(', ');
+  const titles = (ws: DashboardWidget[]) => ws.map((w) => t('params.usage.quoted', { title: w.title })).join(', ');
   const parts = [
-    u.period && 'the dashboard period',
-    u.setBy.length && `set by ${titles(u.setBy)}`,
-    u.clicks.length && `set by clicking ${titles(u.clicks)}`,
-    u.listens.length && `filters ${titles(u.listens)}`,
-    u.passes.length && `passed on by ${titles(u.passes)}`,
-    u.shows.length && `shown in ${titles(u.shows)}`,
-    u.narrows.length && `narrows ${u.narrows.join(', ')}`,
+    u.period && t('params.usage.period'),
+    u.setBy.length && t('params.usage.setBy', { titles: titles(u.setBy) }),
+    u.clicks.length && t('params.usage.clicks', { titles: titles(u.clicks) }),
+    u.listens.length && t('params.usage.listens', { titles: titles(u.listens) }),
+    u.passes.length && t('params.usage.passes', { titles: titles(u.passes) }),
+    u.shows.length && t('params.usage.shows', { titles: titles(u.shows) }),
+    u.narrows.length && t('params.usage.narrows', { names: u.narrows.join(', ') }),
   ].filter(Boolean);
-  return parts.length ? parts.join('; ') : 'Not used';
+  return parts.length ? parts.join(t('params.usage.separator')) : t('params.usage.notUsed');
 }
 
 const NAME = /^[A-Za-z_][\w-]{0,63}$/;
 
 /** Why a parameter can't take this name, or null when it can. */
 export function nameProblem(spec: DashboardSpec, name: string, current?: string): string | null {
-  if (!NAME.test(name)) return 'Use letters, digits, - or _, starting with a letter (no spaces).';
-  if (spec.parameters.some((p) => p.name !== current && p.name.toLowerCase() === name.toLowerCase())) return 'Another parameter has this name.';
+  if (!NAME.test(name)) return t('params.badName');
+  if (spec.parameters.some((p) => p.name !== current && p.name.toLowerCase() === name.toLowerCase())) return t('params.taken');
   return null;
 }
 
 /** A rename's problem: what-if values are named inside analyses' formulas, which the dashboard can't rewrite. */
 export function renameProblem(spec: DashboardSpec, from: string, to: string): string | null {
   const p = spec.parameters.find((x) => x.name === from);
-  if (!p) return 'No such parameter.';
-  if (p.type === 'scenario') return 'What-if values are named in analyses’ formulas (Param("…")), so they keep their name.';
+  if (!p) return t('params.noSuch');
+  if (p.type === 'scenario') return t('params.scenarioName');
   return nameProblem(spec, to, from);
 }
 

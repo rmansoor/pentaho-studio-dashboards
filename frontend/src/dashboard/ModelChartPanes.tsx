@@ -9,9 +9,9 @@ import { AGGS, CHART_POINTS, drawingSpec, measureKey, modelChartMeasures, setEnc
 import type { ModelField } from './tableSpec';
 import { modelShape } from './fieldStart';
 import { SuggestedViews } from './SuggestedViews';
+import { buildersTexts as t, textOr } from '../i18n/builders';
 
 const sel = cx(inputCls, 'h-8 text-sm');
-const AGG_LABEL: Record<string, string> = { SUM: 'Sum', AVERAGE: 'Average', COUNT: 'Count', COUNT_DISTINCT: 'Count distinct', MINIMUM: 'Minimum', MAXIMUM: 'Maximum' };
 
 /** The chart's preview: the server's grouped query as the user (row-level security in it), drawn as the widget will be. */
 export function ChartPreview({ chart }: { chart: ModelChartSpec }) {
@@ -19,8 +19,8 @@ export function ChartPreview({ chart }: { chart: ModelChartSpec }) {
   return (
     <>
       <div className="flex items-center gap-2 px-2 py-1 text-xs text-ink-soft">
-        {res.loading && <Spinner label="Running…" />}
-        {!res.loading && res.data && <span className="tabular-nums">{res.data.rows.length.toLocaleString()} groups · run as you{res.truncated ? ` · cut at ${CHART_POINTS.toLocaleString()} points` : ''}</span>}
+        {res.loading && <Spinner label={t('common.running')} />}
+        {!res.loading && res.data && <span className="tabular-nums">{res.truncated ? t('chart.groupsCut', { count: res.data.rows.length, points: CHART_POINTS }) : t('chart.groups', { count: res.data.rows.length })}</span>}
       </div>
       <div className={cx('relative min-h-0 flex-1 p-2', res.loading && 'opacity-60')}>
         {res.error ? (
@@ -28,7 +28,7 @@ export function ChartPreview({ chart }: { chart: ModelChartSpec }) {
         ) : res.model ? (
           <AnalysisView compact model={res.model} view={chart.view} options={drawingSpec(chart).options} />
         ) : (
-          !res.loading && <p className="text-sm text-ink-soft">Choose an x axis and a measure.</p>
+          !res.loading && <p className="text-sm text-ink-soft">{t('chart.chooseAxis')}</p>
         )}
       </div>
     </>
@@ -42,69 +42,69 @@ export function ChartSettings({ chart, setChart, fields }: { chart: ModelChartSp
   const set = (o: Partial<ModelChartSpec['options']>) => setChart({ ...chart, options: { ...chart.options, ...o } });
   return (
     <>
-      <section className="space-y-2" aria-label="Encoding">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Chart</h3>
-        <label className="block text-xs">X axis
-          <select className={sel} aria-label="X axis" value={chart.encoding.x ?? ''} onChange={(e) => setChart(setEncoding(chart, 'x', byId(e.target.value)))}>
-            <option value="" disabled>Choose a field…</option>
+      <section className="space-y-2" aria-label={t('chart.encoding')}>
+        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('common.chart')}</h3>
+        <label className="block text-xs">{t('chart.xAxis')}
+          <select className={sel} aria-label={t('chart.xAxis')} value={chart.encoding.x ?? ''} onChange={(e) => setChart(setEncoding(chart, 'x', byId(e.target.value)))}>
+            <option value="" disabled>{t('chart.chooseField')}</option>
             {fieldOptions}
           </select>
         </label>
-        <label className="block text-xs">Colour by
-          <select className={sel} aria-label="Colour by" value={chart.encoding.color ?? ''} onChange={(e) => setChart(setEncoding(chart, 'color', byId(e.target.value)))}>
-            <option value="">Nothing (one colour per measure)</option>
+        <label className="block text-xs">{t('chart.colourBy')}
+          <select className={sel} aria-label={t('chart.colourBy')} value={chart.encoding.color ?? ''} onChange={(e) => setChart(setEncoding(chart, 'color', byId(e.target.value)))}>
+            <option value="">{t('chart.colourNothing')}</option>
             {fieldOptions}
           </select>
         </label>
-        <div className="text-xs">Y axis (measures)</div>
+        <div className="text-xs">{t('chart.yAxis')}</div>
         <ul className="space-y-1">
           {chart.measures.map((m, i) => (
             <li key={measureKey(m) + i} className="flex items-center gap-1">
               <span className="min-w-0 flex-1 truncate text-sm">{m.caption}</span>
               <span className="w-32 shrink-0">
-                <select className={cx(inputCls, 'h-7 text-xs')} aria-label={`Aggregation of ${m.caption}`} value={m.agg} onChange={(e) => setChart({ ...chart, measures: chart.measures.map((x, j) => (j === i ? { ...x, agg: e.target.value as typeof m.agg } : x)) })}>
-                  {AGGS.filter((a) => /NUMERIC|NUMBER|INTEGER|DECIMAL|DOUBLE|FLOAT/i.test(m.dataType) || a.startsWith('COUNT') || a === 'MINIMUM' || a === 'MAXIMUM').map((a) => <option key={a} value={a}>{AGG_LABEL[a]}</option>)}
+                <select className={cx(inputCls, 'h-7 text-xs')} aria-label={t('chart.aggregationOf', { name: m.caption })} value={m.agg} onChange={(e) => setChart({ ...chart, measures: chart.measures.map((x, j) => (j === i ? { ...x, agg: e.target.value as typeof m.agg } : x)) })}>
+                  {AGGS.filter((a) => /NUMERIC|NUMBER|INTEGER|DECIMAL|DOUBLE|FLOAT/i.test(m.dataType) || a.startsWith('COUNT') || a === 'MINIMUM' || a === 'MAXIMUM').map((a) => <option key={a} value={a}>{textOr(`common.agg.${a}`, a)}</option>)}
                 </select>
               </span>
-              <button type="button" className="rounded p-1 text-ink-soft hover:bg-sunken" aria-label={`Remove ${m.caption}`} onClick={() => setChart({ ...chart, measures: chart.measures.filter((_, j) => j !== i) })}><X size={12} /></button>
+              <button type="button" className="rounded p-1 text-ink-soft hover:bg-sunken" aria-label={t('table.removeName', { name: m.caption })} onClick={() => setChart({ ...chart, measures: chart.measures.filter((_, j) => j !== i) })}><X size={12} /></button>
             </li>
           ))}
         </ul>
-        <select className={cx(inputCls, 'h-7 text-xs')} aria-label="Add a measure" value="" onChange={(e) => { const f = byId(e.target.value); if (f && chart.measures.length < 10) setChart({ ...chart, measures: [...chart.measures, { column: f.id, category: f.categoryId, caption: f.name, dataType: f.dataType, agg: /NUMERIC|NUMBER|INTEGER|DECIMAL|DOUBLE|FLOAT/i.test(f.dataType) ? 'SUM' : 'COUNT' }] }); }}>
-          <option value="">+ Add a measure…</option>
+        <select className={cx(inputCls, 'h-7 text-xs')} aria-label={t('chart.addMeasure')} value="" onChange={(e) => { const f = byId(e.target.value); if (f && chart.measures.length < 10) setChart({ ...chart, measures: [...chart.measures, { column: f.id, category: f.categoryId, caption: f.name, dataType: f.dataType, agg: /NUMERIC|NUMBER|INTEGER|DECIMAL|DOUBLE|FLOAT/i.test(f.dataType) ? 'SUM' : 'COUNT' }] }); }}>
+          <option value="">{t('chart.addMeasureOption')}</option>
           {fieldOptions}
         </select>
       </section>
-      <section className="space-y-2" aria-label="Look">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Look</h3>
+      <section className="space-y-2" aria-label={t('chart.look')}>
+        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('chart.look')}</h3>
         <SuggestedViews shape={modelShape(chart)} current={chart.view} onPick={(view) => setChart({ ...chart, view })} />
-        <label className="block text-xs">Chart type
+        <label className="block text-xs">{t('chart.chartType')}
           <ChartTypeSelect<ChartType> className={sel} value={chart.view} measures={modelChartMeasures(chart)} onChange={(view) => setChart({ ...chart, view })} />
         </label>
-        <label className="block text-xs">Colours
-          <select className={sel} aria-label="Colours" value={chart.options.palette} onChange={(e) => set({ palette: e.target.value })}>
-            {Object.keys(PALETTES).map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}
+        <label className="block text-xs">{t('chart.colours')}
+          <select className={sel} aria-label={t('chart.colours')} value={chart.options.palette} onChange={(e) => set({ palette: e.target.value })}>
+            {Object.keys(PALETTES).map((p) => <option key={p} value={p}>{textOr(`chart.palette.${p}`, p[0].toUpperCase() + p.slice(1))}</option>)}
           </select>
         </label>
-        <label className="block text-xs">Legend
-          <select className={sel} aria-label="Legend" value={chart.options.legend} onChange={(e) => set({ legend: e.target.value as ModelChartSpec['options']['legend'] })}>
-            <option value="top">Top</option><option value="right">Right</option><option value="bottom">Bottom</option><option value="none">None</option>
+        <label className="block text-xs">{t('chart.legend')}
+          <select className={sel} aria-label={t('chart.legend')} value={chart.options.legend} onChange={(e) => set({ legend: e.target.value as ModelChartSpec['options']['legend'] })}>
+            <option value="top">{t('chart.top')}</option><option value="right">{t('chart.right')}</option><option value="bottom">{t('chart.bottom')}</option><option value="none">{t('chart.none')}</option>
           </select>
         </label>
-        <Toggle checked={chart.options.dataLabels} onChange={(dataLabels) => set({ dataLabels })} label="Show values on the chart" />
+        <Toggle checked={chart.options.dataLabels} onChange={(dataLabels) => set({ dataLabels })} label={t('chart.showValues')} />
       </section>
       {chart.filters.length > 0 && (
-        <section className="space-y-1" aria-label="Filters">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Filters</h3>
+        <section className="space-y-1" aria-label={t('table.filters')}>
+          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('table.filters')}</h3>
           {chart.filters.map((f) => (
             <div key={f.id} className="flex items-center gap-1 text-xs">
-              <span className="min-w-0 flex-1 truncate">{f.caption}: {f.values.join(', ') || f.op.toLowerCase()}</span>
-              <button type="button" className="rounded p-1 text-ink-soft hover:bg-sunken" aria-label={`Remove the filter on ${f.caption}`} onClick={() => setChart({ ...chart, filters: chart.filters.filter((x) => x.id !== f.id) })}><X size={12} /></button>
+              <span className="min-w-0 flex-1 truncate">{f.caption}: {f.values.join(', ') || textOr(`common.op.${f.op}`, f.op.toLowerCase())}</span>
+              <button type="button" className="rounded p-1 text-ink-soft hover:bg-sunken" aria-label={t('table.removeFilter', { name: f.caption })} onClick={() => setChart({ ...chart, filters: chart.filters.filter((x) => x.id !== f.id) })}><X size={12} /></button>
             </div>
           ))}
         </section>
       )}
-      <p className="text-xs text-ink-soft">Add filters in Table; they carry over. The dashboard’s own filters are connected in the widget’s Settings.</p>
+      <p className="text-xs text-ink-soft">{t('chart.modelHint')}</p>
     </>
   );
 }

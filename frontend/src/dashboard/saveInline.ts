@@ -5,6 +5,7 @@ import { createPrptReport, quickReportsArePrpt, readWidgetFile } from './prptRep
 import { reportExec } from '@studio/common/report/reportModel';
 import type { AnalysisSpec, InlineQuery, ReportSpec } from '@studio/common/lib/types';
 import { inlineOk } from './inline';
+import { buildersTexts as t } from '../i18n/builders';
 
 /**
  * Moving a widget between the dashboard and a file (CWBA-301). "Save as file" writes the inline definition as an
@@ -35,12 +36,12 @@ const realDeps: SaveDeps = { canWrite, exists, write: saveFile, cube: olapApi.cu
 
 /** Saves an inline definition as a new file, with what the server needs to run it (schedules, PDF). Never overwrites. */
 export async function saveInlineAs(q: InlineQuery, path: string, title: string, deps: SaveDeps = realDeps): Promise<string> {
-  if (q.kind === 'chart') throw new Error('Charts on a dataset or model are kept in the dashboard; they have no file of their own yet.');
+  if (q.kind === 'chart') throw new Error(t('errors.chartNoFile'));
   const ext = extOf(q, q.kind === 'report' && (await deps.quickPrpt()));
   const file = path.toLowerCase().endsWith(`.${ext}`) ? path : `${path.replace(/\.[a-z0-9]+$/i, '')}.${ext}`;
   const folder = file.slice(0, file.lastIndexOf('/')) || '/';
-  if (!(await deps.canWrite(folder))) throw new Error('You can’t save files in that folder. Choose one you can write to, such as your home folder.');
-  if (await deps.exists(file)) throw new Error(`There’s already a file named ${file.split('/').pop()} there. Choose another name.`);
+  if (!(await deps.canWrite(folder))) throw new Error(t('errors.cantWrite'));
+  if (await deps.exists(file)) throw new Error(t('errors.exists', { name: file.split('/').pop() }));
   if (ext === 'prpt') return deps.createPrpt(file, { ...(q.spec as ReportSpec), title });
   let content: AnalysisSpec | ReportSpec;
   if (q.kind === 'report') {
@@ -62,11 +63,11 @@ export function copyProblem(kind: 'analysis' | 'report', spec: unknown): string 
   const q = { kind, spec };
   if (kind === 'report') {
     const r = spec as Partial<ReportSpec> | null;
-    if (r?.source) return 'This report runs its own SQL or OLAP query, so it can’t be copied into the dashboard.';
-    if (r?.columns?.some((c) => c.calc)) return 'This report has calculated columns, which dashboard tables don’t have yet.';
-    if (r?.options?.layout === 'crosstab') return 'This report is a crosstab, which dashboard tables don’t have yet.';
+    if (r?.source) return t('errors.ownQuery');
+    if (r?.columns?.some((c) => c.calc)) return t('errors.calculated');
+    if (r?.options?.layout === 'crosstab') return t('errors.crosstab');
   }
-  return inlineOk(q) ? null : 'This file couldn’t be read as a table or chart.';
+  return inlineOk(q) ? null : t('errors.notTableOrChart');
 }
 
 /** The file's definition, copied into the dashboard (without the file's server snapshot, which the copy doesn't use). */

@@ -1,5 +1,6 @@
 import type { AnalysisSpec, ChartType, LevelField, MeasureField, OlapFilter, ParamValue, TrendType } from '@studio/common/lib/types';
 import { all, attr, kid, kids, parseXml, splitLevel, text } from './xml';
+import { dashboardTexts as t } from '../../i18n/dashboard';
 
 /**
  * Analyzer report (.xanalyzer) → Studio analysis (.xview) (CWBA-144). Carries the cube, row and column levels,
@@ -44,7 +45,7 @@ const levelField = (level: string, sort?: string | null, subtotal?: boolean): Le
 export function convertXanalyzer(xml: string, title: string): ConvertedAnalysis {
   const doc = parseXml(xml);
   const report = all(doc, 'report')[0];
-  if (!report) throw new Error('Not an Analyzer report (no <report>).');
+  if (!report) throw new Error(t('importer.notAnalyzer'));
   const notes: string[] = [];
   const catalog = attr(report, 'catalog') ?? '';
   const cube = attr(report, 'cube') ?? '';
@@ -78,7 +79,7 @@ export function convertXanalyzer(xml: string, title: string): ConvertedAnalysis 
     } else if (type === 'EXPRESSION') {
       const expression = text(m, 'expression');
       if (expression) measures.push({ id, kind: 'calc', caption: label(m) ?? `Calculated ${i + 1}`, expression });
-      else notes.push(`A calculated measure without an expression was skipped.`);
+      else notes.push(t('importer.calcSkipped'));
     } else {
       notes.push(`“${caption}”: measure type ${type} isn’t supported and was skipped.`);
     }
@@ -91,7 +92,7 @@ export function convertXanalyzer(xml: string, title: string): ConvertedAnalysis 
       .map(({ a }) => levelField(attr(a, 'formula') ?? '', attr(a, 'sortOrderEnum'), attr(a, 'showSubtotal') === 'true'));
   const rows = attrs('rowAttributes');
   const columns = attrs('columnAttributes');
-  if (all(report, 'link').length) notes.push('Links on members (e.g. “search for product images”) aren’t carried over.');
+  if (all(report, 'link').length) notes.push(t('importer.links'));
 
   // filters
   const filters: OlapFilter[] = [];
@@ -109,7 +110,7 @@ export function convertXanalyzer(xml: string, title: string): ConvertedAnalysis 
         filters.push({ ...base, id, kind: 'members', mode: op === 'EQUAL' ? 'include' : 'exclude', members });
         if (name) params[name] = { level, hierarchy, caption, members };
       } else {
-        notes.push(`Filter on ${caption}: “${op}” filters aren’t supported and were skipped.`);
+        notes.push(t('importer.filterSkipped', { caption, op }));
       }
     }
     const tb = kid(f, 'topBottom');
@@ -130,11 +131,11 @@ export function convertXanalyzer(xml: string, title: string): ConvertedAnalysis 
       /* keep chartOptions' type */
     }
     view = (viz && VIZ[viz]) || 'column';
-    if (!viz || !VIZ[viz]) notes.push(`Chart type ${viz ?? '(none)'} isn’t available; shown as a column chart.`);
+    if (!viz || !VIZ[viz]) notes.push(t('importer.chartType', { type: viz ?? t('importer.noChartType') }));
   } else if (type === 'CHART') {
     const ct = chart ? attr(chart, 'chartType') : null;
     view = (ct && VIZ[ct]) || 'column';
-    if (!ct || !VIZ[ct]) notes.push(`Chart type ${ct ?? '(none)'} isn’t available; shown as a column chart.`);
+    if (!ct || !VIZ[ct]) notes.push(t('importer.chartType', { type: ct ?? t('importer.noChartType') }));
   }
   const legend = chart ? (attr(chart, 'showLegend') === 'false' ? 'none' : (attr(chart, 'legendPosition') ?? 'TOP').toLowerCase()) : 'top';
 
@@ -161,6 +162,6 @@ export function convertXanalyzer(xml: string, title: string): ConvertedAnalysis 
       autoRefresh: true,
     },
   };
-  if (!measures.length) notes.push('The report has no measures Studio can show.');
+  if (!measures.length) notes.push(t('importer.noMeasures'));
   return { spec, params, notes };
 }

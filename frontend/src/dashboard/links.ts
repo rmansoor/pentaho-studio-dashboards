@@ -3,6 +3,7 @@ import type { ParamValue, WidgetLink } from '@studio/common/lib/types';
 import type { ParamState } from './params';
 import { isMemberName } from './cascade';
 import { writeUrlParams } from './urlState';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 /**
  * Linked dashboards (CWBA-155): a click on a member or a row opens another dashboard with the clicked value as one
@@ -81,7 +82,7 @@ export function backLink(hash: string, origin: string = window.location.origin):
   } catch {
     return null;
   }
-  return { href, title: (hs.get(BACK_TITLE) || 'the previous dashboard').slice(0, 120) };
+  return { href, title: (hs.get(BACK_TITLE) || t('back.previous')).slice(0, 120) };
 }
 
 /**
@@ -99,4 +100,4 @@ export function go(url: string, loc: Pick<Location, 'pathname' | 'search' | 'ass
 export const fileTitle = (path: string) => path.split('/').pop()!.replace(/\.[^.]+$/, '');
 
 /** The click menu's entry for a link. */
-export const linkLabel = (link: WidgetLink, caption: string) => `Open ${fileTitle(link.path)} for ${caption}`;
+export const linkLabel = (link: WidgetLink, caption: string) => t('links.open', { file: fileTitle(link.path), value: caption });

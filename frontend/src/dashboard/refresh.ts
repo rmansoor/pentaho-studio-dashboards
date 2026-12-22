@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DashboardSpec, DashboardWidget } from '@studio/common/lib/types';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 /** Widgets whose content comes from a query or another page, so refreshing them means something. */
 const REFRESHABLE = new Set<DashboardWidget['type']>(['analysis', 'kpi', 'report', 'embed', 'prompt']);
@@ -111,4 +112,5 @@ export function useRefetchOn(key: number, refetch: () => unknown) {
 }
 
 export const REFRESH_CHOICES = [0, 30, 60, 300, 900, 3600];
-export const refreshLabel = (n: number) => (n ? `Every ${n >= 3600 ? `${n / 3600} h` : n >= 60 ? `${n / 60} min` : `${n} s`}` : 'Off');
+export const refreshLabel = (n: number) =>
+  !n ? t('refresh.off') : n >= 3600 ? t('refresh.h', { n: n / 3600 }) : n >= 60 ? t('refresh.min', { n: n / 60 }) : t('refresh.s', { n });

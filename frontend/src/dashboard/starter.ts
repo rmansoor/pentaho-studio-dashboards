@@ -20,6 +20,7 @@ import type {
 import { uid } from '@studio/common/lib/history';
 import { levelUnit } from './dates';
 import { periodsPerYear } from './kpi';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 /**
  * Starter dashboards (CWBA-152): pick a cube or reporting model and get a first dashboard of a few widgets and
@@ -153,7 +154,7 @@ export function cubeStarter(meta: CubeMeta, counts: Map<string, number> = new Ma
   const dims = tops.filter((l) => !timeHier.has(l.hierarchy));
   const measures = mainFirst(meta.measures);
   const main = measures[0];
-  if (!main) throw new Error('This cube has no measures to show.');
+  if (!main) throw new Error(t('starter.noMeasures'));
   // breakdowns are ordered biggest first; a trend keeps time order
   const analysis = (title: string, view: ChartType, rowsOn: Lv[], extra: Partial<AnalysisSpec> = {}): AnalysisSpec => {
     const ranked = view !== 'line' && rowsOn.length > 0;
@@ -347,7 +348,7 @@ export function modelStarter(model: MetaModel, cardinality: Map<string, number>)
       spec: report(date ? `Latest ${model.name}` : model.name, detail.map((c, i) => ({ ...reportColumn(c, i), ...(c === date ? { sort: 'DESC' as const } : {}) })), { distinct: false, rowLimit: 500 }),
     });
   }
-  if (!docs.length) throw new Error('This model has no columns to show.');
+  if (!docs.length) throw new Error(t('starter.noColumns'));
 
   const parameters: DashboardParameter[] = [];
   const bindings: WidgetBinding[] = [];
@@ -429,7 +430,7 @@ export function applyStarter(spec: DashboardSpec, plan: StarterPlan, paths: Reco
   return {
     spec: {
       ...spec,
-      ...(spec.widgets.length ? {} : { title: spec.title === 'Untitled dashboard' ? plan.title : spec.title }),
+      ...(spec.widgets.length ? {} : { title: spec.title === 'Untitled dashboard' || spec.title === t('defaults.untitled') ? plan.title : spec.title }),
       widgets: [...spec.widgets, ...widgets],
       parameters: [...spec.parameters, ...params],
       pages: pageUsed ? [...spec.pages, target] : spec.pages.map((p) => (p.id === target.id ? target : p)),

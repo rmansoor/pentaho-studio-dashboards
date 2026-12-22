@@ -5,6 +5,7 @@ import { Button, Field, IconButton, Menu, Modal, inputCls, toast, type MenuItem 
 import type { DashboardSpec } from '@studio/common/lib/types';
 import type { ParamState } from './params';
 import { addView, currentView, deleteView, filtersOf, hasUrlFilters, paramsOf, renameView, setDefault, viewLink, viewsApi, type SavedView, type ViewStore } from './views';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 /**
  * Saved views (CWBA-154): the header's views menu. Save the current filters (and page) under a name, apply a view,
@@ -61,34 +62,34 @@ export function ViewsMenu({ path, spec, params, setAll, pageId, setPage }: {
     const link = viewLink(v, window.location.href, firstPage);
     try {
       await navigator.clipboard.writeText(link);
-      toast(`Link to "${v.name}" copied`);
+      toast(t('views.linkCopied', { name: v.name }));
     } catch {
-      window.prompt('Copy this link', link);
+      window.prompt(t('copyPrompt'), link);
     }
   };
 
   const items: MenuItem[] = [
-    { label: 'Save the current filters as a view…', icon: <Bookmark size={14} />, disabled: !store, onSelect: () => setNaming({}) },
+    { label: t('views.saveCurrent'), icon: <Bookmark size={14} />, disabled: !store, onSelect: () => setNaming({}) },
     ...(store && store.views.length ? [{ separator: true } as MenuItem] : []),
     ...(store?.views ?? []).map((v): MenuItem => {
       const isDefault = store!.defaultId === v.id;
       return {
-        label: `${v.name}${isDefault ? ' (default)' : ''}`,
+        label: isDefault ? t('views.withDefault', { name: v.name }) : v.name,
         // a row with a submenu shows its icon, not `checked`: mark the view showing now with the check itself
-        icon: now?.id === v.id ? <Check size={14} aria-label="Showing now" /> : undefined,
+        icon: now?.id === v.id ? <Check size={14} aria-label={t('views.showingNow')} /> : undefined,
         children: [
-          { label: 'Show this view', icon: <Check size={14} />, onSelect: () => apply(v) },
+          { label: t('views.show'), icon: <Check size={14} />, onSelect: () => apply(v) },
           isDefault
-            ? { label: 'Stop opening with this view', icon: <StarOff size={14} />, onSelect: () => save(setDefault(store!, null), 'The dashboard now opens with its own filters') }
-            : { label: 'Open the dashboard with this view', icon: <Star size={14} />, onSelect: () => save(setDefault(store!, v.id), `"${v.name}" is now your default`) },
-          { label: 'Copy link', icon: <Copy size={14} />, onSelect: () => copy(v) },
-          { label: 'Rename…', icon: <Pencil size={14} />, onSelect: () => setNaming({ view: v }) },
+            ? { label: t('views.stopDefault'), icon: <StarOff size={14} />, onSelect: () => save(setDefault(store!, null), t('views.ownFilters')) }
+            : { label: t('views.makeDefault'), icon: <Star size={14} />, onSelect: () => save(setDefault(store!, v.id), t('views.isDefault', { name: v.name })) },
+          { label: t('views.copyLink'), icon: <Copy size={14} />, onSelect: () => copy(v) },
+          { label: t('views.rename'), icon: <Pencil size={14} />, onSelect: () => setNaming({ view: v }) },
           { separator: true },
-          { label: 'Delete', icon: <Trash2 size={14} />, danger: true, onSelect: () => save(deleteView(store!, v.id), `"${v.name}" deleted`) },
+          { label: t('views.delete'), icon: <Trash2 size={14} />, danger: true, onSelect: () => save(deleteView(store!, v.id), t('views.deleted', { name: v.name })) },
         ],
       };
     }),
-    ...(q.isError ? [{ label: 'Your saved views couldn’t be read', disabled: true } as MenuItem] : []),
+    ...(q.isError ? [{ label: t('views.unreadable'), disabled: true } as MenuItem] : []),
   ];
 
   return (
@@ -96,17 +97,17 @@ export function ViewsMenu({ path, spec, params, setAll, pageId, setPage }: {
       <Menu
         align="end"
         items={items}
-        trigger={<IconButton label={now ? `View: ${now.name}` : 'Saved views'}>{now ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}</IconButton>}
+        trigger={<IconButton label={now ? t('views.current', { name: now.name }) : t('views.saved')}>{now ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}</IconButton>}
       />
       <NameDialog
         open={!!naming}
         initial={naming?.view?.name ?? ''}
-        title={naming?.view ? 'Rename view' : 'Save view'}
+        title={naming?.view ? t('views.renameTitle') : t('views.saveTitle')}
         onClose={() => setNaming(null)}
         onSave={(name) => {
           if (!store) return;
           if (naming?.view) void save(renameView(store, naming.view.id, name));
-          else void save(addView(store, name, filters, page).store, `"${name.trim()}" saved. Only you see your views.`);
+          else void save(addView(store, name, filters, page).store, t('views.savedToast', { name: name.trim() }));
           setNaming(null);
         }}
       />
@@ -120,8 +121,8 @@ function NameDialog({ open, initial, title, onClose, onSave }: { open: boolean; 
   const ok = name.trim().length > 0;
   return (
     <Modal open={open} onOpenChange={(o) => !o && onClose()} title={title} width={420}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => onSave(name)}>Save</Button></>}>
-      <Field label="Name" hint="Saves the dashboard's current filters and page. Only you see your views.">
+      footer={<><Button onClick={onClose}>{t('views.cancel')}</Button><Button variant="primary" disabled={!ok} onClick={() => onSave(name)}>{t('views.save')}</Button></>}>
+      <Field label={t('views.name')} hint={t('views.nameHint')}>
         <input className={inputCls} autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && ok) onSave(name); }} />
       </Field>

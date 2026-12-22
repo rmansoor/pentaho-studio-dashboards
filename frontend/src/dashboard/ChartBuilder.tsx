@@ -14,6 +14,7 @@ import { inlineChartRunner, isNoAccess, noAccessText } from './builder';
 import { applyDrop } from './cubeDrop';
 import { cubeShape } from './fieldStart';
 import { SuggestedViews } from './SuggestedViews';
+import { buildersTexts as t, textOr } from '../i18n/builders';
 
 const sel = cx(inputCls, 'h-8 text-sm');
 
@@ -70,17 +71,17 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
   const levelMenu = (level: string, axis: 'rows' | 'columns'): MenuItem[] => {
     const lf = spec[axis].find((l) => l.level === level);
     return [
-      { label: 'Sort A → Z', checked: lf?.sort === 'ASC', onSelect: () => set((s) => setLevelSort(s, level, 'ASC')) },
-      { label: 'Sort Z → A', checked: lf?.sort === 'DESC', onSelect: () => set((s) => setLevelSort(s, level, 'DESC')) },
-      ...(lf?.sort ? [{ label: 'Clear sort', onSelect: () => set((s) => setLevelSort(s, level, null)) }] : []),
+      { label: t('chart.sortAZ'), checked: lf?.sort === 'ASC', onSelect: () => set((s) => setLevelSort(s, level, 'ASC')) },
+      { label: t('chart.sortZA'), checked: lf?.sort === 'DESC', onSelect: () => set((s) => setLevelSort(s, level, 'DESC')) },
+      ...(lf?.sort ? [{ label: t('chart.clearSort'), onSelect: () => set((s) => setLevelSort(s, level, null)) }] : []),
     ];
   };
   const measureMenu = (id: string): MenuItem[] => {
     const m = spec.measures.find((x) => x.id === id);
     return [
-      { label: 'Sort largest first', checked: m?.sort === 'DESC', onSelect: () => set((s) => setMeasureSort(s, id, 'DESC')) },
-      { label: 'Sort smallest first', checked: m?.sort === 'ASC', onSelect: () => set((s) => setMeasureSort(s, id, 'ASC')) },
-      ...(m?.sort ? [{ label: 'Clear sort', onSelect: () => set((s) => setMeasureSort(s, id, null)) }] : []),
+      { label: t('chart.sortLargest'), checked: m?.sort === 'DESC', onSelect: () => set((s) => setMeasureSort(s, id, 'DESC')) },
+      { label: t('chart.sortSmallest'), checked: m?.sort === 'ASC', onSelect: () => set((s) => setMeasureSort(s, id, 'ASC')) },
+      ...(m?.sort ? [{ label: t('chart.clearSort'), onSelect: () => set((s) => setMeasureSort(s, id, null)) }] : []),
     ];
   };
   const chart = spec.view !== 'table';
@@ -97,43 +98,43 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
     <Modal
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={editing ? 'Edit chart' : 'New chart'}
+      title={editing ? t('table.editChart') : t('table.newChart')}
       width={1180}
       footer={
         <>
           <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-            <span className="shrink-0 text-ink-soft">Title</span>
-            <input className={cx(inputCls, 'h-8')} value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Title" />
+            <span className="shrink-0 text-ink-soft">{t('common.title')}</span>
+            <input className={cx(inputCls, 'h-8')} value={title} onChange={(e) => setTitle(e.target.value)} aria-label={t('common.title')} />
           </label>
-          {!spec.measures.length && <span className="text-xs text-danger">Add at least one measure.</span>}
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!spec.measures.length} onClick={save}>{editing ? 'Apply' : 'Add'}</Button>
+          {!spec.measures.length && <span className="text-xs text-danger">{t('chart.needMeasure')}</span>}
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button variant="primary" disabled={!spec.measures.length} onClick={save}>{editing ? t('common.apply') : t('common.add')}</Button>
         </>
       }
     >
       <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
         <div className="grid h-[64vh] min-h-[420px] grid-cols-1 gap-3 lg:grid-cols-[230px_minmax(0,1fr)_280px]">
-          <aside className="min-h-0 min-w-0 overflow-auto rounded-md border border-line" aria-label="Fields">
-            {meta.isLoading && <Spinner label="Reading the cube…" />}
+          <aside className="min-h-0 min-w-0 overflow-auto rounded-md border border-line" aria-label={t('common.fields')}>
+            {meta.isLoading && <Spinner label={t('chart.readingCube')} />}
             {meta.data && <FieldList meta={meta.data} spec={spec} onAdd={(item, zone) => drop(item, zone)} />}
           </aside>
-          <section className="flex min-h-0 min-w-0 flex-col rounded-md border border-line" aria-label="Preview">
+          <section className="flex min-h-0 min-w-0 flex-col rounded-md border border-line" aria-label={t('common.preview')}>
             <div className="flex items-center gap-2 border-b border-line px-2 py-1.5 text-xs text-ink-soft">
               <div role="tablist" className="inline-flex rounded-md border border-line p-0.5">
-                {(['table', 'chart'] as const).map((t) => (
+                {(['table', 'chart'] as const).map((v) => (
                   <button
-                    key={t}
+                    key={v}
                     role="tab"
-                    aria-selected={t === 'table' ? !chart : chart}
-                    className={cx('rounded px-2.5 py-0.5', (t === 'table' ? !chart : chart) ? 'bg-accent-soft font-medium text-ink' : '')}
-                    onClick={() => set((s) => ({ ...s, view: t === 'table' ? 'table' : s.view === 'table' ? lastChart : s.view }))}
+                    aria-selected={v === 'table' ? !chart : chart}
+                    className={cx('rounded px-2.5 py-0.5', (v === 'table' ? !chart : chart) ? 'bg-accent-soft font-medium text-ink' : '')}
+                    onClick={() => set((s) => ({ ...s, view: v === 'table' ? 'table' : s.view === 'table' ? lastChart : s.view }))}
                   >
-                    {t === 'table' ? 'Table' : 'Chart'}
+                    {v === 'table' ? t('common.table') : t('common.chart')}
                   </button>
                 ))}
               </div>
-              {res.loading && <Spinner label="Running…" />}
-              {!res.loading && res.model && <span>run as you{res.truncated ? ` · cut at ${typeof res.truncated === 'number' ? res.truncated.toLocaleString() : 'the cap'} ${chart ? 'points' : 'cells'}; narrow it with fewer levels or filters` : ''}</span>}
+              {res.loading && <Spinner label={t('common.running')} />}
+              {!res.loading && res.model && <span>{!res.truncated ? t('chart.runAsYou') : typeof res.truncated === 'number' ? t(chart ? 'chart.cutPoints' : 'chart.cutCells', { count: res.truncated }) : t(chart ? 'chart.cutCapPoints' : 'chart.cutCapCells')}</span>}
             </div>
             <div className={cx('relative min-h-0 flex-1 p-2', res.loading && 'opacity-60')}>
               {error ? (
@@ -141,18 +142,18 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
               ) : res.model ? (
                 <AnalysisView compact model={res.model} view={spec.view} options={options} />
               ) : (
-                !res.loading && <p className="text-sm text-ink-soft">Drag a measure and a level onto the layout.</p>
+                !res.loading && <p className="text-sm text-ink-soft">{t('chart.dragHint')}</p>
               )}
             </div>
           </section>
-          <aside className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto pr-1 text-sm" aria-label="Chart settings">
+          <aside className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto pr-1 text-sm" aria-label={t('table.chartSettings')}>
             <div className="shrink-0 [&>div]:h-auto [&>div]:overflow-visible [&>div]:p-0">
             <LayoutPanel
               spec={spec}
               chartMode={chart}
               levelMenu={levelMenu}
               measureMenu={measureMenu}
-              filterMenu={(id) => [{ label: 'Remove', onSelect: () => set((s) => ({ ...s, filters: s.filters.filter((f) => f.id !== id) })) }]}
+              filterMenu={(id) => [{ label: t('common.remove'), onSelect: () => set((s) => ({ ...s, filters: s.filters.filter((f) => f.id !== id) })) }]}
               onRemoveLevel={(l) => set((s) => removeLevel(s, l))}
               onRemoveMeasure={(id) => set((s) => removeMeasure(s, id))}
               onRemoveFilter={(id) => set((s) => ({ ...s, filters: s.filters.filter((f) => f.id !== id) }))}
@@ -160,29 +161,29 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
             />
             </div>
             {chart && (
-              <section className="space-y-2" aria-label="Look">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Look</h3>
+              <section className="space-y-2" aria-label={t('chart.look')}>
+                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('chart.look')}</h3>
                 <SuggestedViews shape={cubeShape(spec, meta.data)} current={spec.view} onPick={(v) => { setLastChart(v); set((s) => ({ ...s, view: v })); }} />
-                <label className="block text-xs">Chart type
+                <label className="block text-xs">{t('chart.chartType')}
                   <ChartTypeSelect<ChartType> className={sel} value={spec.view} measures={chartMeasures(spec, meta.data)} onChange={(v) => { setLastChart(v); set((s) => ({ ...s, view: v })); }} />
                 </label>
-                <label className="block text-xs">Colours
-                  <select className={sel} value={options.palette} onChange={(e) => setOptions({ palette: e.target.value })} aria-label="Colours">
-                    {Object.keys(PALETTES).map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}
+                <label className="block text-xs">{t('chart.colours')}
+                  <select className={sel} value={options.palette} onChange={(e) => setOptions({ palette: e.target.value })} aria-label={t('chart.colours')}>
+                    {Object.keys(PALETTES).map((p) => <option key={p} value={p}>{textOr(`chart.palette.${p}`, p[0].toUpperCase() + p.slice(1))}</option>)}
                   </select>
                 </label>
-                <label className="block text-xs">Legend
-                  <select className={sel} value={options.legend} onChange={(e) => setOptions({ legend: e.target.value as AnalysisSpec['options']['legend'] })} aria-label="Legend">
-                    <option value="top">Top</option>
-                    <option value="right">Right</option>
-                    <option value="bottom">Bottom</option>
-                    <option value="none">None</option>
+                <label className="block text-xs">{t('chart.legend')}
+                  <select className={sel} value={options.legend} onChange={(e) => setOptions({ legend: e.target.value as AnalysisSpec['options']['legend'] })} aria-label={t('chart.legend')}>
+                    <option value="top">{t('chart.top')}</option>
+                    <option value="right">{t('chart.right')}</option>
+                    <option value="bottom">{t('chart.bottom')}</option>
+                    <option value="none">{t('chart.none')}</option>
                   </select>
                 </label>
-                <Toggle checked={options.dataLabels} onChange={(dataLabels) => setOptions({ dataLabels })} label="Show values on the chart" />
+                <Toggle checked={options.dataLabels} onChange={(dataLabels) => setOptions({ dataLabels })} label={t('chart.showValues')} />
               </section>
             )}
-            <p className="text-xs text-ink-soft">To have the dashboard’s filters narrow this chart, use the widget’s Settings after adding it.</p>
+            <p className="text-xs text-ink-soft">{t('chart.connectHint')}</p>
           </aside>
         </div>
         {createPortal(<DragOverlay>{dragging ? <div className="rounded-md bg-accent px-2 py-1 text-xs text-white shadow">{dragging}</div> : null}</DragOverlay>, document.body)}

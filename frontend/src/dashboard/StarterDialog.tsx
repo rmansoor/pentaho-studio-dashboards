@@ -5,6 +5,7 @@ import { Button, Field, Modal } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
 import { SourceSelect } from './SourceSelect';
 import { COUNT_CAP, cubeStarter, levelCounts, levelsToCount, modelStarter, textCardinality, textColumns, type StarterPlan } from './starter';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 const LAST_SOURCE = 'studio-dashboards.starter.source';
 
@@ -31,16 +32,16 @@ export function StarterDialog({ open, onClose, folder, onCreated }: {
     setError(null);
     localStorage.setItem(LAST_SOURCE, source);
     try {
-      setStep('Reading the source');
+      setStep(t('starter.reading'));
       let plan: StarterPlan;
       if (kind === 'olap') {
         const meta = await qc.fetchQuery({ queryKey: ['cube', a, b], queryFn: () => olapApi.cube(a, b), staleTime: 600_000 });
-        setStep('Looking at its levels');
+        setStep(t('starter.levels'));
         plan = cubeStarter(meta, await levelCounts(levelsToCount(meta), async (level) => (await olapApi.members(a, b, level, undefined, COUNT_CAP)).members));
       } else {
         const model = await qc.fetchQuery({ queryKey: ['metaModel', a, b], queryFn: () => metaApi.model(a, b), staleTime: 600_000 });
-        setStep('Looking at its values');
-        plan = modelStarter(model, await textCardinality(model, textColumns(model), (body) => metaApi.query(body), (done, of) => setStep(`Looking at its values (${done} of ${of})`)));
+        setStep(t('starter.values'));
+        plan = modelStarter(model, await textCardinality(model, textColumns(model), (body) => metaApi.query(body), (done, of) => setStep(t('starter.valuesOf', { done, of }))));
       }
       // the widgets keep their definitions in the dashboard (CWBA-308); "Save as file" shares one when wanted
       onCreated(plan, {});
@@ -53,14 +54,13 @@ export function StarterDialog({ open, onClose, folder, onCreated }: {
   };
 
   return (
-    <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Start from a cube or model" width={520}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!source || !!step} onClick={build}><LayoutTemplate size={14} /> {step ? `${step}…` : 'Create dashboard'}</Button></>}>
-      <Field label="From">
+    <Modal open={open} onOpenChange={(o) => !o && onClose()} title={t('starter.title')} width={520}
+      footer={<><Button onClick={onClose}>{t('starter.cancel')}</Button><Button variant="primary" disabled={!source || !!step} onClick={build}><LayoutTemplate size={14} /> {step ? t('starter.running', { step }) : t('starter.create')}</Button></>}>
+      <Field label={t('starter.from')}>
         <SourceSelect value={source} onChange={setSource} enabled={open} />
       </Field>
       <p className="text-xs text-ink-soft">
-        A cube gives KPI tiles, a trend over time, breakdowns and filters. A reporting model gives summary, top-10 and detail tables with filters.
-        The analyses and reports are saved {folder ? 'beside the dashboard' : 'in your home folder'}; a dashboard that already has widgets gets the starter on a new page.
+        {t('starter.intro')} {folder ? t('starter.besideDashboard') : t('starter.inHome')}
       </p>
       {error && <p role="alert" className="mt-2 rounded-md bg-danger/10 px-2 py-1.5 text-sm text-danger">{error}</p>}
     </Modal>

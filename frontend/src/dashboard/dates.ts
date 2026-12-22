@@ -1,3 +1,5 @@
+import { currentLocale } from '@studio/common/lib/i18n';
+import { dashboardTexts as t } from '../i18n/dashboard';
 import { formatDatePattern } from '@studio/common/lib/mdx';
 import type { DashboardParamType, OlapFilter, ParamValue, PromptControl } from '@studio/common/lib/types';
 
@@ -17,16 +19,15 @@ const parseIso = (s: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12) : null;
 };
-const fmt = (s: string) => parseIso(s)?.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) ?? s;
+const fmt = (s: string) => parseIso(s)?.toLocaleDateString(currentLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) ?? s;
 
 export const dateValue = (isoDate: string): ParamValue => ({ u: `d:${isoDate}`, c: fmt(isoDate) });
 /** The open end of a date range ("from X on" / "until Y"). */
 export const OPEN_DATE: ParamValue = { u: 'd:', c: '' };
-export const numberValue = (n: number): ParamValue => ({ u: `n:${n}`, c: n.toLocaleString() });
+export const numberValue = (n: number): ParamValue => ({ u: `n:${n}`, c: n.toLocaleString(currentLocale()) });
 export function relativeValue(count: number, unit: PeriodUnit, includeCurrent: boolean): ParamValue {
   const n = Math.max(1, Math.floor(count));
-  const name = `${unit}${n === 1 ? '' : 's'}`;
-  return { u: `rel:${n}:${unit}:${includeCurrent ? 1 : 0}`, c: includeCurrent ? `Last ${n} ${name}` : `Previous ${n} ${name}` };
+  return { u: `rel:${n}:${unit}:${includeCurrent ? 1 : 0}`, c: t(`relative.${includeCurrent ? 'last' : 'previous'}.${unit}`, { count: n }) };
 }
 
 export interface Relative { count: number; unit: PeriodUnit; includeCurrent: boolean }
@@ -184,8 +185,8 @@ export function normalizeRange(r?: { min?: number; max?: number; step?: number }
 /** Why number-range settings will be adjusted, or null when they're fine. */
 export function rangeProblem(r?: { min?: number; max?: number; step?: number }): string | null {
   if (!r) return null;
-  if (r.min === undefined || r.max === undefined) return 'Enter both the lowest and highest value.';
-  if (r.min >= r.max) return 'The lowest value must be below the highest.';
-  if (r.step !== undefined && !(r.step > 0)) return 'The step must be above zero.';
+  if (r.min === undefined || r.max === undefined) return t('range.both');
+  if (r.min >= r.max) return t('range.order');
+  if (r.step !== undefined && !(r.step > 0)) return t('range.step');
   return null;
 }

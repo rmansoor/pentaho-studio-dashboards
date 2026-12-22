@@ -3,6 +3,7 @@ import { uid } from '@studio/common/lib/history';
 import type { DashboardSpec } from '@studio/common/lib/types';
 import { initialParams, type ParamState } from './params';
 import { PREFIX, readUrlParams, writeUrlParams } from './urlState';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 /**
  * Saved views (CWBA-154): each user's named filter sets for a dashboard, one of which can be their default. They are
@@ -74,7 +75,7 @@ export function viewLink(view: SavedView, href: string, firstPage: string): stri
 const clean = (name: string) => name.replace(/\s+/g, ' ').trim().slice(0, 80);
 
 export function addView(store: ViewStore, name: string, filters: string, page?: string): { store: ViewStore; view: SavedView } {
-  const view: SavedView = { id: uid('v'), name: clean(name) || 'View', filters, ...(page ? { page } : {}) };
+  const view: SavedView = { id: uid('v'), name: clean(name) || t('defaults.view'), filters, ...(page ? { page } : {}) };
   return { store: { ...store, views: [...store.views, view] }, view };
 }
 
@@ -110,11 +111,11 @@ export const viewsApi = {
     // the endpoint answers the stored text as is, labelled JSON; asking for text/plain gets a 406
     const res = await fetch(url(path), { credentials: 'same-origin', headers: { Accept: '*/*' } });
     if (res.status === 204 || res.status === 404) return emptyStore(path);
-    if (!res.ok) throw new Error(`Couldn't read your saved views (${res.status})`);
+    if (!res.ok) throw new Error(t('views.readError', { status: String(res.status) }));
     return parseStore(await res.text(), path);
   },
   async save(store: ViewStore): Promise<void> {
     const res = await send('POST', url(store.path), { body: JSON.stringify(store), headers: { 'Content-Type': 'text/plain; charset=UTF-8' } });
-    if (!res.ok) throw new Error(`Couldn't save your views (${res.status})`);
+    if (!res.ok) throw new Error(t('views.saveError', { status: String(res.status) }));
   },
 };

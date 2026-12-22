@@ -2,6 +2,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Field, Modal, inputCls } from '@studio/common/components/ui';
 import { parseLoadTime } from './freshness';
+import { currentLocale } from '@studio/common/lib/i18n';
+import { widgetsTexts as t } from '../i18n/widgets';
 import { loadQueriesApi, queryId, type LoadQuery, type LoadQueryList } from './loadQueries';
 
 type Row = LoadQuery & { key: number; result?: { ok: boolean; text: string } };
@@ -19,11 +21,11 @@ export function LoadQueriesEditor({ queries, onClose, onSaved }: { queries: Load
   const edit = (key: number, p: Partial<Row>) => patch(key, { ...p, result: undefined });
 
   const test = async (r: Row) => {
-    patch(r.key, { result: { ok: true, text: 'Running…' } });
+    patch(r.key, { result: { ok: true, text: t('loadQueries.running') } });
     try {
       const { loadedAt } = await loadQueriesApi.test(r.connection, r.sql ?? '');
       const at = parseLoadTime(loadedAt);
-      patch(r.key, { result: at ? { ok: true, text: `Loaded ${new Date(at).toLocaleString()}` } : { ok: false, text: 'The query ran but returned no time.' } });
+      patch(r.key, { result: at ? { ok: true, text: t('loadQueries.loaded', { time: new Date(at).toLocaleString(currentLocale()) }) } : { ok: false, text: t('loadQueries.noTime') } });
     } catch (e) {
       patch(r.key, { result: { ok: false, text: (e as Error).message } });
     }
@@ -53,36 +55,36 @@ export function LoadQueriesEditor({ queries, onClose, onSaved }: { queries: Load
       open
       onOpenChange={(o) => !o && onClose()}
       width={720}
-      title="Load-time queries"
-      description="SQL that reads when a data source was last loaded, e.g. SELECT MAX(LOAD_TS) FROM ETL_AUDIT. Only administrators see or change these; dashboards name them. Each runs as one SELECT, for at most 10 s, at most once a minute. Not every database enforces a read-only session, so pick a connection whose database user can only read."
+      title={t('loadQueries.title')}
+      description={t('loadQueries.description')}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+          <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" onClick={() => void save()} disabled={saving}>{saving ? t('loadQueries.saving') : t('loadQueries.save')}</Button>
         </>
       }
     >
       <div className="space-y-4">
-        {rows.length === 0 && <p className="text-sm text-ink-soft">No load-time queries yet.</p>}
+        {rows.length === 0 && <p className="text-sm text-ink-soft">{t('loadQueries.none')}</p>}
         {rows.map((r) => (
-          <div key={r.key} className="space-y-2 rounded-lg border border-line p-3" aria-label={`Load-time query ${r.name || 'new'}`}>
+          <div key={r.key} className="space-y-2 rounded-lg border border-line p-3" aria-label={r.name ? t('loadQueries.query', { name: r.name }) : t('loadQueries.queryNew')}>
             <div className="grid grid-cols-2 gap-2">
-              <Field label="Name"><input className={inputCls} value={r.name} placeholder="Nightly ETL" onChange={(e) => edit(r.key, { name: e.target.value })} /></Field>
-              <Field label="Database connection"><input className={inputCls} value={r.connection} placeholder="SampleData" onChange={(e) => edit(r.key, { connection: e.target.value })} /></Field>
+              <Field label={t('loadQueries.name')}><input className={inputCls} value={r.name} placeholder={t('loadQueries.namePlaceholder')} onChange={(e) => edit(r.key, { name: e.target.value })} /></Field>
+              <Field label={t('loadQueries.connection')}><input className={inputCls} value={r.connection} placeholder="SampleData" onChange={(e) => edit(r.key, { connection: e.target.value })} /></Field>
             </div>
             <Field label="SQL">
               <textarea className={`${inputCls} h-20 font-mono text-xs`} value={r.sql} placeholder="SELECT MAX(LOAD_TS) FROM ETL_AUDIT" onChange={(e) => edit(r.key, { sql: e.target.value })} />
             </Field>
             <div className="flex items-center gap-2">
-              <Button variant="ghost" onClick={() => void test(r)} disabled={!r.connection.trim() || !r.sql?.trim()}>Test</Button>
+              <Button variant="ghost" onClick={() => void test(r)} disabled={!r.connection.trim() || !r.sql?.trim()}>{t('loadQueries.test')}</Button>
               {r.result && <span role="status" className={`text-xs ${r.result.ok ? 'text-ink-soft' : 'text-danger'}`}>{r.result.text}</span>}
               <span className="flex-1" />
-              <Button variant="ghost" aria-label={`Remove ${r.name || 'query'}`} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 size={14} /></Button>
+              <Button variant="ghost" aria-label={r.name ? t('removeItem', { name: r.name }) : t('loadQueries.removeQuery')} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 size={14} /></Button>
             </div>
           </div>
         ))}
         <Button variant="ghost" onClick={() => setRows((rs) => [...rs, { id: '', name: '', connection: '', sql: '', key: Math.max(-1, ...rs.map((x) => x.key)) + 1 }])}>
-          <Plus size={14} /> Add a query
+          <Plus size={14} /> {t('loadQueries.add')}
         </Button>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       </div>

@@ -1,4 +1,6 @@
 import type { AnalysisSpec, BindingTarget, CubeMeta, DashboardSpec, DashboardWidget, KpiConfig, OlapFilter, ParamValue, ReportSpec } from '@studio/common/lib/types';
+import { currentLocale } from '@studio/common/lib/i18n';
+import { dashboardTexts as t } from '../i18n/dashboard';
 import { addPeriods, dateValue, iso, levelUnit, parseRelative, periodStart, relativeRange, relativeValue, type PeriodUnit } from './dates';
 
 /**
@@ -12,21 +14,23 @@ export type Compare = NonNullable<DashboardTime['compare']>;
 export type ToDate = 'month' | 'quarter' | 'year';
 
 /** A "to date" period: from the start of the month, quarter or year holding the anchor, to the anchor. */
-export const toDateValue = (unit: ToDate): ParamValue => ({ u: `td:${unit}`, c: `${unit[0].toUpperCase()}${unit.slice(1)} to date` });
+export const toDateValue = (unit: ToDate): ParamValue => ({ u: `td:${unit}`, c: t(`period.presets.${unit === 'month' ? 'mtd' : unit === 'quarter' ? 'qtd' : 'ytd'}`) });
 export const parseToDate = (v: ParamValue | undefined): ToDate | null => {
   const m = v && /^td:(month|quarter|year)$/.exec(v.u);
   return m ? (m[1] as ToDate) : null;
 };
 
-export const PRESETS: { id: string; label: string; value: ParamValue[] }[] = [
-  { id: '7d', label: 'Last 7 days', value: [relativeValue(7, 'day', true)] },
-  { id: '30d', label: 'Last 30 days', value: [relativeValue(30, 'day', true)] },
-  { id: '90d', label: 'Last 90 days', value: [relativeValue(90, 'day', true)] },
-  { id: 'mtd', label: 'Month to date', value: [toDateValue('month')] },
-  { id: 'qtd', label: 'Quarter to date', value: [toDateValue('quarter')] },
-  { id: 'ytd', label: 'Year to date', value: [toDateValue('year')] },
+/** The period presets, with label and value captions in the current language. */
+export const PRESETS: { id: string; label: () => string; value: ParamValue[] }[] = [
+  { id: '7d', label: () => t('period.presets.d7'), get value() { return [relativeValue(7, 'day', true)]; } },
+  { id: '30d', label: () => t('period.presets.d30'), get value() { return [relativeValue(30, 'day', true)]; } },
+  { id: '90d', label: () => t('period.presets.d90'), get value() { return [relativeValue(90, 'day', true)]; } },
+  { id: 'mtd', label: () => t('period.presets.mtd'), get value() { return [toDateValue('month')]; } },
+  { id: 'qtd', label: () => t('period.presets.qtd'), get value() { return [toDateValue('quarter')]; } },
+  { id: 'ytd', label: () => t('period.presets.ytd'), get value() { return [toDateValue('year')]; } },
 ];
-export const DEFAULT_PERIOD = PRESETS.find((p) => p.id === 'qtd')!.value;
+/** Quarter to date. Its caption is English (made as the module loads); only its unique name is compared. */
+export const DEFAULT_PERIOD = [toDateValue('quarter')];
 
 /** Which preset a value is, 'custom' for a date range, or null. */
 export function presetOf(vals: ParamValue[]): string | null {
@@ -93,8 +97,8 @@ export function compareWindow(vals: ParamValue[], win: Window, compare: Compare)
 /** A window as the date-range value widgets filter by. */
 export const windowValue = (w: Window): ParamValue[] => [dateValue(w.from), dateValue(w.to)];
 
-export const compareLabel = (c: Compare) => (c === 'yearAgo' ? 'same period last year' : 'previous period');
-export const compareShort = (c: Compare) => (c === 'yearAgo' ? 'last year' : 'prev.');
+export const compareLabel = (c: Compare) => t(c === 'yearAgo' ? 'period.compare.yearAgo' : 'period.compare.previous');
+export const compareShort = (c: Compare) => t(c === 'yearAgo' ? 'period.compareShort.yearAgo' : 'period.compareShort.previous');
 
 /** The period and comparison windows for the current value of the period parameter. */
 export function timeWindows(time: DashboardTime | undefined, vals: ParamValue[] | undefined, now = new Date()): { current: Window; compare: Window | null } | null {
@@ -200,8 +204,8 @@ export function resolvedParams<T extends Record<string, ParamValue[]>>(params: T
 
 /** A short "Apr 1 – May 31, 2005" for a window. */
 export function windowText(w: Window): string {
-  const f = (s: string, year: boolean) => day(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
-  return w.from === w.to ? f(w.from, true) : `${f(w.from, w.from.slice(0, 4) !== w.to.slice(0, 4))} – ${f(w.to, true)}`;
+  const f = (s: string, year: boolean) => day(s).toLocaleDateString(currentLocale(), { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
+  return w.from === w.to ? f(w.from, true) : t('period.range', { from: f(w.from, w.from.slice(0, 4) !== w.to.slice(0, 4)), to: f(w.to, true) });
 }
 
 /** The number of days a window spans, inclusive (shown for custom ranges). */

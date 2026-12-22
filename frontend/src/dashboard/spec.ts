@@ -11,6 +11,7 @@ import type {
 import { layoutFor } from './responsive';
 import { cleanFormats, inlineOk } from './inline';
 import { moveToPage } from './pages';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 /** The .xboard format this build writes. Older files are upgraded by migrateDashboard as they are opened. */
 export const DASHBOARD_VERSION = 2;
@@ -21,7 +22,7 @@ export function newDashboard(): DashboardSpec {
   return {
     version: 2,
     kind: 'dashboard',
-    title: 'Untitled dashboard',
+    title: t('defaults.untitled'),
     theme: 'light',
     rowHeight: 40,
     pages: [newPage(1)],
@@ -31,7 +32,7 @@ export function newDashboard(): DashboardSpec {
 }
 
 function newPage(n: number): DashboardPage {
-  return { id: n === 1 ? 'p1' : uid('p'), title: `Page ${n}`, layouts: { lg: [] } };
+  return { id: n === 1 ? 'p1' : uid('p'), title: t('defaults.page', { n }), layouts: { lg: [] } };
 }
 
 /**
@@ -42,15 +43,15 @@ function newPage(n: number): DashboardPage {
  */
 export function migrateDashboard(raw: unknown): DashboardSpec {
   if (!raw || typeof raw !== 'object' || (raw as { kind?: unknown }).kind !== 'dashboard') {
-    throw new Error('This file is not a Studio dashboard.');
+    throw new Error(t('spec.notDashboard'));
   }
   const version = (raw as { version?: unknown }).version ?? 1;
   if (version === 1) return fromV1(raw as DashboardSpecV1);
   if (version === 2) return repair(raw as DashboardSpec);
   if (typeof version === 'number' && version > DASHBOARD_VERSION) {
-    throw new Error(`This dashboard was saved by a newer version of Studio Dashboards (format ${version}). Update the plugin to open it.`);
+    throw new Error(t('spec.newer', { version: String(version) }));
   }
-  throw new Error(`Unknown dashboard format: ${String(version)}.`);
+  throw new Error(t('spec.unknown', { version: String(version) }));
 }
 
 function fromV1(s: DashboardSpecV1): DashboardSpec {

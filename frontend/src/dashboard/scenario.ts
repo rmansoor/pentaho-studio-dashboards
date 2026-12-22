@@ -1,3 +1,4 @@
+import { currentLocale } from '@studio/common/lib/i18n';
 import { mdxNumber, scenarioRefs, withScenarioRefs } from '@studio/common/lib/mdx';
 import type { AnalysisSpec, DashboardSpec, ParamValue } from '@studio/common/lib/types';
 import { normalizeRange, numberValue } from './dates';
@@ -84,4 +85,4 @@ export function scenarioExec(file: AnalysisSpec, spec: Pick<DashboardSpec, 'para
 }
 
 /** "+5", "-2.5", "0": a what-if value as the slider and filter bar show it. */
-export const scenarioText = (n: number) => (n > 0 ? `+${n.toLocaleString()}` : n.toLocaleString());
+export const scenarioText = (n: number) => new Intl.NumberFormat(currentLocale(), { signDisplay: 'exceptZero' }).format(n);

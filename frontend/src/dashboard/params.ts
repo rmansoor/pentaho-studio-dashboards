@@ -2,6 +2,7 @@ import { formatValue } from '@studio/common/lib/format';
 import type { BindingTarget, DashboardParamType, DashboardSpec, DashboardWidget, OlapFilter, OlapMember, ParamValue, ReportColumn, ReportFilter, WidgetBinding } from '@studio/common/lib/types';
 
 import { isMemberName } from './cascade';
+import { buildersTexts as t } from '../i18n/builders';
 import { dateValue, numberValue, olapDateFilter, rangeFilter, resolveValues } from './dates';
 
 export type ParamState = Record<string, ParamValue[]>;
@@ -143,8 +144,7 @@ export function bindingWarnings(spec: DashboardSpec, w: DashboardWidget): { inde
     const mine: SourceKind = b.target.kind === 'olapLevel' ? 'olap' : 'meta';
     const other = sourcesOf(spec, b.parameter).find((s) => s.kind !== 'static' && s.kind !== mine);
     if (!other) return;
-    const what = mine === 'olap' ? 'report values' : 'cube members';
-    out.push({ index, text: `"${b.parameter}" also gets ${what} from "${other.title}". They are matched to ${targetName(b.target)} by caption; numbers and dates by value. Match by key if the caption isn't what ${mine === 'olap' ? 'the level' : 'the column'} holds.` });
+    out.push({ index, text: t(mine === 'olap' ? 'values.warnLevel' : 'values.warnColumn', { parameter: b.parameter, source: other.title, target: targetName(b.target) }) });
   });
   return out;
 }
@@ -170,16 +170,16 @@ export function interpolateTitle(title: string, params: ParamState): string {
 
 /** Text widgets may show parameter values with {name}. */
 export function interpolate(text: string, params: ParamState): string {
-  return text.replace(/\{([\w-]+)\}/g, (_, n: string) => (params[n]?.length ? valueText(params[n]) : 'All'));
+  return text.replace(/\{([\w-]+)\}/g, (_, n: string) => (params[n]?.length ? valueText(params[n]) : t('values.all')));
 }
 
 /** How a parameter's value reads in text and chips: a range as "from – to", members joined by commas. */
 export function valueText(vals: ParamValue[]): string {
   const r = resolveValues(vals);
   if (r && !(r.kind === 'dates' && r.relative) && vals.length === 2) {
-    if (r.from === null) return `until ${vals[1].c}`;
-    if (r.to === null) return `from ${vals[0].c}`;
-    return `${vals[0].c} – ${vals[1].c}`;
+    if (r.from === null) return t('values.until', { value: vals[1].c });
+    if (r.to === null) return t('values.from', { value: vals[0].c });
+    return t('values.range', { from: vals[0].c, to: vals[1].c });
   }
   return vals.map((v) => v.c).join(', ');
 }

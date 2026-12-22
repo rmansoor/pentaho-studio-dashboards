@@ -1,3 +1,4 @@
+import { widgetsTexts as t } from '../i18n/widgets';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { CONTEXT, postJson } from '@studio/common/lib/api';
@@ -39,7 +40,7 @@ export function tableToChart(r: ReportSpec): ModelChartSpec {
     .filter((c) => !c.calc && (c.aggregation !== 'NONE' || isNumeric(c.dataType)))
     .slice(0, 10)
     .map((c) => ({ column: c.column, category: c.category, caption: c.caption, dataType: c.dataType, agg: (c.aggregation !== 'NONE' ? c.aggregation : 'SUM') as Agg }));
-  if (!measures.length && dims.length) measures = [{ ...dims[0], caption: `Count of ${dims[0].caption}`, agg: 'COUNT' }];
+  if (!measures.length && dims.length) measures = [{ ...dims[0], caption: t('checks.countOf', { field: dims[0].caption }), agg: 'COUNT' }];
   return {
     version: 1,
     kind: 'modelChart',
@@ -142,10 +143,10 @@ export function reshape(c: ModelChartSpec, cs: CellSetJson): CellSetJson {
 
 /** What's missing before the chart can run, or null. */
 export function chartProblem(c: ModelChartSpec): string | null {
-  if (!c.measures.length) return 'Add a measure.';
-  if (!c.dimensions.length && c.view !== 'kpi') return 'Choose what to show along the x axis.';
+  if (!c.measures.length) return t('checks.addMeasure');
+  if (!c.dimensions.length && c.view !== 'kpi') return t('checks.chooseX');
   const empty = c.filters.find((f) => f.op !== 'IS_NULL' && f.op !== 'NOT_NULL' && !f.values.length);
-  if (empty) return `Give the filter on ${empty.caption} a value, or remove it.`;
+  if (empty) return t('checks.filterValue', { field: empty.caption });
   return null;
 }
 

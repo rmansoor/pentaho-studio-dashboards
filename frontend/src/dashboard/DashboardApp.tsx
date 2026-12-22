@@ -95,6 +95,8 @@ import { safeName } from '@studio/common/lib/export';
 import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
 import type { ParamSource, ScheduleParamDef } from '@studio/common/lib/schedule';
 import { dashboardExec, withInsightUnits } from './exec';
+import { dashboardTexts as t } from '../i18n/dashboard';
+import { withNode } from './withNode';
 
 /** Widgets whose data has a fetch time (CWBA-143). */
 const DATA_WIDGETS = new Set(['analysis', 'kpi', 'report']);
@@ -105,7 +107,7 @@ export function DashboardApp({ path, mode }: { path: string | null; mode: 'edit'
     if (!path && !file.doc.value) file.doc.replace(newDashboard());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
-  if (file.loading) return <div className="flex h-full items-center justify-center"><Spinner label="Opening dashboard…" /></div>;
+  if (file.loading) return <div className="flex h-full items-center justify-center"><Spinner label={t('app.opening')} /></div>;
   if (file.loadError) return <ErrorBox error={file.loadError} />;
   if (!file.doc.value) return null;
   return <Board file={file} spec={file.doc.value} initialMode={path ? mode : 'edit'} />;
@@ -113,15 +115,17 @@ export function DashboardApp({ path, mode }: { path: string | null; mode: 'edit'
 
 type FileDoc = ReturnType<typeof useFileDocument<DashboardSpec>>;
 
-const ADD: { type: WidgetType; label: string; icon: React.ReactNode; w: number; h: number }[] = [
-  { type: 'analysis', label: 'Analysis (chart or pivot)', icon: <BarChart3 size={15} />, w: 6, h: 8 },
-  { type: 'report', label: 'Report (table)', icon: <FileSpreadsheet size={15} />, w: 6, h: 8 },
-  { type: 'kpi', label: 'KPI tiles', icon: <Gauge size={15} />, w: 6, h: 4 },
-  { type: 'prompt', label: 'Filter control', icon: <ListFilter size={15} />, w: 3, h: 3 },
-  { type: 'text', label: 'Text', icon: <Type size={15} />, w: 4, h: 3 },
-  { type: 'embed', label: 'Pentaho content or web page', icon: <SquareArrowOutUpRight size={15} />, w: 6, h: 8 },
-  { type: 'section', label: 'Section heading (folds the widgets below it)', icon: <Heading size={15} />, w: 12, h: 1 },
-  { type: 'container', label: 'Container (card or tabs holding widgets)', icon: <PanelsTopLeft size={15} />, w: 12, h: 8 },
+type AddType = 'analysis' | 'report' | 'kpi' | 'prompt' | 'text' | 'embed' | 'section' | 'container';
+/** The widgets "Add widget" offers; labels come from t('add.<type>') when the menu is drawn. */
+const ADD: { type: AddType & WidgetType; icon: React.ReactNode; w: number; h: number }[] = [
+  { type: 'analysis', icon: <BarChart3 size={15} />, w: 6, h: 8 },
+  { type: 'report', icon: <FileSpreadsheet size={15} />, w: 6, h: 8 },
+  { type: 'kpi', icon: <Gauge size={15} />, w: 6, h: 4 },
+  { type: 'prompt', icon: <ListFilter size={15} />, w: 3, h: 3 },
+  { type: 'text', icon: <Type size={15} />, w: 4, h: 3 },
+  { type: 'embed', icon: <SquareArrowOutUpRight size={15} />, w: 6, h: 8 },
+  { type: 'section', icon: <Heading size={15} />, w: 12, h: 1 },
+  { type: 'container', icon: <PanelsTopLeft size={15} />, w: 12, h: 8 },
 ];
 
 function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec; initialMode: 'edit' | 'view' }) {
@@ -146,7 +150,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt('Copy this link', window.location.href);
+      window.prompt(t('copyPrompt'), window.location.href);
     }
   };
   const [settings, setSettings] = useState<DashboardWidget | null>(null);
@@ -268,7 +272,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       if (s.time) return s;
       let next = ensureParam(s, 'period');
       next = setParamType(next, 'period', 'dateRange');
-      next = { ...next, parameters: next.parameters.map((p) => (p.name === 'period' ? { ...p, label: 'Period', defaults: DEFAULT_PERIOD } : p)) };
+      next = { ...next, parameters: next.parameters.map((p) => (p.name === 'period' ? { ...p, label: t('defaults.period'), defaults: DEFAULT_PERIOD } : p)) };
       return { ...next, time: { parameter: 'period' } };
     });
   // a chip's source widget is outlined for a moment
@@ -348,7 +352,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       const { spec: added, widget } = addToSpec(spec, { type: widgetTypeOf(query), title, showTitle: true, query }, { w: 6, h: 8 }, pageId);
       const at = { x: Math.max(0, Math.min(item.x, COLS.lg - 6)), y: item.y };
       set(() => ({ ...added, pages: added.pages.map((p) => (p.id === pageId ? { ...p, layouts: { ...p.layouts, lg: p.layouts.lg.map((it) => (it.i === widget.id ? { ...it, ...at } : it)) } } : p)) }));
-      toast(`“${title}” added. Use its menu to change it; save the dashboard to keep it.`);
+      toast(t('toast.addedDropped', { title }));
     } catch (err) {
       toast(isNoAccess(err) ? noAccessText(err) : err instanceof Error ? err.message : String(err), 'error');
     }
@@ -357,9 +361,9 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     const def = ADD.find((a) => a.type === type)!;
     const partial = {
       type,
-      title: type === 'section' ? 'New section' : `New ${def.label.split(' (')[0].toLowerCase()}`,
+      title: t(`newWidget.${def.type}`),
       showTitle: type !== 'text',
-      text: type === 'text' ? '## Heading\n\nWrite a note. Use {parameter} to show a filter value.' : undefined,
+      text: type === 'text' ? t('newWidget.textBody', { example: '{parameter}' }) : undefined,
       ...(type === 'container' ? { container: newContainer() } : {}),
     };
     const { spec: next, widget } = addToSpec(spec, partial, { w: def.w, h: def.h }, pageId);
@@ -384,44 +388,44 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     const targets =
       w.type === 'container' || w.type === 'section'
         ? []
-        : spec.widgets.flatMap((c) => (c.container ? c.container.tabs.filter((t) => !(home?.kind === 'container' && home.tabId === t.id)).map((t) => ({ c, t })) : []));
+        : spec.widgets.flatMap((c) => (c.container ? c.container.tabs.filter((x) => !(home?.kind === 'container' && home.tabId === x.id)).map((tab) => ({ c, tab })) : []));
     if (!pages.length && !targets.length) return [];
     return [
       { separator: true },
-      ...pages.map((p) => ({ label: home?.kind === 'container' ? `Move out to ${p.title}` : `Move to ${p.title}`, icon: <ArrowRightLeft size={14} />, onSelect: () => { set((s) => moveToPage(s, w.id, p.id)); setPageChoice(p.id); } })),
-      ...targets.map(({ c, t }) => ({ label: `Move into ${c.title}${c.container!.tabs.length > 1 ? ` › ${t.title}` : ''}`, icon: <PanelsTopLeft size={14} />, onSelect: () => set((s) => moveToContainer(s, w.id, c.id, t.id)) })),
+      ...pages.map((p) => ({ label: home?.kind === 'container' ? t('widgetMenu.moveOut', { page: p.title }) : t('widgetMenu.moveTo', { page: p.title }), icon: <ArrowRightLeft size={14} />, onSelect: () => { set((s) => moveToPage(s, w.id, p.id)); setPageChoice(p.id); } })),
+      ...targets.map(({ c, tab }) => ({ label: c.container!.tabs.length > 1 ? t('widgetMenu.moveIntoTab', { container: c.title, tab: tab.title }) : t('widgetMenu.moveInto', { container: c.title }), icon: <PanelsTopLeft size={14} />, onSelect: () => set((s) => moveToContainer(s, w.id, c.id, tab.id)) })),
     ];
   };
   const widgetMenu = (w: DashboardWidget): MenuItem[] => [
-    ...(edit ? [{ label: 'Settings…', icon: <Settings2 size={14} />, onSelect: () => setSettings(w) }] : []),
-    ...(edit && w.query?.kind === 'report' && !w.path ? [{ label: 'Edit table…', icon: <Table2 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'report' }>, title: w.title, widgetId: w.id }) }] : []),
-    ...(edit && w.query?.kind === 'chart' && !w.path ? [{ label: 'Edit chart…', icon: <BarChart3 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'chart' }>, title: w.title, widgetId: w.id }) }] : []),
-    ...(edit && w.query?.kind === 'analysis' && w.type === 'analysis' && !w.path ? [{ label: 'Edit chart…', icon: <BarChart3 size={14} />, onSelect: () => setChartEdit({ query: w.query as Extract<InlineQuery, { kind: 'analysis' }>, title: w.title, widgetId: w.id }) }] : []),
-    ...(edit && w.query && !w.path ? [{ label: 'Edit data…', icon: <Database size={14} />, onSelect: () => setDataPick({ widgetId: w.id }) }] : []),
-    ...(edit && w.query && !w.path && savable(w.query) ? [{ label: 'Save as file…', icon: <FileOutput size={14} />, onSelect: () => setSaveAsWidget(w) }] : []),
+    ...(edit ? [{ label: t('widgetMenu.settings'), icon: <Settings2 size={14} />, onSelect: () => setSettings(w) }] : []),
+    ...(edit && w.query?.kind === 'report' && !w.path ? [{ label: t('widgetMenu.editTable'), icon: <Table2 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'report' }>, title: w.title, widgetId: w.id }) }] : []),
+    ...(edit && w.query?.kind === 'chart' && !w.path ? [{ label: t('widgetMenu.editChart'), icon: <BarChart3 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'chart' }>, title: w.title, widgetId: w.id }) }] : []),
+    ...(edit && w.query?.kind === 'analysis' && w.type === 'analysis' && !w.path ? [{ label: t('widgetMenu.editChart'), icon: <BarChart3 size={14} />, onSelect: () => setChartEdit({ query: w.query as Extract<InlineQuery, { kind: 'analysis' }>, title: w.title, widgetId: w.id }) }] : []),
+    ...(edit && w.query && !w.path ? [{ label: t('widgetMenu.editData'), icon: <Database size={14} />, onSelect: () => setDataPick({ widgetId: w.id }) }] : []),
+    ...(edit && w.query && !w.path && savable(w.query) ? [{ label: t('widgetMenu.saveAsFile'), icon: <FileOutput size={14} />, onSelect: () => setSaveAsWidget(w) }] : []),
     ...(edit && w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report')
       ? [{
-          label: 'Make a copy here',
+          label: t('widgetMenu.copyHere'),
           icon: <CopyPlus size={14} />,
           onSelect: () => {
             const path = w.path!;
             copyHere(path, w.type === 'report' ? 'report' : 'analysis')
               .then((query) => {
                 set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === w.id ? { ...x, query, path: undefined } : x)) }));
-                toast(`“${w.title}” is now a copy in this dashboard. ${path.split('/').pop()} is unchanged.`);
+                toast(t('toast.copiedHere', { title: w.title, file: path.split('/').pop() }));
               })
               .catch((e) => toast(e instanceof Error ? e.message : String(e), 'error'));
           },
         }]
       : []),
-    ...(w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') ? [{ label: 'Open in editor', icon: <ExternalLink size={14} />, onSelect: () => window.open(isPrpt(w.path) ? `${CONTEXT}/api/repos/studio-reporting/reporting.new?type=designer&path=${encodeURIComponent(w.path!)}` : studioUrl(null, w.path, 'edit'), '_blank') }] : []),
-    { label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: () => refreshWidget(w.id) },
+    ...(w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') ? [{ label: t('widgetMenu.openEditor'), icon: <ExternalLink size={14} />, onSelect: () => window.open(isPrpt(w.path) ? `${CONTEXT}/api/repos/studio-reporting/reporting.new?type=designer&path=${encodeURIComponent(w.path!)}` : studioUrl(null, w.path, 'edit'), '_blank') }] : []),
+    { label: t('widgetMenu.refresh'), icon: <RefreshCw size={14} />, onSelect: () => refreshWidget(w.id) },
     ...(edit
       ? [
-          ...(w.type !== 'container' ? [{ label: 'Duplicate', icon: <Copy size={14} />, onSelect: () => set((s) => duplicateWidget(s, w.id)) }] : []),
+          ...(w.type !== 'container' ? [{ label: t('widgetMenu.duplicate'), icon: <Copy size={14} />, onSelect: () => set((s) => duplicateWidget(s, w.id)) }] : []),
           ...moveItems(w),
           { separator: true },
-          { label: 'Remove', danger: true, onSelect: () => set((s) => removeWidget(s, w.id)) },
+          { label: t('widgetMenu.remove'), danger: true, onSelect: () => set((s) => removeWidget(s, w.id)) },
         ]
       : []),
   ];
@@ -442,7 +446,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             <>
               <GripVertical size={14} className={cx(handle, 'cursor-move text-ink-faint')} />
               <span className={cx(handle, 'flex min-w-0 flex-1 cursor-move items-center text-base font-semibold text-ink')}>{title}</span>
-              <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={`${w.title} menu`} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
+              <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={t('widgetMenu.menu', { title: w.title })} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
             </>
           ) : (
             <button aria-expanded={!isFolded} onClick={() => toggleFold(w.id)} className="flex min-w-0 flex-1 items-center gap-1 text-left text-base font-semibold text-ink">
@@ -458,9 +462,9 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         {(w.showTitle || edit) && (
           <div className={cx('flex h-9 shrink-0 items-center gap-1 px-2', w.showTitle && 'border-b border-line')}>
             {edit && <GripVertical size={14} className={cx(handle, 'cursor-move text-ink-faint')} />}
-            <span className={cx(handle, 'min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? (edit ? w.title : interpolateTitle(w.title, params)) : `${w.title} (title hidden)`}</span>
+            <span className={cx(handle, 'min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? (edit ? w.title : interpolateTitle(w.title, params)) : t('widgetMenu.titleHidden', { title: w.title })}</span>
             {DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} />}
-            <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={`${w.title} menu`} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
+            <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={t('widgetMenu.menu', { title: w.title })} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
           </div>
         )}
         <div className={cx('relative min-h-0 flex-1', w.type === 'container' ? '' : 'p-1.5')}>
@@ -485,35 +489,35 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         right={
           <>
             {file.path && <ViewsMenu path={file.path} spec={spec} params={params} setAll={setAllParams} pageId={pageId} setPage={setPageChoice} />}
-            <IconButton label={copied ? 'Link copied' : 'Copy link to this view (with filters)'} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
-            {assistantStatus.data?.ask && <IconButton label="Ask this dashboard" active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
-            <IconButton label="Refresh all" onClick={refreshAll}><RefreshCw size={16} /></IconButton>
+            <IconButton label={copied ? t('header.linkCopied') : t('header.copyLink')} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
+            {assistantStatus.data?.ask && <IconButton label={t('header.ask')} active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
+            <IconButton label={t('header.refreshAll')} onClick={refreshAll}><RefreshCw size={16} /></IconButton>
           </>
         }
       >
         {edit && (
           <>
-            <IconButton label="Undo" disabled={!file.doc.canUndo} onClick={file.doc.undo}><Undo2 size={17} /></IconButton>
-            <IconButton label="Redo" disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
+            <IconButton label={t('header.undo')} disabled={!file.doc.canUndo} onClick={file.doc.undo}><Undo2 size={17} /></IconButton>
+            <IconButton label={t('header.redo')} disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
-            <Menu items={[{ label: 'Chart or table from data…', icon: <Database size={15} />, onSelect: () => setDataPick({}) }, { label: 'Drag fields onto the page…', icon: <GripVertical size={15} />, onSelect: () => setFieldsOpen(true) }, { label: 'Ask for a widget (describe it in words)…', icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { label: 'Start from a cube or model (a first dashboard)…', icon: <LayoutTemplate size={15} />, onSelect: () => setStarterOpen(true) }, { label: 'Filter for a level or column of this data…', icon: <ListFilter size={15} />, onSelect: () => setFilterForOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: a.label, icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> Add widget</Button>} />
+            <Menu items={[{ label: t('add.fromData'), icon: <Database size={15} />, onSelect: () => setDataPick({}) }, { label: t('add.dragFields'), icon: <GripVertical size={15} />, onSelect: () => setFieldsOpen(true) }, { label: t('add.ask'), icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { label: t('add.starter'), icon: <LayoutTemplate size={15} />, onSelect: () => setStarterOpen(true) }, { label: t('add.filterFor'), icon: <ListFilter size={15} />, onSelect: () => setFilterForOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: t(`add.${a.type}`), icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> {t('add.button')}</Button>} />
             <Menu
               items={[
-                { label: 'Auto refresh whole dashboard', disabled: true },
+                { label: t('header.autoRefreshHeading'), disabled: true },
                 ...REFRESH_CHOICES.map((n) => ({ label: refreshLabel(n), checked: (spec.refresh?.seconds ?? 0) === n, onSelect: () => set((s) => withDashboardRefresh(s, n)) })),
               ]}
-              trigger={<IconButton label="Auto refresh"><TimerReset size={17} /></IconButton>}
+              trigger={<IconButton label={t('header.autoRefresh')}><TimerReset size={17} /></IconButton>}
             />
             <Menu
               items={[
-                { label: 'Warn when data is older than', disabled: true },
+                { label: t('header.warnOlder'), disabled: true },
                 ...STALE_CHOICES.map((n) => ({ label: staleLabel(n), checked: (spec.freshness?.staleAfterMinutes ?? 0) === n, onSelect: () => set((s) => ({ ...s, freshness: withStaleAfter(s.freshness, n) })) })),
-                { label: spec.freshness?.sourceLoad ? `Source load time: ${sourceLoadLabel(spec.freshness.sourceLoad)}…` : 'Source load time…', onSelect: () => setSourceLoadOpen(true) },
+                { label: spec.freshness?.sourceLoad ? t('header.sourceLoadOf', { source: sourceLoadLabel(spec.freshness.sourceLoad) }) : t('header.sourceLoad'), onSelect: () => setSourceLoadOpen(true) },
               ]}
-              trigger={<IconButton label="Data freshness"><Clock3 size={17} /></IconButton>}
+              trigger={<IconButton label={t('header.freshness')}><Clock3 size={17} /></IconButton>}
             />
             {/* a radio group (one device at a time): arrow keys move the choice, Tab enters and leaves the group */}
-            <div role="radiogroup" aria-label="Device layout" className="flex items-center rounded-lg border border-line p-0.5"
+            <div role="radiogroup" aria-label={t('header.deviceLayout')} className="flex items-center rounded-lg border border-line p-0.5"
               onKeyDown={(e) => {
                 const order = ['lg', 'md', 'sm'] as const;
                 const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
@@ -524,16 +528,16 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
                 (e.currentTarget.querySelector(`[data-device-choice="${next}"]`) as HTMLElement | null)?.focus();
               }}>
               {(['lg', 'md', 'sm'] as const).map((d) => (
-                <button key={d} role="radio" aria-checked={device === d} tabIndex={device === d ? 0 : -1} data-device-choice={d} title={`${DEVICE_LABEL[d]} layout`} aria-label={DEVICE_LABEL[d]} onClick={() => setDevice(d)}
+                <button key={d} role="radio" aria-checked={device === d} tabIndex={device === d ? 0 : -1} data-device-choice={d} title={t('header.deviceTitle', { device: DEVICE_LABEL[d]() })} aria-label={DEVICE_LABEL[d]()} onClick={() => setDevice(d)}
                   className={cx('rounded-md p-1', device === d ? 'bg-accent text-white' : 'text-ink-soft hover:bg-sunken')}>
                   {d === 'lg' ? <Monitor size={15} /> : d === 'md' ? <Tablet size={15} /> : <Smartphone size={15} />}
                 </button>
               ))}
             </div>
-            <IconButton label="Parameters (labels, defaults, names)" onClick={() => setParamsOpen(true)}><Variable size={17} /></IconButton>
-            {!spec.time && <IconButton label="Add a period control (applies to every time-aware widget)" onClick={addPeriod}><CalendarRange size={17} /></IconButton>}
-            <IconButton label="Import Dashboard Designer file" onClick={() => setImportOpen(true)}><FileInput size={17} /></IconButton>
-            <Menu items={(['light', 'dark', 'slate', 'ocean'] as const).map((t) => ({ label: t[0].toUpperCase() + t.slice(1), checked: spec.theme === t, onSelect: () => set((s) => ({ ...s, theme: t })) }))} trigger={<IconButton label="Theme"><Palette size={17} /></IconButton>} />
+            <IconButton label={t('header.parameters')} onClick={() => setParamsOpen(true)}><Variable size={17} /></IconButton>
+            {!spec.time && <IconButton label={t('header.addPeriod')} onClick={addPeriod}><CalendarRange size={17} /></IconButton>}
+            <IconButton label={t('header.importXdash')} onClick={() => setImportOpen(true)}><FileInput size={17} /></IconButton>
+            <Menu items={(['light', 'dark', 'slate', 'ocean'] as const).map((th) => ({ label: t(`header.themes.${th}`), checked: spec.theme === th, onSelect: () => set((s) => ({ ...s, theme: th })) }))} trigger={<IconButton label={t('header.theme')}><Palette size={17} /></IconButton>} />
           </>
         )}
       </AppHeader>
@@ -550,8 +554,8 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         />
       )}
       {back && !edit && (
-        <nav aria-label="Back" className="no-print border-b border-line bg-surface px-4 py-1 text-xs">
-          <a className="text-accent hover:underline" href={back.href} onClick={(e) => { e.preventDefault(); go(back.href); }}>← Back to {back.title}</a>
+        <nav aria-label={t('back.label')} className="no-print border-b border-line bg-surface px-4 py-1 text-xs">
+          <a className="text-accent hover:underline" href={back.href} onClick={(e) => { e.preventDefault(); go(back.href); }}>{t('back.link', { title: back.title })}</a>
         </nav>
       )}
       <FilterBar
@@ -572,10 +576,10 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       {onButton && pendingNames.length > 0 && <ApplyBar count={pendingNames.length} onApply={applyPending} onReset={() => setPending({})} />}
 
       {(spec.pages.length > 1 || edit) && (
-        <div role="tablist" aria-label="Pages" className="no-print flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-3">
+        <div role="tablist" aria-label={t('pages.label')} className="no-print flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-3">
           {spec.pages.map((p) =>
             renaming === p.id ? (
-              <input key={p.id} autoFocus defaultValue={p.title} aria-label="Page name" className="my-1 h-7 w-40 rounded border border-accent bg-surface px-1.5 text-sm outline-none"
+              <input key={p.id} autoFocus defaultValue={p.title} aria-label={t('pages.name')} className="my-1 h-7 w-40 rounded border border-accent bg-surface px-1.5 text-sm outline-none"
                 onBlur={(e) => { set((s) => renamePage(s, p.id, e.target.value)); setRenaming(null); }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') e.currentTarget.blur();
@@ -584,7 +588,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             ) : (
               <button key={p.id} role="tab" aria-selected={p.id === pageId} onClick={() => setPageChoice(p.id)} onDoubleClick={() => edit && setRenaming(p.id)}
                 onKeyDown={(e) => { if (edit && e.key === 'F2') { e.preventDefault(); setPageChoice(p.id); setRenaming(p.id); } }}
-                title={edit ? 'Double-click or press F2 to rename' : undefined}
+                title={edit ? t('pages.renameHint') : undefined}
                 className={cx('-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', p.id === pageId ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
                 {p.title}
               </button>
@@ -594,17 +598,17 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             <>
               <Menu
                 items={[
-                  { label: 'Rename page', onSelect: () => setRenaming(pageId) },
-                  { label: 'Move page left', disabled: pageIndex <= 0, onSelect: () => set((s) => movePage(s, pageId, -1)) },
-                  { label: 'Move page right', disabled: pageIndex >= spec.pages.length - 1, onSelect: () => set((s) => movePage(s, pageId, 1)) },
+                  { label: t('pages.rename'), onSelect: () => setRenaming(pageId) },
+                  { label: t('pages.left'), disabled: pageIndex <= 0, onSelect: () => set((s) => movePage(s, pageId, -1)) },
+                  { label: t('pages.right'), disabled: pageIndex >= spec.pages.length - 1, onSelect: () => set((s) => movePage(s, pageId, 1)) },
                   { separator: true },
                   spec.pages.length < 2
-                    ? { label: 'Delete page (a dashboard keeps at least one)', disabled: true }
-                    : { label: page.layouts.lg.length ? `Delete page (its widgets move to ${neighbour.title})` : 'Delete page', danger: true, onSelect: () => { set((s) => deletePage(s, pageId)); setPageChoice(neighbour.id); } },
+                    ? { label: t('pages.keepOne'), disabled: true }
+                    : { label: page.layouts.lg.length ? t('pages.deleteMoving', { page: neighbour.title }) : t('pages.delete'), danger: true, onSelect: () => { set((s) => deletePage(s, pageId)); setPageChoice(neighbour.id); } },
                 ]}
-                trigger={<IconButton label="Page options"><MoreVertical size={15} /></IconButton>}
+                trigger={<IconButton label={t('pages.options')}><MoreVertical size={15} /></IconButton>}
               />
-              <IconButton label="Add page" onClick={() => { const r = addPage(spec); set(() => r.spec); setPageChoice(r.pageId); }}><FilePlus size={15} /></IconButton>
+              <IconButton label={t('pages.add')} onClick={() => { const r = addPage(spec); set(() => r.spec); setPageChoice(r.pageId); }}><FilePlus size={15} /></IconButton>
             </>
           )}
         </div>
@@ -613,32 +617,32 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         {edit && bp !== 'lg' && (
           <div className="mx-auto mb-2 flex items-center gap-2 text-xs text-ink-soft" style={{ width: gridWidth }}>
             <span>
-              {DEVICE_LABEL[bp]} layout, {isCustomLayout(page, bp) ? 'arranged by you' : 'worked out from the desktop layout; drag or resize to arrange it yourself'}.
-              {bp === 'sm' && sheet.length > 0 && ' Filters go in a Filters sheet on phones.'}
+              {t(isCustomLayout(page, bp) ? 'layoutNote.custom' : 'layoutNote.auto', { device: DEVICE_LABEL[bp]() })}
+              {bp === 'sm' && sheet.length > 0 && ` ${t('layoutNote.phoneFilters')}`}
             </span>
             {isCustomLayout(page, bp) && (
               <button className="ml-auto inline-flex items-center gap-1 text-accent hover:underline" onClick={() => set((s) => resetLayout(s, pageId, bp as 'md' | 'sm'))}>
-                <RotateCcw size={12} /> Back to automatic
+                <RotateCcw size={12} /> {t('layoutNote.backToAuto')}
               </button>
             )}
           </div>
         )}
         {!edit && sheet.length > 0 && (
           <button className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-sm font-medium" onClick={() => setSheetOpen(true)}>
-            <SlidersHorizontal size={14} /> Filters
+            <SlidersHorizontal size={14} /> {t('sheet.filters')}
             {sheet.filter((w) => (params[w.prompt?.parameter ?? ''] ?? []).length).length > 0 && (
               <span className="rounded-full bg-accent px-1.5 text-xs text-white">{sheet.filter((w) => (params[w.prompt?.parameter ?? ''] ?? []).length).length}</span>
             )}
           </button>
         )}
         {!placed.length ? (
-          <Empty icon={<LayoutDashboard size={40} />} title="An empty dashboard">
+          <Empty icon={<LayoutDashboard size={40} />} title={t('empty.title')}>
             {edit ? (
               <>
-                Use <b>Add widget</b> to place saved analyses, reports, KPI tiles, filter controls, text or other Pentaho content. Drag a widget by its title bar and resize it from the corner.
-                <div className="mt-3"><Button variant="primary" onClick={() => setStarterOpen(true)}><LayoutTemplate size={15} /> Start from a cube or model</Button></div>
+                {withNode(t('empty.edit', { add: '\u0000' }), <b>{t('add.button')}</b>)}
+                <div className="mt-3"><Button variant="primary" onClick={() => setStarterOpen(true)}><LayoutTemplate size={15} /> {t('empty.start')}</Button></div>
               </>
-            ) : 'Nothing to show yet.'}
+            ) : t('empty.view')}
           </Empty>
         ) : (
           mounted && (
@@ -664,10 +668,10 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       </div>
       {sheetOpen && !edit && sheet.length > 0 && (
         <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/30" onClick={() => setSheetOpen(false)}>
-          <div role="dialog" aria-label="Filters" className="max-h-[80vh] overflow-auto rounded-t-2xl bg-surface p-3 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-label={t('sheet.filters')} className="max-h-[80vh] overflow-auto rounded-t-2xl bg-surface p-3 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center">
-              <span className="text-sm font-semibold">Filters</span>
-              <button aria-label="Close filters" className="ml-auto rounded p-1 text-ink-soft hover:bg-sunken" onClick={() => setSheetOpen(false)}><X size={16} /></button>
+              <span className="text-sm font-semibold">{t('sheet.filters')}</span>
+              <button aria-label={t('sheet.close')} className="ml-auto rounded p-1 text-ink-soft hover:bg-sunken" onClick={() => setSheetOpen(false)}><X size={16} /></button>
             </div>
             {sheet.map((w) => (
               <section key={w.id} aria-label={w.title} className="mb-3 rounded-xl border border-line">
@@ -679,10 +683,10 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             ))}
             {onButton ? (
               <Button className="w-full" variant="primary" onClick={() => { applyPending(); setSheetOpen(false); }}>
-                {pendingNames.length ? `Apply ${pendingNames.length === 1 ? '1 change' : `${pendingNames.length} changes`}` : 'Show results'}
+                {pendingNames.length ? t('sheet.apply', { count: pendingNames.length }) : t('sheet.show')}
               </Button>
             ) : (
-              <Button className="w-full" variant="primary" onClick={() => setSheetOpen(false)}>Show results</Button>
+              <Button className="w-full" variant="primary" onClick={() => setSheetOpen(false)}>{t('sheet.show')}</Button>
             )}
           </div>
         </div>
@@ -709,12 +713,12 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           if (id) {
             // new data: its filters and links pointed at the old source's fields, so they start again
             set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === id ? { ...x, type: widgetTypeOf(query), query, path: undefined, bindings: undefined, linkParameter: null, viewOverride: null } : x)) }));
-            toast('Data changed. Connect its filters again in Settings if it should follow them.');
+            toast(t('toast.dataChanged'));
             return;
           }
           const { spec: next } = addToSpec(spec, { type: widgetTypeOf(query), title, showTitle: true, query }, { w: 6, h: 8 }, pageId);
           set(() => next);
-          toast(`“${title}” added. Save the dashboard to keep it.`);
+          toast(t('toast.added', { title }));
         }}
       />
       <FileDialog
@@ -722,7 +726,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         onOpenChange={(o) => !o && setSaveAsWidget(null)}
         mode="save"
         extensions={saveAsWidget?.query ? [extOf(saveAsWidget.query, quickPrpt.data === true)] : []}
-        title={saveAsWidget?.query?.kind === 'report' ? 'Save table as' : 'Save chart as'}
+        title={saveAsWidget?.query?.kind === 'report' ? t('files.saveTable') : t('files.saveChart')}
         initialPath={file.path ?? undefined}
         defaultName={saveAsWidget ? `${safeName(saveAsWidget.title)}.${saveAsWidget.query ? extOf(saveAsWidget.query, quickPrpt.data === true) : 'xview'}` : undefined}
         onChoose={(p) => {
@@ -733,7 +737,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             .then((saved) => {
               // the widget now shows the file, so other dashboards can share it; its filters and links stay
               set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === w.id ? { ...x, path: saved, query: undefined } : x)) }));
-              toast(`Saved as ${saved.split('/').pop()}. The widget now uses that file.`);
+              toast(t('toast.savedAs', { file: saved.split('/').pop() }));
             })
             .catch((e) => toast(e instanceof Error ? e.message : String(e), 'error'));
         }}
@@ -752,12 +756,12 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             // a different cube means the old filters and links point at levels it doesn't have
             const moved = before?.kind !== 'analysis' || !now || before.spec.catalog !== now.catalog || before.spec.cube !== now.cube;
             set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === id ? { ...x, type: 'analysis' as const, title, query, path: undefined, viewOverride: null, ...(moved ? { bindings: undefined, linkParameter: null } : {}) } : x)) }));
-            if (moved) toast('Data changed. Connect its filters again in Settings if it should follow them.');
+            if (moved) toast(t('toast.dataChanged'));
             return;
           }
           const { spec: next } = addToSpec(spec, { type: 'analysis', title, showTitle: true, query }, { w: 6, h: 8 }, pageId);
           set(() => next);
-          toast(`“${title}” added. Save the dashboard to keep it.`);
+          toast(t('toast.added', { title }));
         }}
       />
       <TableBuilder
@@ -773,12 +777,12 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
             const modelOf = (q?: InlineQuery) => (q?.kind === 'report' ? `${q.spec.domain}|${q.spec.model}` : q?.kind === 'chart' ? `${q.spec.source.domain}|${q.spec.source.model}` : '');
             const moved = !modelOf(before) || modelOf(before) !== modelOf(query);
             set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === id ? { ...x, type: widgetTypeOf(query), title, query, path: undefined, viewOverride: null, ...(moved ? { bindings: undefined, linkParameter: null } : {}) } : x)) }));
-            if (moved) toast('Data changed. Connect its filters again in Settings if it should follow them.');
+            if (moved) toast(t('toast.dataChanged'));
             return;
           }
           const { spec: next } = addToSpec(spec, { type: widgetTypeOf(query), title, showTitle: true, query }, { w: 6, h: 8 }, pageId);
           set(() => next);
-          toast(`“${title}” added. Save the dashboard to keep it.`);
+          toast(t('toast.added', { title }));
         }}
       />
       <AssistantDialog
@@ -802,7 +806,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           const { spec: next } = addToSpec(spec, { type: 'analysis', title: made.title, showTitle: true, query: made.query, bindings: made.bindings }, { w: 6, h: 8 }, pageId);
           set(() => next);
           setMode('edit');
-          toast(`“${made.title}” added. Save the dashboard to keep it.`);
+          toast(t('toast.added', { title: made.title }));
         }}
       />
       <AddFilterDialog open={filterForOpen} onClose={() => setFilterForOpen(false)} spec={spec} pageId={pageId} onAdded={(next) => set(() => next)} />
@@ -830,14 +834,14 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           const { spec: next, pageId: onPage } = applyStarter(spec, plan, paths, pageId);
           set(() => next);
           setPageChoice(onPage);
-          toast(`Added ${plan.widgets.length} widgets from ${plan.title.replace(/ overview$/, '')}. Save the dashboard to keep them.`);
+          toast(t('toast.starter', { count: plan.widgets.length, source: plan.title.replace(/ overview$/, '') }));
         }}
       />
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onOpenDashboard={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
-      <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title="Open" initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
+      <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title={t('files.open')} initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <SourceLoadDialog open={sourceLoadOpen} onClose={() => setSourceLoadOpen(false)} freshness={spec.freshness} onSave={(freshness) => set((s) => ({ ...s, freshness }))} />
       <ScheduleDialog open={scheduleOpen} onClose={() => setScheduleOpen(false)} path={file.dirty ? null : file.path} title={spec.title} params={scheduleParams} />
-      <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xboard']} title="Save dashboard as" initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
+      <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xboard']} title={t('files.saveDashboard')} initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
     </div>
     </FreshnessContext.Provider>
   );
@@ -846,10 +850,10 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
 /** Filters applied with a button (CWBA-199): how many filter changes are waiting, with Apply and Reset. */
 function ApplyBar({ count, onApply, onReset }: { count: number; onApply: () => void; onReset: () => void }) {
   return (
-    <div role="region" aria-label="Filter changes not applied" className="no-print flex items-center gap-2 border-b border-line bg-accent-soft px-4 py-1.5 text-xs">
-      <span className="text-accent-strong">{count === 1 ? '1 filter change' : `${count} filter changes`} not applied yet</span>
-      <Button size="sm" variant="ghost" className="ml-auto" onClick={onReset}>Reset</Button>
-      <Button size="sm" variant="primary" onClick={onApply}>Apply</Button>
+    <div role="region" aria-label={t('applyBar.region')} className="no-print flex items-center gap-2 border-b border-line bg-accent-soft px-4 py-1.5 text-xs">
+      <span className="text-accent-strong">{t('applyBar.text', { count })}</span>
+      <Button size="sm" variant="ghost" className="ml-auto" onClick={onReset}>{t('applyBar.reset')}</Button>
+      <Button size="sm" variant="primary" onClick={onApply}>{t('applyBar.apply')}</Button>
     </div>
   );
 }

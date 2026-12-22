@@ -1,5 +1,6 @@
 import { uid } from '@studio/common/lib/history';
 import type { DashboardContainer, DashboardLayoutItem, DashboardPage, DashboardSpec, DashboardWidget } from '@studio/common/lib/types';
+import { dashboardTexts as t } from '../i18n/dashboard';
 
 /**
  * Pages, sections and containers (CWBA-150). A dashboard has several pages, shown as tabs, all under one filter bar.
@@ -12,7 +13,7 @@ const DEFAULT_SIZE = { w: 6, h: 6 };
 
 /** A new, empty page at the end; returns the dashboard and the page's id. */
 export function addPage(spec: DashboardSpec, title?: string): { spec: DashboardSpec; pageId: string } {
-  const page: DashboardPage = { id: uid('p'), title: title ?? `Page ${spec.pages.length + 1}`, layouts: { lg: [] } };
+  const page: DashboardPage = { id: uid('p'), title: title ?? t('defaults.page', { n: spec.pages.length + 1 }), layouts: { lg: [] } };
   return { spec: { ...spec, pages: [...spec.pages, page] }, pageId: page.id };
 }
 
@@ -111,7 +112,7 @@ export function moveToContainer(spec: DashboardSpec, widgetId: string, container
 }
 
 /** A new container's content: one tab, shown as a card. */
-export const newContainer = (): DashboardContainer => ({ style: 'card', tabs: [{ id: uid('t'), title: 'Tab 1', layout: [] }] });
+export const newContainer = (): DashboardContainer => ({ style: 'card', tabs: [{ id: uid('t'), title: t('defaults.tab', { n: 1 }), layout: [] }] });
 
 /**
  * A container's tabs renamed, added or removed from a list of titles (one per tab, in order). Widgets on a removed
@@ -119,7 +120,7 @@ export const newContainer = (): DashboardContainer => ({ style: 'card', tabs: [{
  */
 export function setTabs(container: DashboardContainer, titles: string[]): DashboardContainer {
   const names = titles.map((t) => t.trim()).filter(Boolean);
-  if (!names.length) names.push('Tab 1');
+  if (!names.length) names.push(t('defaults.tab', { n: 1 }));
   const tabs = names.map((title, i) => (container.tabs[i] ? { ...container.tabs[i], title } : { id: uid('t'), title, layout: [] }));
   const dropped = container.tabs.slice(names.length).flatMap((t) => t.layout);
   if (dropped.length) {

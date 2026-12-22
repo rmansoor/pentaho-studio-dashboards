@@ -10,6 +10,8 @@ import { formatValue } from '@studio/common/lib/format';
 import type { CubeMeta, ReportSpec } from '@studio/common/lib/types';
 import { useReportResult } from '@studio/common/report/ReportView';
 import { detailFields } from './drill';
+import { currentLocale } from '@studio/common/lib/i18n';
+import { widgetsTexts as t } from '../i18n/widgets';
 
 /** What the drawer lists: a cube cell's fact rows (drill-through), or the rows behind a report line. */
 export type DetailSource = { kind: 'olap'; catalog: string; plan: DetailsPlan; value: number | null; meta: CubeMeta } | { kind: 'report'; spec: ReportSpec };
@@ -49,13 +51,13 @@ export function DetailDrawer({ source, title, note, onClose }: { source: DetailS
   if (!source) return null;
   return createPortal(
     <div className="fixed inset-0 z-40 flex justify-end bg-black/20" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside role="dialog" aria-label="Details" className="flex h-full w-[min(760px,95vw)] flex-col border-l border-line bg-surface shadow-xl" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <aside role="dialog" aria-label={t('details.title')} className="flex h-full w-[min(760px,95vw)] flex-col border-l border-line bg-surface shadow-xl" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
         <header className="flex items-start gap-2 border-b border-line px-4 py-3">
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold text-ink">Details</h2>
+            <h2 className="text-base font-semibold text-ink">{t('details.title')}</h2>
             <p className="truncate text-xs text-ink-soft" title={title}>{title}</p>
           </div>
-          <IconButton label="Close details" onClick={onClose} autoFocus><X size={16} /></IconButton>
+          <IconButton label={t('details.close')} onClick={onClose} autoFocus><X size={16} /></IconButton>
         </header>
         {source.kind === 'olap' ? <OlapRows source={source} note={note} file={csvName(title)} /> : <ReportRows spec={source.spec} note={note} file={csvName(title)} />}
       </aside>
@@ -99,22 +101,22 @@ function OlapRows({ source, note, file }: { source: Extract<DetailSource, { kind
   });
   const error = found.error ?? q.error;
   if (error) return <div className="p-4"><ErrorBox error={error} /></div>;
-  if (!found.data || (mdx && !q.data)) return <div className="p-4"><Spinner label="Fetching rows…" /></div>;
-  if (!found.data.mdx) return <p className="p-4 text-sm text-ink-soft">The filters leave no rows behind this number.</p>;
-  const number = (v: unknown) => (typeof v === 'number' ? v.toLocaleString() : 'an empty value');
+  if (!found.data || (mdx && !q.data)) return <div className="p-4"><Spinner label={t('details.fetching')} /></div>;
+  if (!found.data.mdx) return <p className="p-4 text-sm text-ink-soft">{t('details.noRows')}</p>;
+  const number = (v: unknown) => (typeof v === 'number' ? new Intl.NumberFormat(currentLocale()).format(v) : t('details.emptyValue'));
   return (
     <>
       {leftOut && (
         <Notice>
-          <p>This filter keeps too many members to apply to the rows: {leftOut}. Without it the list includes rows that aren’t part of this number.</p>
-          {!mdx && <Button className="mt-2" size="sm" onClick={() => setAgreed(plan)}>Show rows without this filter</Button>}
+          <p>{t('details.leftOut', { filters: leftOut })}</p>
+          {!mdx && <Button className="mt-2" size="sm" onClick={() => setAgreed(plan)}>{t('details.showWithout')}</Button>}
         </Notice>
       )}
       {!leftOut && !sameNumber(found.data.value, value) && (
-        <Notice>These rows make {number(found.data.value)}, not the {number(value)} you clicked, so they may not be the ones behind it. Refresh the dashboard and try again.</Notice>
+        <Notice>{t('details.mismatch', { found: number(found.data.value), clicked: number(value) })}</Notice>
       )}
       {q.data?.note && <Notice>{q.data.note}</Notice>}
-      {q.data && <Rows table={q.data} file={file} note={[q.data.narrow ? 'only the levels this value is split by' : '', note ?? ''].filter(Boolean).join(' · ') || undefined} />}
+      {q.data && <Rows table={q.data} file={file} note={[q.data.narrow ? t('details.narrow') : '', note ?? ''].filter(Boolean).join(' · ') || undefined} />}
     </>
   );
 }
@@ -126,7 +128,7 @@ const Notice = ({ children }: { children: React.ReactNode }) => (
 function ReportRows({ spec, note, file }: { spec: ReportSpec; note?: string; file: string }) {
   const res = useReportResult(spec);
   if (res.error) return <div className="p-4"><ErrorBox error={res.error} /></div>;
-  if (!res.data) return <div className="p-4"><Spinner label="Fetching rows…" /></div>;
+  if (!res.data) return <div className="p-4"><Spinner label={t('details.fetching')} /></div>;
   const table: Table = {
     columns: spec.columns.map((c) => c.caption),
     rows: res.data.rows,
@@ -149,11 +151,10 @@ function Rows({ table, note, file }: { table: Table; note?: string; file: string
     <>
       <div className="flex items-center gap-2 px-4 py-2 text-xs text-ink-soft">
         <span className="flex-1" data-detail-count={table.rows.length}>
-          {table.rows.length.toLocaleString()} {table.rows.length === 1 ? 'row' : 'rows'}
-          {table.truncated ? ` (the first ${DETAIL_LIMIT.toLocaleString()})` : ''}
+          {t(table.truncated ? 'details.rowsFirst' : 'details.rows', { count: table.rows.length, limit: DETAIL_LIMIT })}
           {note ? ` · ${note}` : ''}
         </span>
-        <Button size="sm" onClick={download} disabled={!table.rows.length}><Download size={14} /> Download CSV</Button>
+        <Button size="sm" onClick={download} disabled={!table.rows.length}><Download size={14} /> {t('details.download')}</Button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto border-t border-line">
         <table className="pivot w-full text-xs">

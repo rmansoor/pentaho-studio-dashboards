@@ -1,3 +1,4 @@
+import { widgetsTexts as t } from '../i18n/widgets';
 import { useQuery } from '@tanstack/react-query';
 import { getJson, pluginApi } from '@studio/common/lib/api';
 
@@ -39,16 +40,16 @@ export function embedDecision(url: string, allowedHosts: string[], origin: strin
   try {
     u = new URL(url.trim());
   } catch {
-    return { kind: 'blocked', reason: 'This is not a valid web address.' };
+    return { kind: 'blocked', reason: t('embed.invalid') };
   }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return { kind: 'blocked', reason: 'Only http and https addresses can be embedded.' };
-  if (u.username || u.password) return { kind: 'blocked', reason: 'Addresses with a user name or password can’t be embedded.' };
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return { kind: 'blocked', reason: t('embed.protocol') };
+  if (u.username || u.password) return { kind: 'blocked', reason: t('embed.credentials') };
   if (u.origin === origin) return { kind: 'internal', src: u.href };
   const listed = allowedHosts.some((p) => p.trim());
   if (listed && !hostAllowed(u.hostname, allowedHosts))
-    return { kind: 'blocked', reason: `${u.hostname} isn’t on this server’s list of sites that dashboards may embed. An administrator can add it in studio-dashboards/settings.xml.` };
+    return { kind: 'blocked', reason: t('embed.notListed', { host: u.hostname }) };
   if (u.protocol === 'http:' && !(listed && hostAllowed(u.hostname, allowedHosts)))
-    return { kind: 'blocked', reason: 'Plain http sites can’t be embedded unless an administrator lists them. Use an https address.' };
+    return { kind: 'blocked', reason: t('embed.plainHttp') };
   return { kind: 'sandboxed', src: u.href, sandbox: EMBED_SANDBOX };
 }
 

@@ -1,9 +1,11 @@
+import { dashboardTexts as t } from '../../i18n/dashboard';
+
 /** Small namespace-agnostic DOM helpers for the Dashboard Designer and Analyzer XML formats (CWBA-144). */
 
 export function parseXml(text: string): Document {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   const err = doc.getElementsByTagName('parsererror')[0];
-  if (err) throw new Error(`Not valid XML: ${(err.textContent ?? '').trim().split('\n')[0]}`);
+  if (err) throw new Error(t('importer.badXml', { error: (err.textContent ?? '').trim().split('\n')[0] }));
   return doc;
 }
 

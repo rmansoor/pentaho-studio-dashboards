@@ -8,8 +8,10 @@ import { assistantApi } from './assistant';
 import { askDashboard, asWidgetSpec, cubeFilters, type Answer, type AskFigure, type RanQuery } from './askDashboard';
 import { useWidgetSources } from './FilterPicker';
 import type { ParamState } from './params';
+import { currentLocale } from '@studio/common/lib/i18n';
+import { buildersTexts as t } from '../i18n/builders';
 
-const EXAMPLES = ['Why did sales dip in the latest month?', 'Which territory grew the most last year?', 'What were the top 3 product lines in 2004?'];
+const examples = () => [t('ask.examples.one'), t('ask.examples.two'), t('ask.examples.three')];
 
 interface Turn {
   question: string;
@@ -88,53 +90,53 @@ export function AskPanel({ open, onClose, spec, params, onCreated }: {
 
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-y-0 right-0 z-40 flex w-[min(520px,95vw)] flex-col border-l border-line bg-surface shadow-xl" role="dialog" aria-label="Ask this dashboard">
+    <div className="fixed inset-y-0 right-0 z-40 flex w-[min(520px,95vw)] flex-col border-l border-line bg-surface shadow-xl" role="dialog" aria-label={t('ask.title')}>
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
         <MessageCircleQuestion size={16} className="text-accent" />
-        <span className="flex-1 text-sm font-semibold">Ask this dashboard</span>
-        <IconButton label="Close" onClick={onClose}><X size={16} /></IconButton>
+        <span className="flex-1 text-sm font-semibold">{t('ask.title')}</span>
+        <IconButton label={t('common.close')} onClick={onClose}><X size={16} /></IconButton>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3" aria-live="polite">
-        {loading && !cube && <Spinner label="Reading the dashboard’s data…" />}
-        {!loading && !cube && <p className="text-sm text-ink-soft">Questions work on dashboards with analyses on a cube.</p>}
+        {loading && !cube && <Spinner label={t('ask.reading')} />}
+        {!loading && !cube && <p className="text-sm text-ink-soft">{t('ask.needCube')}</p>}
         {cube && !turns.length && (
           <div className="text-sm text-ink-soft">
-            <p className="mb-2">Ask about the numbers on this dashboard. Answers use the filters you’ve set and show the queries they ran.</p>
-            <p className="mb-1 text-xs">For example:</p>
+            <p className="mb-2">{t('ask.intro')}</p>
+            <p className="mb-1 text-xs">{t('ask.forExample')}</p>
             <ul className="space-y-1">
-              {EXAMPLES.map((e) => <li key={e}><button className="text-left text-accent hover:underline" onClick={() => setQuestion(e)}>{e}</button></li>)}
+              {examples().map((e) => <li key={e}><button className="text-left text-accent hover:underline" onClick={() => setQuestion(e)}>{e}</button></li>)}
             </ul>
           </div>
         )}
-        {turns.map((t, i) => (
+        {turns.map((turn, i) => (
           <div key={i} className="space-y-2">
-            <p className="ml-8 rounded-lg bg-accent-soft px-3 py-2 text-sm">{t.question}</p>
-            {t.error && <p role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{t.error}</p>}
-            {t.answer && <AnswerCard answer={t.answer} onAdd={addAsWidget} />}
-            {!t.answer && !t.error && busy && i === turns.length - 1 && <Spinner label={`${busy}…`} />}
+            <p className="ml-8 rounded-lg bg-accent-soft px-3 py-2 text-sm">{turn.question}</p>
+            {turn.error && <p role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{turn.error}</p>}
+            {turn.answer && <AnswerCard answer={turn.answer} onAdd={addAsWidget} />}
+            {!turn.answer && !turn.error && busy && i === turns.length - 1 && <Spinner label={t('common.step', { step: busy })} />}
           </div>
         ))}
       </div>
       <div className="shrink-0 border-t border-line p-3">
         {cubes.length > 1 && (
-          <select className={cx(inputCls, 'mb-2 h-8')} aria-label="Cube" value={cube ? `${cube.catalog}|${cube.cube}` : ''} onChange={(e) => setCubeKey(e.target.value)}>
+          <select className={cx(inputCls, 'mb-2 h-8')} aria-label={t('ask.cube')} value={cube ? `${cube.catalog}|${cube.cube}` : ''} onChange={(e) => setCubeKey(e.target.value)}>
             {cubes.map((c) => <option key={`${c.catalog}|${c.cube}`} value={`${c.catalog}|${c.cube}`}>{c.meta.caption || c.cube}</option>)}
           </select>
         )}
         <div className="flex gap-2">
           <textarea
             className={cx(inputCls, 'h-16 flex-1 py-2')}
-            aria-label="Your question"
-            placeholder={EXAMPLES[0]}
+            aria-label={t('ask.question')}
+            placeholder={examples()[0]}
             maxLength={1000}
             value={question}
             disabled={!cube}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(); } }}
           />
-          <Button variant="primary" disabled={!cube || !question.trim() || !!busy} onClick={() => void ask()}>Ask</Button>
+          <Button variant="primary" disabled={!cube || !question.trim() || !!busy} onClick={() => void ask()}>{t('ask.ask')}</Button>
         </div>
-        <p className="mt-1 text-[11px] text-ink-faint">Answers come from the dashboard’s data, run as you. The questions and the numbers they use go to the assistant’s service.</p>
+        <p className="mt-1 text-[11px] text-ink-faint">{t('ask.footer')}</p>
       </div>
     </div>,
     document.body,
@@ -143,22 +145,22 @@ export function AskPanel({ open, onClose, spec, params, onCreated }: {
 
 const fmt = (v: string) => {
   const n = Number(v.replace(/,/g, ''));
-  return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : v;
+  return Number.isFinite(n) ? n.toLocaleString(currentLocale(), { maximumFractionDigits: 2 }) : v;
 };
 
 /** How a worked-out figure was reached, as the server checked it ("1,111,260.1 − 877,418.97"); empty for a copied value. */
 export function arithmetic(f: AskFigure): string {
   const [a, b] = (f.of ?? []).map(fmt);
   switch (f.op) {
-    case 'difference': return `${a} − ${b}${f.direction === 'down' ? ' (a fall)' : ''}`;
+    case 'difference': return t(f.direction === 'down' ? 'ask.math.differenceDown' : 'ask.math.difference', { a, b });
     case 'sum': return (f.of ?? []).map(fmt).join(' + ');
     case 'ratio': return `${a} ÷ ${b}`;
-    case 'percent': return `${a} as a % of ${b}`;
-    case 'percent_change': return `% change from ${b} to ${a}${f.direction === 'down' ? ' (a fall)' : ''}`;
-    case 'share': return `${a} as a % of the ${f.column} total`;
-    case 'total': return `total of ${f.column}`;
-    case 'max': return f.of?.length ? `highest of ${f.of.map(fmt).join(', ')}` : `highest ${f.column}`;
-    case 'min': return f.of?.length ? `lowest of ${f.of.map(fmt).join(', ')}` : `lowest ${f.column}`;
+    case 'percent': return t('ask.math.percent', { a, b });
+    case 'percent_change': return t(f.direction === 'down' ? 'ask.math.percentChangeDown' : 'ask.math.percentChange', { a, b });
+    case 'share': return t('ask.math.share', { a, column: f.column });
+    case 'total': return t('ask.math.total', { column: f.column });
+    case 'max': return f.of?.length ? t('ask.math.maxOf', { values: f.of.map(fmt).join(', ') }) : t('ask.math.max', { column: f.column });
+    case 'min': return f.of?.length ? t('ask.math.minOf', { values: f.of.map(fmt).join(', ') }) : t('ask.math.min', { column: f.column });
     default: return '';
   }
 }
@@ -170,11 +172,11 @@ function AnswerCard({ answer, onAdd }: { answer: Answer; onAdd: (q: RanQuery) =>
     <div className="mr-4 space-y-2 rounded-lg border border-line px-3 py-2 text-sm" data-answer>
       <p className="whitespace-pre-wrap">{answer.text}</p>
       {answer.figures.length > 0 && (
-        <ul className="space-y-0.5 text-xs" aria-label="Figures">
+        <ul className="space-y-0.5 text-xs" aria-label={t('ask.figures')}>
           {answer.figures.map((f, i) => (
             <li key={i}>
               <span className="font-medium tabular-nums">{fmt(f.value)}{f.op === 'percent' || f.op === 'percent_change' || f.op === 'share' ? '%' : ''}</span>{' '}
-              <span className="text-ink-soft">{f.label}{arithmetic(f) && <> · <span className="tabular-nums">{arithmetic(f)}</span></>} · from “{titleOf(f.query)}”</span>
+              <span className="text-ink-soft">{f.label}{arithmetic(f) && <> · <span className="tabular-nums">{arithmetic(f)}</span></>} · {t('ask.fromQuery', { title: titleOf(f.query) })}</span>
             </li>
           ))}
         </ul>
@@ -182,14 +184,14 @@ function AnswerCard({ answer, onAdd }: { answer: Answer; onAdd: (q: RanQuery) =>
       {answer.problem && <p className="text-xs text-ink-soft">{answer.problem}</p>}
       {answer.queries.length > 0 && (
         <button className="inline-flex items-center gap-1 text-xs text-accent hover:underline" onClick={() => setShow(!show)} aria-expanded={show}>
-          {show ? <ChevronDown size={12} /> : <ChevronRight size={12} />} Queries it ran ({answer.queries.length})
+          {show ? <ChevronDown size={12} /> : <ChevronRight size={12} />} {t('ask.queriesRan', { count: answer.queries.length })}
         </button>
       )}
       {show && answer.queries.map((q) => (
         <div key={q.id} className="rounded-md bg-sunken p-2 text-xs" data-query={q.id}>
           <div className="mb-1 flex items-center gap-2">
             <span className="flex-1 font-medium">{q.title}</span>
-            {q.spec && <Button size="sm" variant="ghost" onClick={() => onAdd(q)}><Plus size={12} /> Add as widget</Button>}
+            {q.spec && <Button size="sm" variant="ghost" onClick={() => onAdd(q)}><Plus size={12} /> {t('ask.addAsWidget')}</Button>}
           </div>
           {q.result.error ? (
             <p className="text-danger">{q.result.error}</p>
@@ -198,12 +200,12 @@ function AnswerCard({ answer, onAdd }: { answer: Answer; onAdd: (q: RanQuery) =>
               <thead><tr>{q.result.columns?.map((c, i) => <th key={i} className={cx('py-0.5 font-medium', i ? 'text-right' : 'text-left')}>{c}</th>)}</tr></thead>
               <tbody>
                 {q.result.rows?.slice(0, 12).map((r, i) => (
-                  <tr key={i}>{r.map((c, j) => <td key={j} className={cx('py-0.5', j ? 'text-right' : 'text-left')}>{typeof c === 'number' ? c.toLocaleString(undefined, { maximumFractionDigits: 2 }) : c ?? ''}</td>)}</tr>
+                  <tr key={i}>{r.map((c, j) => <td key={j} className={cx('py-0.5', j ? 'text-right' : 'text-left')}>{typeof c === 'number' ? c.toLocaleString(currentLocale(), { maximumFractionDigits: 2 }) : c ?? ''}</td>)}</tr>
                 ))}
               </tbody>
             </table>
           )}
-          {(q.result.rows?.length ?? 0) > 12 && <p className="mt-1 text-ink-faint">and {q.result.rows!.length - 12} more rows</p>}
+          {(q.result.rows?.length ?? 0) > 12 && <p className="mt-1 text-ink-faint">{t('ask.moreRows', { count: q.result.rows!.length - 12 })}</p>}
           {q.mdx && (
             <details className="mt-1">
               <summary className="cursor-pointer text-ink-soft">MDX</summary>

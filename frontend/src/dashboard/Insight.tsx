@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { isAdditive } from '@studio/common/lib/totals';
 import type { AnalysisSpec, CellSetJson, CubeMeta, DashboardWidget } from '@studio/common/lib/types';
 import { assistantApi } from './assistant';
+import { widgetsTexts as t } from '../i18n/widgets';
 import { columnsAddUp, insightFacts, numbersOutside, phrase, rowsUnit, tableFromCellSet } from './insights';
 
 /**
@@ -33,7 +34,7 @@ export function InsightCaption({ widget, spec, meta, cellSet }: { widget: Dashbo
   const text = worded.data?.worded && !numbersOutside(worded.data.text, facts, measure).length ? worded.data.text : template;
   const byAssistant = text !== template;
   return (
-    <p className="shrink-0 px-1 pt-1 text-xs leading-snug text-ink-soft" data-insight={byAssistant ? 'assistant' : 'facts'} title={byAssistant ? 'Worded by the assistant from computed facts' : undefined}>
+    <p className="shrink-0 px-1 pt-1 text-xs leading-snug text-ink-soft" data-insight={byAssistant ? 'assistant' : 'facts'} title={byAssistant ? t('insight.byAssistant') : undefined}>
       {byAssistant && <Sparkles size={11} className="mr-1 inline align-[-1px] text-accent" />}
       {text}
     </p>

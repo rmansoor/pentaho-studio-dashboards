@@ -1,3 +1,4 @@
+import { widgetsTexts as t } from '../i18n/widgets';
 import type { CondRule, MetaColumn, MetaModel, ReportColumn, ReportFilter, ReportGroup, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { opsFor } from '@studio/common/report/reportModel';
 
@@ -104,9 +105,9 @@ export const setRowLimit = (spec: ReportSpec, n: number): ReportSpec => ({
 
 /** What's wrong with the table before it can be added, or null. */
 export function tableProblem(spec: ReportSpec): string | null {
-  if (!spec.columns.length) return 'Add at least one column.';
+  if (!spec.columns.length) return t('checks.addColumn');
   const empty = spec.filters.find((f) => f.op !== 'IS_NULL' && f.op !== 'NOT_NULL' && !f.values.length);
-  if (empty) return `Give the filter on ${empty.caption} a value, or remove it.`;
+  if (empty) return t('checks.filterValue', { field: empty.caption });
   return null;
 }
 
@@ -148,9 +149,9 @@ export const MAX_RULES = 10;
 /** A rule in words, for the builder's list. */
 export function describeRule(r: CondRule): string {
   const sym: Record<string, string> = { GT: '>', GTE: '≥', LT: '<', LTE: '≤', EQ: '=', NEQ: '≠' };
-  if (r.kind === 'value') return r.op === 'BETWEEN' ? `Highlight between ${r.values?.[0]} and ${r.values?.[1]}` : `Highlight ${sym[r.op ?? 'GT'] ?? r.op} ${r.values?.[0]}`;
-  if (r.kind === 'rank') return `Highlight ${r.rank?.dir === 'bottom' ? 'bottom' : 'top'} ${r.rank?.n}${r.rank?.percent ? '%' : ''}`;
-  if (r.kind === 'scale') return 'Colour scale';
-  if (r.kind === 'bar') return 'Data bars';
-  return 'Arrows';
+  if (r.kind === 'value') return r.op === 'BETWEEN' ? t('formats.rule.between', { from: r.values?.[0], to: r.values?.[1] }) : t('formats.rule.compare', { op: sym[r.op ?? 'GT'] ?? r.op, value: r.values?.[0] });
+  if (r.kind === 'rank') return t(r.rank?.dir === 'bottom' ? (r.rank?.percent ? 'formats.rule.bottomPct' : 'formats.rule.bottom') : r.rank?.percent ? 'formats.rule.topPct' : 'formats.rule.top', { n: r.rank?.n });
+  if (r.kind === 'scale') return t('formats.rule.scale');
+  if (r.kind === 'bar') return t('formats.rule.bars');
+  return t('formats.rule.arrows');
 }

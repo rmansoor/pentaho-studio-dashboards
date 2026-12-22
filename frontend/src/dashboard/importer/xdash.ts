@@ -3,6 +3,7 @@ import { AGGREGATION, paramColumns, parseMql, type Mql } from './mql';
 import { split, templateCells } from './layout';
 import { convertXanalyzer, type ConvertedAnalysis } from './xanalyzer';
 import { all, attr, kid, kids, parseXml, text } from './xml';
+import { dashboardTexts as t } from '../../i18n/dashboard';
 
 /**
  * Dashboard Designer dashboard (.xdash) → Studio dashboard (.xboard) (CWBA-144).
@@ -71,10 +72,10 @@ function widgetParams(w: Element) {
 export async function convertXdash(xml: string, ctx: ImportContext): Promise<ImportResult> {
   const doc = parseXml(xml);
   const root = doc.documentElement;
-  if (root.localName !== 'dashboard') throw new Error('Not a Dashboard Designer file (no <dashboard>).');
+  if (root.localName !== 'dashboard') throw new Error(t('importer.notXdash'));
   const notes: string[] = [];
   const files: ImportResult['files'] = [];
-  const title = text(root, 'heading') || text(root, 'title') || 'Imported dashboard';
+  const title = text(root, 'heading') || text(root, 'title') || t('importer.imported');
 
   // panels: titles and flex from the layout overlay
   const panelTitle: Record<number, string> = {};
@@ -190,7 +191,7 @@ export async function convertXdash(xml: string, ctx: ImportContext): Promise<Imp
     } else if (CONTROLS[type]) {
       const ddParam = text(w, 'parameter');
       if (!ddParam) {
-        notes.push(`A ${type} filter without a parameter was skipped.`);
+        notes.push(t('importer.filterNoParam', { type }));
         continue;
       }
       const name = param(ddParam);
@@ -242,10 +243,10 @@ export async function convertXdash(xml: string, ctx: ImportContext): Promise<Imp
 
   const usedParams = new Set(widgets.flatMap((w) => [...(w.bindings ?? []).map((b) => b.parameter), w.linkParameter ?? '', w.prompt?.parameter ?? '']));
   for (const [key, def] of declared) {
-    if (!names.has(key) || !usedParams.has(names.get(key)!.name)) notes.push(`Parameter “${friendlyName(key).label}”${def ? ` (default ${def})` : ''} isn’t used by any panel and was dropped.`);
+    if (!names.has(key) || !usedParams.has(names.get(key)!.name)) notes.push(def ? t('importer.paramDroppedDefault', { name: friendlyName(key).label, value: def }) : t('importer.paramDropped', { name: friendlyName(key).label }));
   }
   const theme = text(root, 'theme-ref');
-  if (theme && !/crystal/i.test(theme)) notes.push(`The ${theme} theme has no Studio equivalent; the light theme is used.`);
+  if (theme && !/crystal/i.test(theme)) notes.push(t('importer.theme', { theme }));
 
   const dashboard: DashboardSpec = {
     version: 2,
@@ -254,7 +255,7 @@ export async function convertXdash(xml: string, ctx: ImportContext): Promise<Imp
     ...(text(kid(root, 'documentation'), 'description') ? { description: text(kid(root, 'documentation'), 'description') } : {}),
     theme: 'light',
     rowHeight: 40,
-    pages: [{ id: 'p1', title: 'Page 1', layouts: { lg } }],
+    pages: [{ id: 'p1', title: t('defaults.page', { n: 1 }), layouts: { lg } }],
     widgets,
     parameters: [...names.values()].filter((p) => usedParams.has(p.name)),
   };
