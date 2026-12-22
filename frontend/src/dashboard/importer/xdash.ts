@@ -21,11 +21,13 @@ export interface ImportContext {
   domainFor(domain: string, model: string): Promise<string | null>;
   /** The folder the dashboard and its converted files are written to. */
   folder: string;
+  /** Reports become .prpt files (Quick reports are .prpt files on this server, CWBA-706), else .xtable. */
+  prptReports?: boolean;
 }
 
 export interface ImportResult {
   dashboard: DashboardSpec;
-  /** Files to write first: converted analyses (.xview) and reports (.xtable). */
+  /** Files to write first: converted analyses (.xview) and reports (.xtable, or .prpt with `prptReports`). */
   files: { path: string; content: string }[];
   /** The import report: what changed or didn't carry over. */
   notes: string[];
@@ -179,7 +181,7 @@ export async function convertXdash(xml: string, ctx: ImportContext): Promise<Imp
       const colInfo = (id: string) => cols.find((c) => text(c, 'id') === id);
       const report = reportFromMql(mql, domain, panelName, (cid) => ({ name: text(colInfo(cid), 'name'), type: text(colInfo(cid), 'type') }));
       if (mql.conditions.length) notes.push(`${panelName}: the chart’s query conditions (${mql.conditions.join('; ')}) aren’t carried over.`);
-      const path = uniquePath(fileName(panelName), 'xtable');
+      const path = uniquePath(fileName(panelName), ctx.prptReports ? 'prpt' : 'xtable');
       files.push({ path, content: JSON.stringify(report, null, 2) });
       const plot = kids(kid(w, 'chartModel')).map((c) => c.localName).find((n) => /Plot$/.test(n)) ?? 'chart';
       notes.push(`${panelName}: the ${plot === 'dialPlot' ? 'dial' : plot.replace(/Plot$/, '')} chart is shown as a table of the same query${plot === 'dialPlot' ? '; its colour ranges aren’t carried over' : ''}.`);

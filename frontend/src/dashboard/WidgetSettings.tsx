@@ -83,7 +83,7 @@ export function WidgetSettings({
   }, [open, widget]);
   if (!w) return null;
   const patch = (p: Partial<DashboardWidget>) => setW({ ...w, ...p });
-  const exts = w.type === 'analysis' || w.type === 'kpi' ? ['xview'] : w.type === 'report' ? ['xtable'] : [];
+  const exts = w.type === 'analysis' || w.type === 'kpi' ? ['xview'] : w.type === 'report' ? ['xtable', 'prpt'] : [];
   const paramNames = [...new Set([...dashboard.parameters.map((p) => p.name), ...(w.bindings ?? []).map((b) => b.parameter), w.linkParameter ?? '', w.prompt?.parameter ?? '', ...(w.contentParams ?? []).map((m) => m.parameter)].filter(Boolean))];
 
   return (

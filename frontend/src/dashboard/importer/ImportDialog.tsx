@@ -5,6 +5,7 @@ import { metaApi } from '@studio/common/lib/api';
 import { exists, homeFolder, readFile, saveFile } from '@studio/common/lib/repo';
 import type { ModelRef } from '@studio/common/lib/types';
 import { convertXdash } from './xdash';
+import { createPrptReport, quickReportsArePrpt } from '../prptReports';
 
 /**
  * "Import Dashboard Designer file" (CWBA-144): pick an .xdash, convert it, write the dashboard and the analyses and
@@ -25,6 +26,7 @@ export function ImportDialog({ open, onClose, onOpenDashboard }: { open: boolean
       for (let n = 2; await exists(folder); n++) folder = `${stem} ${n})`;
       const result = await convertXdash(await readFile(source), {
         folder,
+        prptReports: await quickReportsArePrpt(),
         readFile,
         async domainFor(domain, model) {
           models ??= await metaApi.models();
@@ -33,7 +35,9 @@ export function ImportDialog({ open, onClose, onOpenDashboard }: { open: boolean
         },
       });
       for (const f of result.files) {
-        await saveFile(f.path, f.content);
+        // a report as a .prpt is made by Studio Reporting from its Quick settings (CWBA-706)
+        if (/\.prpt$/i.test(f.path)) await createPrptReport(f.path, JSON.parse(f.content));
+        else await saveFile(f.path, f.content);
         written.push(f.path);
       }
       const path = `${folder}/${base}.xboard`;

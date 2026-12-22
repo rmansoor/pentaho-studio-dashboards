@@ -202,6 +202,17 @@ describe('convertXdash', () => {
     expect(lg.w333).toEqual({ i: 'w333', x: 0, y: 12, w: 6, h: 8 });
   });
 
+  it('makes the report a .prpt once Quick reports are .prpt files (CWBA-706)', async () => {
+    const r = await convertXdash(XDASH, { ...ctx, prptReports: true });
+    expect(r.files.map((f) => f.path)).toEqual([
+      '/home/admin/Sales (imported)/Territory Pie.xview',
+      '/home/admin/Sales (imported)/Country Orders.xview',
+      '/home/admin/Sales (imported)/Average Sale.prpt',
+    ]);
+    expect(r.dashboard.widgets.find((w) => w.id === 'w333')!.path).toBe('/home/admin/Sales (imported)/Average Sale.prpt');
+    expect(JSON.parse(r.files[2].content)).toMatchObject({ kind: 'report', domain: 'steel-wheels.xmi', model: 'BV_ORDERS' });
+  });
+
   it('gives same-named panels their own files instead of overwriting one with the other', async () => {
     const same = XDASH.replace('<localizedName>Territory Pie</localizedName>', '<localizedName>Sales</localizedName>')
       .replace('<localizedName>Country Orders</localizedName>', '<localizedName>sales</localizedName>')

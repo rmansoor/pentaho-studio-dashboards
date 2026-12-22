@@ -241,13 +241,19 @@ Choose **+ Add widget**:
 | **Ask for a widget (describe it in words)…** | The assistant builds a widget from a sentence (see 5.4). |
 | **Start from a cube or model (a first dashboard)…** | A whole starter dashboard in one click (see 5.3). |
 | **Analysis (chart or pivot)** | A saved analysis. **Show as** can override its chart type. |
-| **Report (table)** | A saved report. |
+| **Report (table)** | A saved report: a Studio report (`.xtable`), or a Report Designer file (`.prpt`) made in Quick. |
 | **KPI tiles** | One measure with a comparison, a sparkline and status colors. |
 | **Filter control** | A drop-down, list, radio buttons, buttons, check boxes, text, date, date range, relative period, number range or what-if slider. |
 | **Text** | Formatted text. `{parameter}` shows a filter's current value. |
 | **Pentaho content or web page** | Another Pentaho report, or an allowed web page. |
 | **Section heading** | A heading that folds the widgets below it. It can start folded. |
 | **Container** | A card, or a set of tabs, holding its own grid of widgets. |
+
+A `.prpt` shows as a table when it was made in Quick and its data wasn't changed in Designer. Its filters, links and
+details then work as for an `.xtable`, and viewers need only read access to the file. Any other `.prpt` shows with a
+**Pentaho content** widget instead. When Quick reports are `.prpt` files on the server
+(`studio.reporting.quickInPrpt`), **Save as file…** on a table and the Dashboard Designer import make `.prpt` files, not
+`.xtable` files.
 
 ### Widget settings
 

@@ -19,6 +19,8 @@ const deps = (o: Partial<SaveDeps> = {}): SaveDeps & { written: Record<string, s
     exists: async (p) => p in written,
     write: async (p, c) => { written[p] = c; },
     cube: async () => META,
+    quickPrpt: async () => false,
+    createPrpt: async () => { throw new Error('not with the setting off'); },
     ...o,
   };
 };
@@ -63,5 +65,17 @@ describe('make a copy of a file in the dashboard (CWBA-301)', () => {
     expect(copyProblem('report', { ...TABLE.spec, options: { ...TABLE.spec.options, layout: 'crosstab' } })).toMatch(/crosstab/);
     expect(copyProblem('analysis', { kind: 'analysis' })).toMatch(/couldn’t be read/);
     expect(copyProblem('report', TABLE.spec)).toBeNull();
+  });
+});
+
+describe('once Quick reports are .prpt files (CWBA-706)', () => {
+  it('saves a table as a .prpt made by Studio Reporting, and never an .xtable', async () => {
+    const made: { path: string; title: string }[] = [];
+    const d = deps({ quickPrpt: async () => true, createPrpt: async (path, spec) => { made.push({ path, title: spec.title }); return path; } });
+    expect(await saveInlineAs(TABLE, '/home/suzy/Sales by region', 'Sales by region', d)).toBe('/home/suzy/Sales by region.prpt');
+    expect(made).toEqual([{ path: '/home/suzy/Sales by region.prpt', title: 'Sales by region' }]);
+    expect(Object.keys(d.written)).toEqual([]);
+    // a chart is still an .xview
+    expect(await saveInlineAs(CHART, '/home/suzy/Trend', 'Trend', d)).toBe('/home/suzy/Trend.xview');
   });
 });
