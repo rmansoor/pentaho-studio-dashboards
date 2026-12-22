@@ -459,6 +459,44 @@ the first rows of a long table.
 
 ---
 
+## Show a dashboard in another web page
+
+A portal or intranet page can show a dashboard, set its filters, and hear when a viewer filters or clicks it.
+
+**An administrator allows the web site first.** In `pentaho-solutions/system/studio-dashboards/settings.xml`, list the
+site's exact origin in `embed-host-origins`, for example `https://portal.example.com` (several are separated by
+commas; no wildcards or paths). Until a site is listed, a dashboard can't be shown in its pages.
+
+**Sign-in.** The dashboard uses the viewer's Pentaho session. For now the page must be on the same site as the
+server, for example `portal.example.com` beside `helix.example.com`, and the viewer must be signed in to Pentaho.
+
+**In the page:**
+
+```html
+<script src="https://helix.example.com/pentaho/content/studio-dashboards/resources/web/sdk/studio-dashboard.js"></script>
+<studio-dashboard id="sales" server="https://helix.example.com/pentaho"
+                  path="/public/Sales/Overview.xboard"
+                  parameters='{"territory":["[Markets].[EMEA]"]}'></studio-dashboard>
+<script>
+  const d = document.getElementById('sales');
+  d.addEventListener('ready', (e) => console.log('filters', e.detail.parameters));
+  d.addEventListener('parameterschange', (e) => console.log('filters now', e.detail.parameters));
+  d.addEventListener('widgetclick', (e) => console.log(e.detail.widget, e.detail.parameter, e.detail.values));
+  // later: d.setParameters({ territory: ['[Markets].[APAC]'] }); d.refresh();
+</script>
+```
+
+- **Filters** are named by the dashboard's parameter names. Values are written as in a dashboard's address: a
+  member's unique name such as `[Markets].[EMEA]`, a date `d:2004-01-01`, a number `n:5`. An empty list means All.
+  Values that aren't well formed are ignored, as in a shared link.
+- **Height.** The frame follows the dashboard's height unless you give a `height` attribute.
+- **What it shows.** The dashboard opens in view mode, with the viewer's own permissions. Nothing more is shared
+  with the page than the filter values and clicks above.
+- **Try it out.** `docs/embed-example.html` is a small page that does all of this; serve it from
+  `http://localhost:5500` and list that origin while you try it.
+
+---
+
 ## What to expect
 
 - **You see only what you may see.** Every widget queries as you, under your server permissions and each

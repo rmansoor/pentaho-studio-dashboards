@@ -8,4 +8,15 @@
     and plain http sites are only allowed when listed here. Pages on this Pentaho server are not affected.
   -->
   <embed-allowed-hosts></embed-allowed-hosts>
+
+  <!--
+    Web sites that may show dashboards in their own pages (the studio-dashboard embed component, CWBA-156),
+    comma-separated exact origins:
+      https://portal.example.com
+      https://intranet.example.com:8443
+    No wildcards or paths; plain http only for localhost. Empty: only pages on this Pentaho server may show a
+    dashboard in a frame. The embedding page signs in with the user's Pentaho session, so for now it must be on
+    the same site as this server (for example portal.example.com beside helix.example.com).
+  -->
+  <embed-host-origins></embed-host-origins>
 </settings>

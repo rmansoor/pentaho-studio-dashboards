@@ -71,6 +71,7 @@ import { ViewsMenu } from './ViewsMenu';
 import { applyStarter } from './starter';
 import { paramTypeFor } from './dates';
 import { readUrlParams, writeUrlParams } from './urlState';
+import { useHostBridge, type Bridge } from './hostBridge';
 import { FilterBar } from './FilterBar';
 import { TimeBar } from './TimeBar';
 import { DEFAULT_PERIOD, resolvedParams, timeWindows, type Compare } from './time';
@@ -217,7 +218,10 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     paramsRef.current = params;
   }, [params]);
   const holdParam = useCallback((name: string, v: ParamValue[]) => setPending((p) => hold(p, paramsRef.current, name, v)), []);
+  // CWBA-156: the page embedding this view (if any) hears filter changes and widget clicks
+  const hostBridge = useRef<Bridge | null>(null);
   const setParam = useCallback((name: string, v: ParamValue[], from?: string) => {
+    if (from) hostBridge.current?.widgetClick(from, name, v);
     setParams((p) => ({ ...p, [name]: v }));
     setPending((p) => drop(p, [name]));
     setSources((s) => {
@@ -287,6 +291,19 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
     setFlash(id);
   };
   const { keyFor, refreshAll, refreshWidget } = useDashboardRefresh(spec);
+  useHostBridge(
+    !edit,
+    {
+      known: spec.parameters.map((p) => p.name),
+      setParameters: (p) => setAllParams({ ...paramsRef.current, ...p }),
+      refresh: refreshAll,
+      current: () => paramsRef.current,
+    },
+    hostBridge,
+  );
+  useEffect(() => {
+    hostBridge.current?.parametersChanged(params);
+  }, [params]);
 
   // pages as tabs (CWBA-150): the one in the address bar, else the first
   const [pageChoice, setPageChoice] = useState<string | null>(() => pageFromHash(window.location.hash, spec));
@@ -592,7 +609,7 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
           )}
         </div>
       )}
-      <div ref={containerRef} className="min-h-0 flex-1 overflow-auto p-2">
+      <div ref={containerRef} data-embed-scroll className="min-h-0 flex-1 overflow-auto p-2">
         {edit && bp !== 'lg' && (
           <div className="mx-auto mb-2 flex items-center gap-2 text-xs text-ink-soft" style={{ width: gridWidth }}>
             <span>

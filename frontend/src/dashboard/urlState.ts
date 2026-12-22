@@ -17,7 +17,7 @@ const lastSegment = (u: string) => /\[((?:[^\]]|\]\])*)\]$/.exec(u)?.[1].replace
 
 const KEY = '||k:';
 
-function encodeValue(v: ParamValue): string {
+export function encodeValue(v: ParamValue): string {
   // a member's key rides along (CWBA-141), so a shared link still filters a report column bound by key
   if (v.key !== undefined) return `${v.u}||${v.c}${KEY}${v.key}`;
   if (v.u.startsWith('d:') || v.u.startsWith('n:') || v.u.startsWith('rel:') || v.u === v.c || lastSegment(v.u) === v.c) return v.u;

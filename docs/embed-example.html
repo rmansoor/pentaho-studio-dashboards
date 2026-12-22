@@ -1,0 +1,53 @@
+<!doctype html>
+<!--
+  CWBA-156: a page on another origin that shows a Studio dashboard, drives its filters and hears its clicks.
+  1. List http://localhost:5500 in pentaho-solutions/system/studio-dashboards/settings.xml (embed-host-origins).
+  2. Serve this folder: python3 -m http.server 5500 --bind 127.0.0.1
+  3. Sign in to Pentaho in the same browser, then open
+     http://localhost:5500/embed-example.html?server=http://localhost:8080/pentaho&path=/public/Sales.xboard
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Embedded Studio dashboard</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 24px; }
+    #log { font: 12px ui-monospace, monospace; background: #f4f4f5; padding: 8px; height: 140px; overflow: auto; }
+    label { margin-right: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Portal page</h1>
+  <p>
+    <label>Parameter <input id="name" value="territory"></label>
+    <label>Value <input id="value" value="[Markets].[EMEA]"></label>
+    <button id="set">Set filter</button>
+    <button id="all">All</button>
+    <button id="refresh">Refresh</button>
+  </p>
+  <pre id="log"></pre>
+  <div id="slot"></div>
+  <script>
+    const q = new URLSearchParams(location.search);
+    const server = q.get('server') || 'http://localhost:8080/pentaho';
+    const path = q.get('path') || '/public/Sales.xboard';
+    const log = (s) => { const el = document.getElementById('log'); el.textContent += s + '\n'; el.scrollTop = el.scrollHeight; };
+    const script = document.createElement('script');
+    script.src = server.replace(/\/+$/, '') + '/content/studio-dashboards/resources/web/sdk/studio-dashboard.js';
+    script.onload = () => {
+      const d = document.createElement('studio-dashboard');
+      d.setAttribute('server', server);
+      d.setAttribute('path', path);
+      document.getElementById('slot').appendChild(d);
+      d.addEventListener('ready', (e) => log('ready ' + JSON.stringify(e.detail.parameters)));
+      d.addEventListener('parameterschange', (e) => log('filters ' + JSON.stringify(e.detail.parameters)));
+      d.addEventListener('widgetclick', (e) => log('click ' + JSON.stringify(e.detail)));
+      const name = () => document.getElementById('name').value;
+      document.getElementById('set').onclick = () => d.setParameters({ [name()]: [document.getElementById('value').value] });
+      document.getElementById('all').onclick = () => d.setParameters({ [name()]: [] });
+      document.getElementById('refresh').onclick = () => d.refresh();
+    };
+    document.head.appendChild(script);
+  </script>
+</body>
+</html>

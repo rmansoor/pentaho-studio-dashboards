@@ -21,8 +21,8 @@
   </bean>
   <!-- Perspectives. The bean id prefix must equal the file extension: that is how the platform maps
        .xboard to this plugin (getPluginIdForType). -->
-  <bean id="xboard.view" class="org.pentaho.platform.plugin.services.webservices.content.PluginFileContentGenerator" scope="prototype">
-    <property name="mimeType" value="text/html"/>
+  <!-- CWBA-156: the view also sends frame-ancestors for embedding (settings.xml embed-host-origins) -->
+  <bean id="xboard.view" class="org.pentaho.studio.dashboards.DashboardViewGenerator" scope="prototype">
     <property name="relativeFilePath" value="resources/web/index.html"/>
     <property name="pluginId" value="studio-dashboards"/>
   </bean>
