@@ -3,6 +3,7 @@ package org.pentaho.studio.dashboards;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +19,7 @@ final class EmbedHosts {
   private static final Log LOG = LogFactory.getLog( EmbedHosts.class );
 
   static final String SETTING = "embed-host-origins";
+  static final String HEADER = "Content-Security-Policy";
 
   /** https with any host, or http for this computer only (trying it out). No wildcards, paths or queries. */
   private static final Pattern HTTPS = Pattern.compile( "https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?" );
@@ -59,5 +61,21 @@ final class EmbedHosts {
       b.append( ' ' ).append( o );
     }
     return b.toString();
+  }
+
+  /**
+   * Adds the frame-ancestors policy to an HttpServletResponse (found by its addHeader method, so this plugin needn't
+   * compile against the servlet API). addHeader, not setHeader: a policy sent elsewhere still applies too.
+   */
+  static void sendFrameAncestors( Object response, List<String> origins ) {
+    if ( response == null ) {
+      return;
+    }
+    try {
+      Method add = response.getClass().getMethod( "addHeader", String.class, String.class );
+      add.invoke( response, HEADER, frameAncestors( origins ) );
+    } catch ( ReflectiveOperationException e ) {
+      LOG.warn( "Studio Dashboards: couldn't send the dashboard view's frame-ancestors policy: " + e );
+    }
   }
 }

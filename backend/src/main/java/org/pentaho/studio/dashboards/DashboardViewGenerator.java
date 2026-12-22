@@ -10,7 +10,6 @@ import org.pentaho.platform.engine.services.solution.SimpleContentGenerator;
 
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -22,8 +21,6 @@ import java.util.function.Supplier;
 public class DashboardViewGenerator extends SimpleContentGenerator {
   private static final long serialVersionUID = 1L;
   private static final Log LOG = LogFactory.getLog( DashboardViewGenerator.class );
-
-  static final String HEADER = "Content-Security-Policy";
 
   private final transient Supplier<List<String>> origins;
   private String relativeFilePath = "resources/web/index.html";
@@ -51,18 +48,7 @@ public class DashboardViewGenerator extends SimpleContentGenerator {
 
   /** Before any byte is written, so the header goes out with the page. */
   void sendFrameAncestors() {
-    Object response = response();
-    if ( response == null ) {
-      return;
-    }
-    String policy = EmbedHosts.frameAncestors( origins.get() );
-    try {
-      // HttpServletResponse.addHeader: a policy added elsewhere still applies too (browsers enforce every one)
-      Method add = response.getClass().getMethod( "addHeader", String.class, String.class );
-      add.invoke( response, HEADER, policy );
-    } catch ( ReflectiveOperationException e ) {
-      LOG.warn( "Studio Dashboards: couldn't send the dashboard view's frame-ancestors policy: " + e );
-    }
+    EmbedHosts.sendFrameAncestors( response(), origins.get() );
   }
 
   private Object response() {
