@@ -1,0 +1,44 @@
+{
+  "manifestVersion": 1,
+  "id": "studio-dashboards",
+  "name": "Studio Dashboards",
+  "version": "0.1.0",
+  "vendor": "Helix",
+  "description": "Dashboards built from reports, analyses and queries.",
+  "kind": "server",
+  "license": "helix.studio-dashboards",
+  "requires": {
+    "helix": ">=1.0.0 <2.0.0",
+    "java": 17,
+    "plugins": [
+      {
+        "id": "studio-common",
+        "version": "^0.2.0"
+      }
+    ]
+  },
+  "provides": {
+    "contentTypes": [
+      "xboard"
+    ],
+    "menus": [
+      "startup.studioDashboards"
+    ],
+    "restPaths": [
+      "/plugin/studio-dashboards/api"
+    ],
+    "bundles": [
+      {
+        "id": "studio-common",
+        "version": "0.2.0"
+      }
+    ]
+  },
+  "data": [
+    {
+      "root": "system",
+      "path": "studio-dashboards-settings",
+      "secret": true
+    }
+  ]
+}
