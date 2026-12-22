@@ -77,7 +77,7 @@ export function DataPicker({ open, onClose, spec, editing, pickOnly, onPick }: {
     const sel = chosen && choiceKey(chosen) === key;
     const d = c.kind === 'dataset' ? c.dataset : null;
     return (
-      <li key={key}>
+      <li key={key} role="none">
         <button
           type="button"
           role="radio"
