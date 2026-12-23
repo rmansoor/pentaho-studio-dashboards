@@ -3,8 +3,10 @@ import { QueryClient } from '@tanstack/react-query';
 import { buildMdx } from '@studio/common/lib/mdx';
 import { depthLookup } from '@studio/common/analyzer/useAnalysis';
 import type { AnalysisSpec } from '@studio/common/lib/types';
-import { MetricUnavailable, metricIds, metricMeasure, resolveMetrics, sortedMetrics, withoutMetricFormulas, type Metric } from './metrics';
-import { metricInput } from './MetricsDialog';
+import { MetricUnavailable, chartMetricIds, chartMetricMeasure, metricIds, metricMeasure, metricSource, resolveMetrics, sortedMetrics, withoutMetricFormulas, type Metric } from './metrics';
+import { inputsValid, metricInput } from './MetricsDialog';
+import { chartToTable } from './modelChart';
+import type { ModelChartSpec } from '@studio/common/lib/types';
 import { ANALYSIS, META, dashboard, widget } from './testFixtures';
 import { dashboardExec } from './exec';
 
@@ -73,8 +75,47 @@ describe('metrics (CWBA-160)', () => {
   });
 
   it('the form sends a cube only for a new metric, and the version it read for a change', () => {
-    const base = { catalog: 'SteelWheels', cube: 'SteelWheelsSales', name: ' Average price ', formula: 'x', description: '', category: 'currency' as const, decimals: '2', currencySymbol: '$' };
+    const base = { kind: 'cube' as const, domain: '', model: '', inputs: [], catalog: 'SteelWheels', cube: 'SteelWheelsSales', name: ' Average price ', formula: 'x', description: '', category: 'currency' as const, decimals: '2', currencySymbol: '$' };
     expect(metricInput(base)).toEqual({ catalog: 'SteelWheels', cube: 'SteelWheelsSales', name: 'Average price', formula: 'x', description: '', format: { category: 'currency', decimals: 2, currencySymbol: '$' } });
     expect(metricInput({ ...base, id: 'm-avg', version: 4, category: 'default', decimals: '0' })).toEqual({ version: 4, name: 'Average price', formula: 'x', description: '' });
+  });
+});
+
+/* CWBA-804: metrics on report models. */
+describe('model metrics', () => {
+  const margin = metric({ id: 'm-margin', name: 'Margin', kind: 'model', catalog: '', cube: '', domain: 'orders.xmi', model: 'Orders', formula: '([revenue] - [cost]) / [revenue]',
+    inputs: [{ name: 'revenue', column: 'REVENUE', agg: 'SUM' }, { name: 'cost', column: 'COST', agg: 'SUM' }] });
+
+  it('the form sends the model and its inputs for a new metric, and only inputs and the version for a change', () => {
+    const d = { kind: 'model' as const, catalog: '', cube: '', domain: 'orders.xmi', model: 'Orders', inputs: [{ name: ' revenue ', column: 'REVENUE', agg: 'SUM' as const }],
+      name: 'Margin', formula: '[revenue]', description: '', category: 'default' as const, decimals: '0', currencySymbol: '' };
+    expect(metricInput(d)).toEqual({ kind: 'model', domain: 'orders.xmi', model: 'Orders', inputs: [{ name: 'revenue', column: 'REVENUE', agg: 'SUM' }], name: 'Margin', formula: '[revenue]', description: '' });
+    expect(metricInput({ ...d, id: 'm-1', version: 3 })).toEqual({ version: 3, inputs: [{ name: 'revenue', column: 'REVENUE', agg: 'SUM' }], name: 'Margin', formula: '[revenue]', description: '' });
+  });
+
+  it('inputs need a name the formula can use, once each, and a column', () => {
+    expect(inputsValid([])).toBe(false);
+    expect(inputsValid([{ name: 'a', column: 'X', agg: 'SUM' }])).toBe(true);
+    expect(inputsValid([{ name: '1a', column: 'X', agg: 'SUM' }])).toBe(false);
+    expect(inputsValid([{ name: 'a', column: 'X', agg: 'SUM' }, { name: 'a', column: 'Y', agg: 'SUM' }])).toBe(false);
+    expect(inputsValid([{ name: 'a', column: '', agg: 'SUM' }])).toBe(false);
+  });
+
+  it('a chart keeps only the metric id; the formula and inputs never go into the widget', () => {
+    const m = chartMetricMeasure(margin) as unknown as Record<string, unknown>;
+    expect(m).toEqual({ metric: 'm-margin', column: 'metric:m-margin', category: '', caption: 'Margin', dataType: 'NUMERIC', agg: 'METRIC' });
+    expect(JSON.stringify(m)).not.toContain('REVENUE');
+    expect(metricSource(margin)).toBe('orders.xmi · Orders');
+  });
+
+  it('Chart → Table drops metrics, which only charts work out', () => {
+    const chart = {
+      version: 1, kind: 'modelChart', title: 'T', source: { domain: 'orders.xmi', model: 'Orders' }, filters: [], limit: 1000, view: 'column',
+      dimensions: [{ column: 'REGION', category: 'c', caption: 'Region', dataType: 'STRING' }],
+      measures: [{ column: 'REVENUE', category: 'c', caption: 'Revenue', dataType: 'NUMERIC', agg: 'SUM' }, chartMetricMeasure(margin)],
+      encoding: { x: 'REGION', color: null }, options: { legend: 'top', dataLabels: false, palette: 'studio' },
+    } as ModelChartSpec;
+    expect(chartMetricIds(chart)).toEqual(['m-margin']);
+    expect(chartToTable(chart).columns.map((c) => c.column)).toEqual(['REGION', 'REVENUE']);
   });
 });

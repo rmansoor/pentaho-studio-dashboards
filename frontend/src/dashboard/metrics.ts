@@ -1,17 +1,30 @@
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, CONTEXT, getJson, send } from '@studio/common/lib/api';
-import type { AnalysisSpec, MeasureField, NumberFormat } from '@studio/common/lib/types';
+import type { AnalysisSpec, MeasureField, ModelChartSpec, NumberFormat } from '@studio/common/lib/types';
 
 /**
  * The certified metrics catalog (CWBA-160): governed cube measures shared across dashboards. A widget keeps only the
  * metric's id; the formula (and format, unless the widget sets one) is put in when the widget runs, here and on the
  * server, so changing a metric changes every widget that uses it. Values always come from MDX run as the reader.
+ *
+ * A metric may instead be on a report model (CWBA-804, `kind: 'model'`): a formula over named, aggregated inputs,
+ * worked out on the server per result row. Its inputs are queried as the reader and never come back to the browser.
  */
+export interface MetricInputColumn {
+  name: string;
+  column: string;
+  agg: 'SUM' | 'AVERAGE' | 'COUNT' | 'COUNT_DISTINCT' | 'MINIMUM' | 'MAXIMUM';
+}
+
 export interface Metric {
   id: string;
   name: string;
+  kind?: 'model';
   catalog: string;
   cube: string;
+  domain?: string;
+  model?: string;
+  inputs?: MetricInputColumn[];
   formula: string;
   format?: NumberFormat;
   description: string;
@@ -34,8 +47,12 @@ export interface MetricList {
 }
 
 export interface MetricInput {
+  kind?: 'model';
   catalog?: string;
   cube?: string;
+  domain?: string;
+  model?: string;
+  inputs?: MetricInputColumn[];
   name: string;
   formula: string;
   format?: NumberFormat;
@@ -59,16 +76,21 @@ async function write<T>(method: 'POST' | 'PUT' | 'DELETE', to: string, body?: un
   return out;
 }
 
-const q = (catalog?: string, cube?: string) => {
+const q = (catalog?: string, cube?: string, model?: { domain: string; model: string }) => {
   const p = new URLSearchParams();
   if (catalog) p.set('catalog', catalog);
   if (cube) p.set('cube', cube);
+  if (model) {
+    p.set('domain', model.domain);
+    p.set('model', model.model);
+  }
   const s = p.toString();
   return s ? `${url}?${s}` : url;
 };
 
 export const metricsApi = {
   list: (catalog?: string, cube?: string) => getJson<MetricList>(q(catalog, cube)),
+  listOnModel: (domain: string, model: string) => getJson<MetricList>(q(undefined, undefined, { domain, model })),
   create: (m: MetricInput) => write<Metric>('POST', url, m),
   update: (id: string, m: MetricInput) => write<Metric>('PUT', `${url}/${encodeURIComponent(id)}`, m),
   certify: (id: string, version: number, note?: string) => write<Metric>('PUT', `${url}/${encodeURIComponent(id)}/certification`, { version, ...(note ? { note } : {}) }),
@@ -81,6 +103,30 @@ export const metricsApi = {
 /** The metrics on one cube the reader can see, or every one when no cube is given. */
 export function useMetrics(catalog?: string, cube?: string, enabled = true) {
   return useQuery({ queryKey: ['metrics', catalog ?? '', cube ?? ''], queryFn: () => metricsApi.list(catalog, cube), enabled, staleTime: 60_000, retry: false });
+}
+
+/** The metrics on one report model the reader can see (CWBA-804). */
+export function useModelMetrics(domain?: string, model?: string, enabled = true) {
+  return useQuery({ queryKey: ['metrics', 'model', domain ?? '', model ?? ''], queryFn: () => metricsApi.listOnModel(domain!, model!), enabled: enabled && !!domain && !!model, staleTime: 60_000, retry: false });
+}
+
+/** Where a metric is: its cube, or its report model. */
+export const metricSource = (m: Pick<Metric, 'kind' | 'catalog' | 'cube' | 'domain' | 'model'>) => (m.kind === 'model' ? `${m.domain} · ${m.model}` : `${m.catalog} · ${m.cube}`);
+
+type ChartMeasure = ModelChartSpec['measures'][number];
+
+/** A model chart's measure that is a metric: the id is what the widget keeps; the server puts in the formula. */
+export const chartMetricId = (m: ChartMeasure): string | undefined => (m as ChartMeasure & { metric?: string }).metric || undefined;
+
+/** The metric ids a model chart uses. */
+export const chartMetricIds = (c: Pick<ModelChartSpec, 'measures'> | null | undefined): string[] => [...new Set((c?.measures ?? []).flatMap((m) => chartMetricId(m) ?? []))];
+
+/**
+ * A model chart measure for a metric (CWBA-804): its column and aggregation only name it (`metric:<id>`, METRIC) so
+ * keys stay unique; the server reads the metric from the catalog, never a formula or inputs from the widget.
+ */
+export function chartMetricMeasure(m: Metric): ChartMeasure {
+  return { metric: m.id, column: `metric:${m.id}`, category: '', caption: m.name, dataType: 'NUMERIC', agg: 'METRIC' } as unknown as ChartMeasure;
 }
 
 /** The metric ids an analysis uses. */

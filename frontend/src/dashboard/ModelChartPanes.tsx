@@ -11,6 +11,9 @@ import { modelShape } from './fieldStart';
 import { SuggestedViews } from './SuggestedViews';
 import { buildersTexts as t, textOr } from '../i18n/builders';
 import { MapCountrySelect } from './MapCountrySelect';
+import { MetricPicker } from './MetricPicker';
+import { chartMetricId, chartMetricIds, chartMetricMeasure, useModelMetrics } from './metrics';
+import { widgetsTexts as wt } from '../i18n/widgets';
 
 const sel = cx(inputCls, 'h-8 text-sm');
 
@@ -41,6 +44,8 @@ export function ChartSettings({ chart, setChart, fields }: { chart: ModelChartSp
   const byId = (id: string) => fields.find((f) => f.id === id) ?? null;
   const fieldOptions = fields.map((f) => <option key={f.id} value={f.id}>{f.categoryName} › {f.name}</option>);
   const set = (o: Partial<ModelChartSpec['options']>) => setChart({ ...chart, options: { ...chart.options, ...o } });
+  // certified metrics on this model (CWBA-804), and drafts, which the chart marks as such
+  const metrics = useModelMetrics(chart.source.domain, chart.source.model);
   return (
     <>
       <section className="space-y-2" aria-label={t('chart.encoding')}>
@@ -62,11 +67,15 @@ export function ChartSettings({ chart, setChart, fields }: { chart: ModelChartSp
           {chart.measures.map((m, i) => (
             <li key={measureKey(m) + i} className="flex items-center gap-1">
               <span className="min-w-0 flex-1 truncate text-sm">{m.caption}</span>
+              {chartMetricId(m) ? (
+                <span className="w-32 shrink-0 text-xs text-ink-soft" data-chart-metric={chartMetricId(m)}>{wt('metrics.heading')}</span>
+              ) : (
               <span className="w-32 shrink-0">
                 <select className={cx(inputCls, 'h-7 text-xs')} aria-label={t('chart.aggregationOf', { name: m.caption })} value={m.agg} onChange={(e) => setChart({ ...chart, measures: chart.measures.map((x, j) => (j === i ? { ...x, agg: e.target.value as typeof m.agg } : x)) })}>
                   {AGGS.filter((a) => /NUMERIC|NUMBER|INTEGER|DECIMAL|DOUBLE|FLOAT/i.test(m.dataType) || a.startsWith('COUNT') || a === 'MINIMUM' || a === 'MAXIMUM').map((a) => <option key={a} value={a}>{textOr(`common.agg.${a}`, a)}</option>)}
                 </select>
               </span>
+              )}
               <button type="button" className="rounded p-1 text-ink-soft hover:bg-sunken" aria-label={t('table.removeName', { name: m.caption })} onClick={() => setChart({ ...chart, measures: chart.measures.filter((_, j) => j !== i) })}><X size={12} /></button>
             </li>
           ))}
@@ -75,6 +84,9 @@ export function ChartSettings({ chart, setChart, fields }: { chart: ModelChartSp
           <option value="">{t('chart.addMeasureOption')}</option>
           {fieldOptions}
         </select>
+        {!!metrics.data?.metrics.length && (
+          <MetricPicker metrics={metrics.data.metrics} inUse={chartMetricIds(chart)} onAdd={(m) => chart.measures.length < 10 && setChart({ ...chart, measures: [...chart.measures, chartMetricMeasure(m)] })} />
+        )}
       </section>
       <section className="space-y-2" aria-label={t('chart.look')}>
         <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('chart.look')}</h3>
