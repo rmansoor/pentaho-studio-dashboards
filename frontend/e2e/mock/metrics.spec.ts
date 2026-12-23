@@ -120,3 +120,27 @@ test('a draft metric is marked, and certifying it names the version the certifie
   expect(world.writes[0]).toMatchObject({ method: 'PUT', path: `${METRICS_API}/m-avg/certification`, body: { version: 5 } });
   await expect(row.getByRole('button', { name: 'Remove certification' })).toBeVisible();
 });
+
+test('a metric shows where it is used: the dashboards the reader can open, asked for only when opened (CWBA-803)', async ({ page }) => {
+  const world: World = { catalog: [metric(OLD, 2)], mdx: [], writes: [] };
+  const server = await serve(page, world);
+  let asks = 0;
+  server.handlers.unshift(on('GET', `${METRICS_API}/m-avg/usage`, (route) => {
+    asks++;
+    // the first answer comes while the server is still building its index
+    return json(route, asks === 1 ? { metric: 'm-avg', indexing: true }
+      : { metric: 'm-avg', asOf: Date.now(), partial: false, count: 2, dashboards: [{ path: '/public/One.xboard', title: 'One' }, { path: '/home/suzy/Two.xboard', title: 'Two' }], more: 4 });
+  }));
+  await page.goto(dashboardUrl('/public/One.xboard', 'edit'));
+  await page.getByRole('button', { name: 'Metrics catalog' }).click();
+  const row = page.locator('[data-metric="m-avg"]');
+  await expect(row.getByRole('button', { name: 'Where it’s used' })).toBeVisible();
+  expect(asks).toBe(0);
+  await row.getByRole('button', { name: 'Where it’s used' }).click();
+  await expect(row.getByText(/Counting the dashboards/)).toBeVisible();
+  await expect(row.getByText('Used in 2 dashboards')).toBeVisible({ timeout: 10_000 });
+  await expect(row.getByRole('link', { name: 'Two' })).toHaveAttribute('href', /:home:suzy:Two\.xboard\/xboard\.view$/);
+  await expect(row.getByText('…and 4 more you can’t open')).toBeVisible();
+  await row.getByRole('button', { name: 'Hide where it’s used' }).click();
+  await expect(row.getByText('Used in 2 dashboards')).toHaveCount(0);
+});

@@ -18,6 +18,8 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IAuthorizationPolicy;
 import org.pentaho.platform.api.engine.IPentahoSession;
+import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
+import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.common.PluginQueries;
@@ -50,6 +52,8 @@ import java.util.function.Supplier;
  *   <li>PUT / DELETE api/metrics/{id}/certification: certifiers only</li>
  *   <li>DELETE api/metrics/{id}: the owner's draft; certified metrics by certifiers and administrators only</li>
  *   <li>GET / PUT api/metrics/settings: the certifying role and the formula check's time limit; PUT for administrators</li>
+ *   <li>GET api/metrics/{id}/usage: the dashboards using the metric that the caller can open (CWBA-803, {@link MetricUsage});
+ *   certifiers and administrators also get how many more there are, never their names</li>
  * </ul>
  * Certifying, removing a certification, changing a certified metric and deleting one are logged on
  * {@code helix.audit.studio-dashboards} with the metric's id and name; formulas are never logged.
@@ -76,6 +80,11 @@ public class MetricsResource {
     void check( String catalog, String cube, String formula, int seconds ) throws CheckFailed, TimeoutException;
   }
 
+  /** A dashboard as the caller sees it, by file id: {path, title}; null when the caller can't open it or it's gone. */
+  interface Dashboards {
+    String[] open( String fileId );
+  }
+
   static final class CheckFailed extends Exception {
     CheckFailed( String message ) {
       super( message );
@@ -88,12 +97,21 @@ public class MetricsResource {
   private final BooleanSupplier admin;
   private final BooleanSupplier canCreate;
   private final Cubes cubes;
+  private final Supplier<MetricUsage> usage;
+  private final Dashboards dashboards;
 
   public MetricsResource() {
     this( MetricCatalog.server(), SETTINGS, MetricsResource::sessionIdentity, LoadTimeQueries::isAdmin, MetricsResource::mayCreate, new PluginCubes() );
   }
 
   MetricsResource( MetricCatalog catalog, LoadTimeQueries.Store settings, Supplier<Identity> identity, BooleanSupplier admin, BooleanSupplier canCreate, Cubes cubes ) {
+    this( catalog, settings, identity, admin, canCreate, cubes, MetricUsage::server, MetricsResource::openAsCaller );
+  }
+
+  MetricsResource( MetricCatalog catalog, LoadTimeQueries.Store settings, Supplier<Identity> identity, BooleanSupplier admin, BooleanSupplier canCreate, Cubes cubes,
+                   Supplier<MetricUsage> usage, Dashboards dashboards ) {
+    this.usage = usage;
+    this.dashboards = dashboards;
     this.catalog = catalog;
     this.settings = settings;
     this.identity = identity;
@@ -392,6 +410,107 @@ public class MetricsResource {
     } catch ( Exception e ) {
       LOG.warn( "Metrics catalog: couldn't save", e );
       return LoadTimeQueryResource.Reply.error( 500, "The metric couldn't be saved" );
+    }
+  }
+
+  // ---- where a metric is used (CWBA-803) ----
+
+  static final int USAGE_LISTED = 200;
+  static final long USAGE_KEEP_MS = 60_000;
+
+  @GET
+  @Path( "/{id}/usage" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response usage( @PathParam( "id" ) String id ) {
+    return usageReply( id ).response();
+  }
+
+  /**
+   * The dashboards using the metric that the caller can open, at most {@value #USAGE_LISTED} of them, in path order;
+   * {@code count} counts only those. Certifiers and administrators also get {@code more}: how many the caller can't
+   * open, as a number. Each dashboard is checked as the caller, at most {@code metrics-usage-checks-per-request} of them
+   * (at least {@value #USAGE_LISTED}); a reply is kept a minute per user, metric and index.
+   */
+  LoadTimeQueryResource.Reply usageReply( String id ) {
+    MetricCatalog.Caller c = caller();
+    if ( c == null ) {
+      return LoadTimeQueryResource.Reply.error( 401, "Sign in first" );
+    }
+    try {
+      visible( id );
+    } catch ( MetricCatalog.Refused e ) {
+      return LoadTimeQueryResource.Reply.error( e.status, e.getMessage() );
+    } catch ( Exception e ) {
+      LOG.warn( "Metrics catalog: couldn't read it", e );
+      return LoadTimeQueryResource.Reply.error( 500, "The metrics catalog couldn't be read" );
+    }
+    MetricUsage index = usage.get();
+    MetricUsage.Snapshot s = index.current();
+    Map<String, Object> r = new LinkedHashMap<>();
+    r.put( "metric", id );
+    if ( s == null ) {
+      r.put( "indexing", true );
+      return new LoadTimeQueryResource.Reply( 200, r );
+    }
+    boolean counts = c.certifier || c.admin;
+    Identity who = identity.get();
+    String key = c.name + "\n" + ( who == null ? 0 : who.roles().hashCode() ) + "\n" + counts + "\n" + id + "\n" + s.asOf;
+    long now = System.currentTimeMillis();
+    Object[] hit = index.replies.get( key );
+    if ( hit != null && now - (long) hit[0] < USAGE_KEEP_MS ) {
+      return new LoadTimeQueryResource.Reply( 200, hit[1] );
+    }
+    List<String> ids = s.dashboards( id );
+    long cap = Math.max( USAGE_LISTED, index.checksPerRequest.getAsLong() );
+    ArrayNode listed = Json.MAPPER.createArrayNode();
+    int count = 0;
+    int hidden = 0;
+    int checked = 0;
+    for ( String fileId : ids ) {
+      if ( checked >= cap ) {
+        break;
+      }
+      checked++;
+      String[] d = dashboards.open( fileId );
+      if ( d == null ) {
+        hidden++;
+        continue;
+      }
+      count++;
+      if ( listed.size() < USAGE_LISTED ) {
+        listed.addObject().put( "path", d[0] ).put( "title", d[1] );
+      }
+    }
+    r.put( "asOf", s.asOf );
+    r.put( "partial", s.partial );
+    r.put( "count", count );
+    r.put( "dashboards", listed );
+    if ( counts ) {
+      // certifiers and administrators only: how many more, never which; non-certifiers learn nothing about the rest
+      r.put( "more", hidden );
+      if ( checked < ids.size() ) {
+        r.put( "unchecked", ids.size() - checked );
+      }
+    }
+    if ( index.replies.size() > 10_000 ) {
+      index.replies.clear();
+    }
+    index.replies.put( key, new Object[] { now, r } );
+    return new LoadTimeQueryResource.Reply( 200, r );
+  }
+
+  /** The dashboard as the signed-in user's repository shows it; null when they can't open it. */
+  static String[] openAsCaller( String fileId ) {
+    try {
+      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+      RepositoryFile f = repo == null ? null : repo.getFileById( fileId );
+      if ( f == null || f.isFolder() ) {
+        return null;
+      }
+      String title = f.getTitle() == null || f.getTitle().isBlank() ? f.getName() : f.getTitle();
+      return new String[] { f.getPath(), title };
+    } catch ( RuntimeException e ) {
+      return null;
     }
   }
 
