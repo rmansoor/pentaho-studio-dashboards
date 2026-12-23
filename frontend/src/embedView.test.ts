@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import APP_JS from '../../backend/src/main/resources/org/pentaho/studio/dashboards/embed/app.js?raw';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /** CWBA-715: the page the server frames in another site (backend/.../embed/app.js, a plain script). */
@@ -12,9 +11,8 @@ interface View {
 let view: View;
 
 beforeAll(() => {
-  const file = resolve(process.cwd(), '../backend/src/main/resources/org/pentaho/studio/dashboards/embed/app.js');
   (window as unknown as Record<string, unknown>).__HELIX_EMBED_NO_AUTOSTART__ = true;
-  new Function(readFileSync(file, 'utf8')).call(window);
+  new Function(APP_JS).call(window);
   view = (window as unknown as { HelixEmbedView: View }).HelixEmbedView;
 });
 
