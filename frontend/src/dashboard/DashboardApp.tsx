@@ -43,6 +43,7 @@ import {
   ArrowRightLeft,
   Sparkles,
   LayoutTemplate,
+  History,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
@@ -97,6 +98,8 @@ import type { ParamSource, ScheduleParamDef } from '@studio/common/lib/schedule'
 import { dashboardExec, withInsightUnits } from './exec';
 import { dashboardTexts as t } from '../i18n/dashboard';
 import { withNode } from './withNode';
+import { VersionHistory, versionAuthor, versionDate, versionsKey } from './VersionHistory';
+import type { SavedVersion } from './versions';
 
 /** Widgets whose data has a fetch time (CWBA-143). */
 const DATA_WIDGETS = new Set(['analysis', 'kpi', 'report']);
@@ -115,6 +118,31 @@ export function DashboardApp({ path, mode }: { path: string | null; mode: 'edit'
 
 type FileDoc = ReturnType<typeof useFileDocument<DashboardSpec>>;
 
+/** An old version shown read only (CWBA-163): a document that can't be changed or saved. */
+function readOnlyFile(spec: DashboardSpec, path: string | null): FileDoc {
+  const none = () => {};
+  return {
+    doc: { value: spec, set: none, replace: none, undo: none, redo: none, canUndo: false, canRedo: false, dirtyCount: 0 },
+    path,
+    dirty: false,
+    loading: false,
+    loadError: null,
+    save: async () => {},
+    saveTo: async () => {},
+    saveAsOpen: false,
+    setSaveAsOpen: none,
+    setPrepare: none,
+    ext: 'xboard',
+  } as unknown as FileDoc;
+}
+
+/** What the read-only preview of an old version shows and offers (CWBA-163). */
+interface PreviewOf {
+  version: SavedVersion;
+  onBack: () => void;
+  onRestore: () => void;
+}
+
 type AddType = 'analysis' | 'report' | 'kpi' | 'prompt' | 'text' | 'embed' | 'section' | 'container';
 /** The widgets "Add widget" offers; labels come from t('add.<type>') when the menu is drawn. */
 const ADD: { type: AddType & WidgetType; icon: React.ReactNode; w: number; h: number }[] = [
@@ -128,7 +156,7 @@ const ADD: { type: AddType & WidgetType; icon: React.ReactNode; w: number; h: nu
   { type: 'container', icon: <PanelsTopLeft size={15} />, w: 12, h: 8 },
 ];
 
-function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec; initialMode: 'edit' | 'view' }) {
+function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: DashboardSpec; initialMode: 'edit' | 'view'; previewOf?: PreviewOf }) {
   // where widgets report when their data was fetched (CWBA-143)
   const [freshnessStore] = useState(createFreshnessStore);
   const set = file.doc.set;
@@ -181,6 +209,28 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const qc = useQueryClient();
   const { width, containerRef, mounted } = useContainerWidth();
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  // version history (CWBA-163): the list, an old version being looked at, and a restore waiting to be saved
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [preview, setPreview] = useState<{ version: SavedVersion; spec: DashboardSpec } | null>(null);
+  const [restoring, setRestoring] = useState<DashboardSpec | null>(null);
+  const restore = (v: SavedVersion, old: DashboardSpec) => {
+    const date = versionDate(v);
+    if (!window.confirm(t(file.dirty ? 'history.restoreDirty' : 'history.restoreConfirm', { date }))) return;
+    // an edit like any other (Undo takes it back), saved at once as the newest version; the snapshots are made again
+    const { exec: _, ...rest } = old;
+    const next = rest as DashboardSpec;
+    setHistoryOpen(false);
+    setPreview(null);
+    set(() => next);
+    setRestoring(next);
+  };
+  useEffect(() => {
+    if (!restoring || spec !== restoring) return;
+    setRestoring(null);
+    void file.save().then(() => {
+      if (file.path) void qc.invalidateQueries({ queryKey: versionsKey(file.path) });
+    });
+  }, [restoring, spec, file, qc]);
   const [sourceLoadOpen, setSourceLoadOpen] = useState(false);
   const sourceLoad = useSourceLoad(spec.freshness?.sourceLoad, spec.freshness?.staleFrom);
   // Saved with the dashboard: query snapshots for parameter-bound widgets, so the server can render it.
@@ -481,16 +531,31 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
   const pageIndex = spec.pages.findIndex((p) => p.id === pageId);
   const neighbour = spec.pages[pageIndex > 0 ? pageIndex - 1 : 1];
 
+  // an old version, read only, in place of the dashboard; this one keeps its state (and unsaved changes) meanwhile
+  if (preview) {
+    const p = preview;
+    return (
+      <Board
+        key={`preview-${p.version.id}`}
+        file={readOnlyFile(p.spec, file.path)}
+        spec={p.spec}
+        initialMode="view"
+        previewOf={{ version: p.version, onBack: () => setPreview(null), onRestore: () => restore(p.version, p.spec) }}
+      />
+    );
+  }
+
   return (
     <FreshnessContext.Provider value={freshnessStore}>
     <div className={cx('flex h-full flex-col', spec.theme !== 'light' && `theme-${spec.theme}`)} style={{ background: 'var(--color-canvas)' }}>
-      <AppHeader kind="dashboard" title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
-        onSchedule={() => setScheduleOpen(true)}
+      <AppHeader kind="dashboard" title={spec.title} onTitle={previewOf ? undefined : (t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={previewOf ? undefined : setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
+        onSchedule={previewOf ? undefined : () => setScheduleOpen(true)}
         right={
           <>
-            {file.path && <ViewsMenu path={file.path} spec={spec} params={params} setAll={setAllParams} pageId={pageId} setPage={setPageChoice} />}
+            {file.path && !previewOf && <ViewsMenu path={file.path} spec={spec} params={params} setAll={setAllParams} pageId={pageId} setPage={setPageChoice} />}
+            {file.path && !previewOf && <IconButton label={t('history.button')} active={historyOpen} onClick={() => setHistoryOpen(true)}><History size={16} /></IconButton>}
             <IconButton label={copied ? t('header.linkCopied') : t('header.copyLink')} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
-            {assistantStatus.data?.ask && <IconButton label={t('header.ask')} active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
+            {assistantStatus.data?.ask && !previewOf && <IconButton label={t('header.ask')} active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
             <IconButton label={t('header.refreshAll')} onClick={refreshAll}><RefreshCw size={16} /></IconButton>
           </>
         }
@@ -542,6 +607,14 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
         )}
       </AppHeader>
 
+      {previewOf && (
+        <div role="status" className="no-print flex flex-wrap items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-sm text-ink">
+          <History size={15} aria-hidden />
+          <span className="min-w-0 flex-1">{t('history.previewBanner', { date: versionDate(previewOf.version), author: versionAuthor(previewOf.version) })}</span>
+          <Button size="sm" onClick={previewOf.onBack}>{t('history.backToCurrent')}</Button>
+          <Button size="sm" variant="primary" onClick={previewOf.onRestore}><RotateCcw size={14} /> {t('history.restore')}</Button>
+        </div>
+      )}
       {time && (
         <TimeBar
           time={time}
@@ -843,6 +916,18 @@ function Board({ file, spec, initialMode }: { file: FileDoc; spec: DashboardSpec
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onOpenDashboard={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title={t('files.open')} initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <SourceLoadDialog open={sourceLoadOpen} onClose={() => setSourceLoadOpen(false)} freshness={spec.freshness} onSave={(freshness) => set((s) => ({ ...s, freshness }))} />
+      {file.path && !previewOf && (
+        <VersionHistory
+          open={historyOpen}
+          onClose={() => setHistoryOpen(false)}
+          path={file.path}
+          onPreview={(version, old) => {
+            setHistoryOpen(false);
+            setPreview({ version, spec: old });
+          }}
+          onRestore={restore}
+        />
+      )}
       <ScheduleDialog open={scheduleOpen} onClose={() => setScheduleOpen(false)} path={file.dirty ? null : file.path} title={spec.title} params={scheduleParams} />
       <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xboard']} title={t('files.saveDashboard')} initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
     </div>

@@ -26,6 +26,20 @@ public class FileResource {
     return files().save( path, content );
   }
 
+  /** The dashboard's saved versions, newest first (CWBA-163). */
+  @GET
+  @Path( "/versions" )
+  public Response versions( @QueryParam( "path" ) String path ) {
+    return files().versions( path );
+  }
+
+  /** One saved version's text, for the read-only preview, the change list and restoring it (CWBA-163). */
+  @GET
+  @Path( "/version" )
+  public Response version( @QueryParam( "path" ) String path, @QueryParam( "id" ) String id ) {
+    return files().readVersion( path, id );
+  }
+
   private static StudioFiles files() {
     return StudioFiles.of( "xboard", "xview", "xtable", "xdash", "xanalyzer" );
   }
