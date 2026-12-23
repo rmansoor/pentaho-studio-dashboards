@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { CONTEXT, getJson, isRefusal, postJson, send } from '@studio/common/lib/api';
 import { displaySpec, layoutReport, newReport } from '@studio/common/report/reportModel';
-import type { AnalysisSpec, CellSetJson, CubeMeta, CubeRef, DashboardWidget, InlineQuery, MetaModel, MetaQueryResult, ModelRef, ReportColumn, ReportFilter, ReportSpec } from '@studio/common/lib/types';
+import type { AnalysisSpec, CellSetJson, CubeMeta, DashboardWidget, InlineQuery, MetaModel, MetaQueryResult, ReportColumn, ReportFilter, ReportSpec } from '@studio/common/lib/types';
 import { cubeStarter } from './starter';
 import { withPreview } from './preview';
 import { en, buildersTexts as t } from '../i18n/builders';
