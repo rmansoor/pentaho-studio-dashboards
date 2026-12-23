@@ -1,6 +1,6 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { ChevronRight, ChevronsDown, ExternalLink, Filter, Rows3 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { buildMdx } from '@studio/common/lib/mdx';
@@ -29,6 +29,7 @@ import { isValueControl } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { contentQuery, contentUrl, hasParameterDefinition, loadContentParams } from './contentParams';
 import { linkLabel } from './links';
+import { chartSummary } from './a11y';
 import { useLinkOpener } from './LinkPanel';
 import { useRefetchOn } from './refresh';
 import { hasData, inlineChartRunner, isNoAccess, useInlineTable, noAccessText } from './builder';
@@ -62,7 +63,7 @@ interface WidgetProps {
   /** Changes when this widget should re-query (its own timer, the dashboard timer, or a manual refresh). */
   refreshKey: number;
   /** Parameters and widgets of the dashboard, for filters that depend on other filters. */
-  spec?: Pick<DashboardSpec, 'parameters' | 'widgets'> & { title?: string };
+  spec?: Pick<DashboardSpec, 'parameters' | 'widgets'> & { title?: string; palette?: string };
   /**
    * The dashboard period (CWBA-147): time-aware widgets follow `time.parameter` (already resolved to a date range in
    * `params`); with a comparison, `compareParams` hold the comparison window instead.
@@ -137,21 +138,28 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
   const extra = useMemo(() => reportFiltersFor(widget, params), [widget, params]);
   const res = useModelChart(chart, extra);
   const linked$ = useLinkOpener(spec?.title, params);
+  const summaryId = useId();
+  const palette = spec?.palette;
   useRefetchOn(refreshKey, res.refetch);
   useReportFreshness(widget.id, res.updatedAt);
   if (!chart) return null;
   if (res.error) return isNoAccess(res.error) ? <Centered>{noAccessText(res.error)}</Centered> : <ErrorBox error={res.error} />;
   if (!res.model) return <Centered><Spinner label={t('loading')} /></Centered>;
   const x = orderedDimensions(chart)[0];
+  const drawnView = widget.viewOverride ?? chart.view;
+  const drawn = drawingSpec(chart).options;
+  // what a screen reader is told about the drawing (CWBA-167)
+  const summary = chartSummary(drawnView, widget.title, res.model);
   return (
     <div className={cx('relative flex h-full flex-col', res.loading && 'opacity-60')}>
       <DatasetBadge widget={widget} />
-      <div className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1" {...(summary ? { role: 'figure', 'aria-label': widget.title, 'aria-describedby': summaryId } : {})}>
+        {summary && <p id={summaryId} className="sr-only" data-chart-summary>{summary}</p>}
         <AnalysisView
           compact
           model={res.model}
-          view={widget.viewOverride ?? chart.view}
-          options={drawingSpec(chart).options}
+          view={drawnView}
+          options={palette ? { ...drawn, palette } : drawn}
           handlers={{
             // clicking a category sets the widget's filter parameter to that value (CWBA-145)
             onMemberClick: (cell) => cell?.caption && x && widget.linkParameter && linkToggle(widget, params, setParam, { u: cell.caption, c: cell.caption }),
@@ -168,6 +176,7 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
 function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kpi, time, compareParams, spec }: WidgetProps & { kpi?: boolean }) {
   const { file, meta, extra, compareExtra, membersReady, dateFormatOf, timeHierarchy } = useOlapWidget(widget, params, time, compareParams);
   const linked$ = useLinkOpener(spec?.title, params);
+  const summaryId = useId();
   // drill path (CWBA-146): for this session only, never saved
   const [steps, setSteps] = useState<DrillStep[]>([]);
   const drilled = useMemo(() => (file.data && steps.length ? applyDrill(file.data, steps) : file.data), [file.data, steps]);
@@ -195,7 +204,12 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   useReportFreshness(widget.id, res.updatedAt, (res as { cachedAt?: number }).cachedAt);
   // kept stable, so a re-render doesn't redraw the chart (and drop a brushed area)
   const fileOptions = file.data?.options;
-  const options = useMemo(() => (fileOptions ? { ...fileOptions, legend: fileOptions.legend === 'right' ? ('bottom' as const) : fileOptions.legend } : undefined), [fileOptions]);
+  // the dashboard's palette (CWBA-167: e.g. colour-blind safe) over the analysis's own
+  const palette = spec?.palette;
+  const options = useMemo(
+    () => (fileOptions ? { ...fileOptions, legend: fileOptions.legend === 'right' ? ('bottom' as const) : fileOptions.legend, ...(palette ? { palette } : {}) } : undefined),
+    [fileOptions, palette],
+  );
   if (!hasData(widget)) return <Centered>{t('widget.chooseAnalysis')}</Centered>;
   if (widget.query && meta.error && isNoAccess(meta.error)) return <Centered>{noAccessText(meta.error)}</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
@@ -250,6 +264,8 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   // only tables and tiles show totals; a tile for a single row shows that row
   const showsTotals = view === 'table' || (view === 'kpi' && res.model.rows.filter((r) => r.kind === 'data').length > 1);
   const totalsNote = showsTotals ? res.totalsProblem ?? (compareExtra ? cmp.totalsProblem : null) : null;
+  // what a screen reader is told about the drawing (CWBA-167)
+  const summary = chartSummary(view, widget.title, model);
   return (
     <div className="flex h-full flex-col" onMouseDownCapture={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}>
       {crumbs.length > 0 && (
@@ -266,7 +282,8 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
           ))}
         </nav>
       )}
-      <div className={cx('relative min-h-0 flex-1', res.loading && 'opacity-60')}>
+      <div className={cx('relative min-h-0 flex-1', res.loading && 'opacity-60')} {...(summary ? { role: 'figure', 'aria-label': widget.title, 'aria-describedby': summaryId } : {})}>
+        {summary && <p id={summaryId} className="sr-only" data-chart-summary>{summary}</p>}
         <AnalysisView
           compact
           model={model}
