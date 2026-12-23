@@ -38,6 +38,8 @@
   <bean class="org.pentaho.studio.dashboards.FileResource"/>
   <!-- CWBA-140: a dashboard's widget queries in one request, through the owning plugins' <ext>.query beans -->
   <bean class="org.pentaho.studio.dashboards.QueryResource"/>
+  <!-- CWBA-164: usage analytics (records + administrators' report) and the roles to preview as -->
+  <bean class="org.pentaho.studio.dashboards.UsageResource"/>
   <!-- Administrators' load-time queries (CWBA-189) -->
   <bean class="org.pentaho.studio.dashboards.LoadTimeQueryResource"/>
   <!-- The natural-language widget builder (CWBA-151) -->

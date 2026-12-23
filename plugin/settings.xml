@@ -36,4 +36,11 @@
   <result-cache-megabytes>64</result-cache-megabytes>
   <result-cache-entry-kilobytes>2048</result-cache-entry-kilobytes>
   <result-cache-scope>user</result-cache-scope>
+
+  <!--
+    Dashboard usage (CWBA-164): views, widget load times, widget actions and which filters were used (never the
+    values picked), kept in pentaho-solutions/system/studio-dashboards-usage, one file per day, for the
+    administrators' usage report. Files older than usage-days are deleted.
+  -->
+  <usage-days>90</usage-days>
 </settings>
