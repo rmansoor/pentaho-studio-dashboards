@@ -51,6 +51,8 @@ export const widgets: Shape<typeof en> = {
     timeLevelMissing: '此时间级别不在该多维数据集中。',
     yearAgoLevel: '同比比较需要年、季度、月或日级别。',
     enterTarget: '请输入目标。',
+    liveWaiting: '正在等待实时数据…',
+    liveTrend: '实时：最近 {count, plural, other {# 个点}}',
   },
   pager: {
     rows: '第 {from}–{to} 行，共 {total} 行',
