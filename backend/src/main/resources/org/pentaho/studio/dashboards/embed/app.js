@@ -6,6 +6,12 @@
  * token without cookies, renews it before it expires, and shows the dashboard as the server renders it. Tokens are
  * kept in memory only, never in a URL or in storage.
  *
+ * CWBA-820: when the server offers it, the page is interactive: it asks for the dashboard's layout (widgets, titles,
+ * text and the parameters a reader may change, never queries or paths), draws each data widget's rows as a table,
+ * lets the reader change parameters (the values come from the server, as the user sees them) and drill down an
+ * analysis by clicking a row label. Every value and drill step is checked again on the server. The PDF stays one
+ * click away.
+ *
  * Messages to the parent, always to the site the token was issued for:
  *   {type:'helix-embed-ready'}            (to any parent: it carries nothing; the host answers with the launch token)
  *   {type:'helix-embed-started', nonce}   the token was accepted
@@ -25,6 +31,18 @@
     updated: 'Updated ',
     open: 'Open the dashboard (PDF)',
     frame: 'Dashboard',
+    filters: 'Filters',
+    apply: 'Apply',
+    search: 'Search',
+    all: 'All',
+    back: 'Back',
+    drillInto: 'Show the next level for ',
+    noData: 'No data.',
+    tooMany: 'Too many requests. Try again shortly.',
+    widgetFailed: 'This couldn’t be shown.',
+    pdf: 'PDF',
+    more: 'More values exist; search to narrow the list.',
+    page: 'Page',
   };
 
   function start(win, doc, fetchFn) {
@@ -55,14 +73,14 @@
       tell('helix-embed-ended');
     }
 
-    function post(path, token) {
-      return fetchFn(path, {
-        method: 'POST',
-        credentials: 'omit',
-        cache: 'no-store',
-        referrerPolicy: 'no-referrer',
-        headers: { 'X-Helix-Embed': token, 'X-Helix-Embed-Parent': state.parent },
-      });
+    function post(path, token, body) {
+      var headers = { 'X-Helix-Embed': token, 'X-Helix-Embed-Parent': state.parent };
+      var init = { method: 'POST', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', headers: headers };
+      if (body !== undefined) {
+        headers['Content-Type'] = 'application/json';
+        init.body = JSON.stringify(body);
+      }
+      return fetchFn(path, init);
     }
 
     function accept(r) {
@@ -118,6 +136,315 @@
       main.replaceChildren(bar, view);
     }
 
+    // ---- the interactive view (CWBA-820)
+
+    var live = null; // { layout, params: {name: [{u, c}]}, drill: {widgetId: [steps]}, cells: {widgetId: element} }
+
+    function el(tag, cls, text) {
+      var e = doc.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined && text !== null) e.textContent = String(text);
+      return e;
+    }
+
+    function start() {
+      if (state.ended || !state.token) return;
+      main.setAttribute('aria-busy', 'true');
+      post('layout', state.token)
+        .then(function (r) {
+          if (r.status === 401) return end();
+          if (!r.ok) return load(); // a server without the interactive view: the PDF
+          return r.json().then(function (layout) {
+            if (!layout || !Array.isArray(layout.pages)) return load();
+            live = { layout: layout, params: {}, drill: {}, cells: {}, page: 0 };
+            (layout.parameters || []).forEach(function (p) {
+              live.params[p.name] = (p.defaults || []).slice();
+            });
+            drawLive();
+          });
+        })
+        .catch(function () {
+          load();
+        });
+    }
+
+    function asked() {
+      // only what the reader changed: the server keeps the saved defaults for the rest
+      var out = {};
+      (live.layout.parameters || []).forEach(function (p) {
+        if (p.fixed) return;
+        var now = live.params[p.name] || [];
+        if (JSON.stringify(now) !== JSON.stringify(p.defaults || [])) out[p.name] = now;
+      });
+      return out;
+    }
+
+    function drawLive() {
+      var layout = live.layout;
+      var bar = el('div', 'bar');
+      var when = el('span', 'when', TEXT.updated + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      var again = el('button', null, TEXT.refresh);
+      again.type = 'button';
+      again.addEventListener('click', function () {
+        loadWidgets();
+      });
+      var pdf = el('button', null, TEXT.pdf);
+      pdf.type = 'button';
+      pdf.addEventListener('click', function () {
+        openPdf();
+      });
+      bar.append(when, again, pdf);
+      var parts = [bar];
+      var changeable = (layout.parameters || []).filter(function (p) {
+        return !p.fixed;
+      });
+      if (changeable.length) parts.push(filterBar(changeable));
+      if (layout.pages.length > 1) {
+        var tabs = el('div', 'tabs');
+        tabs.setAttribute('role', 'tablist');
+        layout.pages.forEach(function (pg, i) {
+          var t = el('button', 'tab', pg.title || TEXT.page + ' ' + (i + 1));
+          t.type = 'button';
+          t.setAttribute('role', 'tab');
+          t.setAttribute('aria-selected', i === live.page ? 'true' : 'false');
+          t.addEventListener('click', function () {
+            live.page = i;
+            drawLive();
+          });
+          tabs.append(t);
+        });
+        parts.push(tabs);
+      }
+      var grid = el('div', 'grid');
+      live.cells = {};
+      (layout.pages[live.page] || { widgets: [] }).widgets.forEach(function (w) {
+        var cell = el('section', 'widget widget-' + w.type);
+        if (w.title) cell.append(el('h2', 'title', w.title));
+        var body = el('div', 'body');
+        cell.append(body);
+        if (w.type === 'text') body.append(el('p', 'text', w.text || ''));
+        else if (w.type !== 'section') live.cells[w.id] = { widget: w, body: body };
+        grid.append(cell);
+      });
+      parts.push(grid);
+      main.setAttribute('aria-busy', 'false');
+      main.replaceChildren.apply(main, parts);
+      loadWidgets();
+    }
+
+    function filterBar(params) {
+      var form = el('form', 'filters');
+      form.setAttribute('aria-label', TEXT.filters);
+      params.forEach(function (p) {
+        var box = el('div', 'filter');
+        var id = 'p-' + p.name.replace(/[^A-Za-z0-9_-]/g, '_');
+        var label = el('label', null, p.label || p.name);
+        label.htmlFor = id;
+        box.append(label);
+        var now = live.params[p.name] || [];
+        if (p.type === 'date' || p.type === 'dateRange' || p.type === 'number' || p.type === 'scenario') {
+          var inputs = [];
+          var count = p.type === 'dateRange' ? 2 : 1;
+          for (var i = 0; i < count; i++) {
+            var input = el('input');
+            if (i === 0) input.id = id;
+            else input.setAttribute('aria-label', (p.label || p.name) + ' 2');
+            input.type = p.type === 'number' || p.type === 'scenario' ? 'number' : 'date';
+            input.value = now[i] ? String(now[i].u).replace(/^n:/, '') : '';
+            inputs.push(input);
+            box.append(input);
+          }
+          var read = function () {
+            live.params[p.name] = inputs
+              .map(function (x) {
+                return x.value;
+              })
+              .filter(function (v) {
+                return v !== '';
+              })
+              .map(function (v) {
+                return { u: v, c: v };
+              });
+          };
+          inputs.forEach(function (x) {
+            x.addEventListener('change', read);
+          });
+        } else if (p.type === 'members') {
+          var search = el('input');
+          search.type = 'search';
+          search.placeholder = TEXT.search;
+          search.setAttribute('aria-label', TEXT.search + ' ' + (p.label || p.name));
+          var select = el('select');
+          select.id = id;
+          select.multiple = true;
+          var note = el('p', 'more');
+          var fill = function () {
+            post('values', state.token, { param: p.name, search: search.value || '' })
+              .then(function (r) {
+                if (r.status === 401) return end();
+                if (!r.ok) return;
+                return r.json().then(function (j) {
+                  var chosen = {};
+                  (live.params[p.name] || []).forEach(function (v) {
+                    chosen[v.u] = true;
+                  });
+                  select.replaceChildren();
+                  (j.values || []).forEach(function (v) {
+                    var o = el('option', null, v.c);
+                    o.value = v.u;
+                    o.selected = !!chosen[v.u];
+                    select.append(o);
+                  });
+                  note.textContent = j.more ? TEXT.more : '';
+                });
+              })
+              .catch(function () {});
+          };
+          search.addEventListener('change', fill);
+          select.addEventListener('change', function () {
+            live.params[p.name] = Array.prototype.filter
+              .call(select.options, function (o) {
+                return o.selected;
+              })
+              .map(function (o) {
+                return { u: o.value, c: o.textContent };
+              });
+          });
+          box.append(search, select, note);
+          fill();
+        }
+        form.append(box);
+      });
+      var apply = el('button', 'apply', TEXT.apply);
+      apply.type = 'submit';
+      form.append(apply);
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        live.drill = {};
+        loadWidgets();
+      });
+      return form;
+    }
+
+    function loadWidgets() {
+      Object.keys(live.cells).forEach(loadWidget);
+    }
+
+    function loadWidget(id) {
+      var cell = live.cells[id];
+      if (!cell || state.ended) return;
+      var body = { widget: id, params: asked() };
+      if (live.drill[id] && live.drill[id].length) body.drill = live.drill[id];
+      cell.body.setAttribute('aria-busy', 'true');
+      post('widget', state.token, body)
+        .then(function (r) {
+          cell.body.setAttribute('aria-busy', 'false');
+          if (r.status === 401) return end();
+          if (r.status === 429) return note(cell, TEXT.tooMany);
+          if (!r.ok) return note(cell, TEXT.widgetFailed);
+          return r.json().then(function (j) {
+            drawWidget(id, cell, j);
+          });
+        })
+        .catch(function () {
+          note(cell, TEXT.widgetFailed);
+        });
+    }
+
+    function note(cell, text) {
+      var old = cell.body.querySelector('.note');
+      if (old) old.remove();
+      var p = el('p', 'note', text);
+      p.setAttribute('role', 'status');
+      cell.body.prepend(p);
+    }
+
+    function drawWidget(id, cell, answer) {
+      var t = answer.table || {};
+      var parts = [];
+      var steps = live.drill[id] || [];
+      if (steps.length) {
+        var crumbs = el('div', 'crumbs');
+        var back = el('button', null, TEXT.back);
+        back.type = 'button';
+        back.addEventListener('click', function () {
+          live.drill[id] = steps.slice(0, -1);
+          loadWidget(id);
+        });
+        crumbs.append(back, el('span', null, steps.map(function (s) {
+          return s.member.c;
+        }).join(' › ')));
+        parts.push(crumbs);
+      }
+      var rows = t.rows || [];
+      if (!rows.length) {
+        parts.push(el('p', 'none', TEXT.noData));
+        cell.body.replaceChildren.apply(cell.body, parts);
+        return;
+      }
+      if (cell.widget.type === 'kpi') {
+        var first = rows[0].cells || [];
+        parts.push(el('p', 'kpi', first[first.length - 1]));
+        cell.body.replaceChildren.apply(cell.body, parts);
+        return;
+      }
+      // the label columns a reader can drill: one per level on the rows, in order
+      var levels = answer.levels || [];
+      var labels = t.labelColumns || 0;
+      var table = el('table');
+      var head = el('tr');
+      (t.headers || []).forEach(function (h, i) {
+        var th = el('th', i < labels ? null : 'num', h);
+        th.scope = 'col';
+        head.append(th);
+      });
+      var thead = el('thead');
+      thead.append(head);
+      table.append(thead);
+      var tbody = el('tbody');
+      rows.forEach(function (row) {
+        var tr = el('tr', row.kind === 'DATA' ? null : 'sum');
+        (row.cells || []).forEach(function (text, i) {
+          var td = el('td', i < labels ? null : 'num');
+          var level = i < labels ? levels[i] : null;
+          if (cell.widget.drill && level && level.drill && row.kind === 'DATA' && text && steps.length < 4) {
+            var b = el('button', 'drill', text);
+            b.type = 'button';
+            b.setAttribute('aria-label', TEXT.drillInto + text);
+            b.addEventListener('click', function () {
+              live.drill[id] = steps.concat([{ from: { level: level.level }, member: { c: text } }]);
+              loadWidget(id);
+            });
+            td.append(b);
+          } else {
+            td.textContent = text;
+          }
+          tr.append(td);
+        });
+        tbody.append(tr);
+      });
+      table.append(tbody);
+      var scroll = el('div', 'scroll');
+      scroll.append(table);
+      parts.push(scroll);
+      if (t.truncated || t.notice) parts.push(el('p', 'more', t.notice || ''));
+      cell.body.replaceChildren.apply(cell.body, parts);
+    }
+
+    function openPdf() {
+      post('dashboard', state.token, { params: asked() })
+        .then(function (r) {
+          if (r.status === 401) return end();
+          if (!r.ok) return;
+          return r.blob().then(function (blob) {
+            if (state.url) win.URL.revokeObjectURL(state.url);
+            state.url = win.URL.createObjectURL(blob);
+            win.open(state.url, '_blank', 'noopener');
+          });
+        })
+        .catch(function () {});
+    }
+
     function load() {
       if (state.ended || !state.token) return;
       main.setAttribute('aria-busy', 'true');
@@ -151,7 +478,7 @@
         .then(accept)
         .then(function () {
           tell('helix-embed-started');
-          load();
+          start();
         })
         .catch(function (status) {
           if (status === 401 || status === 403) end();

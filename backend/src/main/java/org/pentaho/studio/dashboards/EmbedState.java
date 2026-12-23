@@ -89,6 +89,11 @@ final class EmbedState {
   private final Map<String, Deque<Long>> renders = new HashMap<>();
   private final Map<String, Integer> rendering = new HashMap<>();
   private final LinkedHashMap<String, Object[]> renderCache = new LinkedHashMap<>();
+  private final Map<String, Deque<Long>> calls = new HashMap<>();
+  private final Map<String, Integer> working = new HashMap<>();
+  private final Map<String, LinkedHashMap<String, Long>> combinations = new HashMap<>();
+  private final LinkedHashMap<String, Object[]> answers = new LinkedHashMap<>( 16, 0.75f, true );
+  private long answersSize;
   private long renderCacheSize;
   private Map<String, Long> notBefore;
 
@@ -266,10 +271,134 @@ final class EmbedState {
     }
   }
 
+  // ---- the interactive view (CWBA-820)
+
+  /** The interactive view's limits per embedding (sid) and per user. */
+  static final class LiveLimits {
+    final int widgetsPerMinute;
+    final int valuesPerMinute;
+    final int atOnce;
+    final int combinationsPer10Minutes;
+    final int userPerMinute;
+    final long answerMs;
+    final long answerBytes;
+
+    LiveLimits( int widgetsPerMinute, int valuesPerMinute, int atOnce, int combinationsPer10Minutes, int userPerMinute, long answerMs, long answerBytes ) {
+      this.widgetsPerMinute = widgetsPerMinute;
+      this.valuesPerMinute = valuesPerMinute;
+      this.atOnce = atOnce;
+      this.combinationsPer10Minutes = combinationsPer10Minutes;
+      this.userPerMinute = userPerMinute;
+      this.answerMs = answerMs;
+      this.answerBytes = answerBytes;
+    }
+
+    static final LiveLimits DEFAULTS = new LiveLimits( 60, 30, 4, 40, 600, 60_000, 32L << 20 );
+  }
+
+  private LiveLimits liveLimits = LiveLimits.DEFAULTS;
+
+  /** Tests: other limits for the interactive view. */
+  synchronized void setLiveLimits( LiveLimits l ) {
+    this.liveLimits = l;
+  }
+
+  /**
+   * Takes a turn for an interactive call ({@code kind} "widget" or "values"; "layout" counts toward the user only):
+   * null when allowed (release it with {@link #liveDone}), else which limit it hit. {@code combination} is the
+   * request's canonical parameters (and drill), or null; a new one counts toward the embedding's distinct combinations.
+   */
+  synchronized String startLive( String user, String sid, String kind, String combination ) {
+    long now = clock.getAsLong();
+    Deque<Long> mine = window( calls, "u\n" + user, now, 60_000L );
+    if ( mine.size() >= liveLimits.userPerMinute ) {
+      return "user per minute";
+    }
+    Deque<Long> d = null;
+    if ( !"layout".equals( kind ) ) {
+      d = window( calls, kind + "\n" + sid, now, 60_000L );
+      if ( d.size() >= ( "values".equals( kind ) ? liveLimits.valuesPerMinute : liveLimits.widgetsPerMinute ) ) {
+        return kind + " per minute";
+      }
+    }
+    int busy = working.getOrDefault( sid, 0 );
+    if ( busy >= liveLimits.atOnce ) {
+      return "at once";
+    }
+    if ( combination != null ) {
+      LinkedHashMap<String, Long> seen = combinations.computeIfAbsent( sid, k -> new LinkedHashMap<>() );
+      seen.values().removeIf( t -> t <= now - 600_000L );
+      if ( !seen.containsKey( combination ) && seen.size() >= liveLimits.combinationsPer10Minutes ) {
+        return "parameter combinations";
+      }
+      seen.putIfAbsent( combination, now );
+    }
+    mine.addLast( now );
+    if ( d != null ) {
+      d.addLast( now );
+    }
+    working.put( sid, busy + 1 );
+    return null;
+  }
+
+  synchronized void liveDone( String sid ) {
+    int busy = working.getOrDefault( sid, 0 ) - 1;
+    if ( busy <= 0 ) {
+      working.remove( sid );
+    } else {
+      working.put( sid, busy );
+    }
+  }
+
+  private static Deque<Long> window( Map<String, Deque<Long>> m, String key, long now, long ms ) {
+    Deque<Long> d = m.computeIfAbsent( key, k -> new ArrayDeque<>() );
+    while ( !d.isEmpty() && d.peekFirst() <= now - ms ) {
+      d.removeFirst();
+    }
+    return d;
+  }
+
+  /**
+   * An interactive answer kept for {@link LiveLimits#answerMs}. The key holds the user, roles and locale, the dashboard
+   * file id and its saved version, and the canonical request, so a change to the dashboard, or another user, never
+   * gets it.
+   */
+  synchronized String answer( String key ) {
+    Object[] e = answers.get( key );
+    if ( e == null ) {
+      return null;
+    }
+    if ( (long) e[ 0 ] <= clock.getAsLong() - liveLimits.answerMs ) {
+      answers.remove( key );
+      answersSize -= ( (String) e[ 1 ] ).length();
+      return null;
+    }
+    return (String) e[ 1 ];
+  }
+
+  synchronized void keep( String key, String json ) {
+    if ( json.length() > liveLimits.answerBytes / 8 ) {
+      return;
+    }
+    Object[] old = answers.remove( key );
+    if ( old != null ) {
+      answersSize -= ( (String) old[ 1 ] ).length();
+    }
+    answers.put( key, new Object[] { clock.getAsLong(), json } );
+    answersSize += json.length();
+    Iterator<Object[]> it = answers.values().iterator();
+    while ( answersSize > liveLimits.answerBytes && it.hasNext() ) {
+      answersSize -= ( (String) it.next()[ 1 ] ).length();
+      it.remove();
+    }
+  }
+
   private void purge() {
     long now = clock.getAsLong();
     consents.values().removeIf( c -> c.expires <= now );
     usedLaunches.values().removeIf( exp -> exp <= now - EmbedTokens.SKEW_MS );
     renders.values().removeIf( d -> d.isEmpty() || d.peekLast() <= now - 60_000L );
+    calls.values().removeIf( d -> d.isEmpty() || d.peekLast() <= now - 60_000L );
+    combinations.values().removeIf( m -> m.values().stream().allMatch( t -> t <= now - 600_000L ) );
   }
 }

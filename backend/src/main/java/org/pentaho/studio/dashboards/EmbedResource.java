@@ -111,6 +111,20 @@ public class EmbedResource {
     default String pathOf( String fileId ) {
       return null;
     }
+
+    /**
+     * CWBA-820: runs work on the token's dashboard as its user: the dashboard read as that user, still at the token's
+     * path with the token's file id, with its saved version and who is asking (user, roles, locale) for cache keys.
+     */
+    default <T> T live( String user, String path, String fileId, Live<T> work ) throws Exception {
+      throw new SecurityException( "no interactive view on this server" );
+    }
+  }
+
+  /** Work on one dashboard for the interactive view. */
+  @FunctionalInterface
+  interface Live<T> {
+    T run( EmbedLive live, String version, String scope ) throws Exception;
   }
 
   /** A reply: status, content type, body (String or byte[]) and headers. */
@@ -261,8 +275,31 @@ public class EmbedResource {
   @POST
   @Path( "/dashboard" )
   public Response dashboard( @HeaderParam( TOKEN_HEADER ) String token, @HeaderParam( PARENT_HEADER ) String parent,
-                             @HeaderParam( "Origin" ) String origin, @HeaderParam( "Sec-Fetch-Site" ) String site ) {
-    return dashboardReply( token, parent, origin, site ).build();
+                             @HeaderParam( "Origin" ) String origin, @HeaderParam( "Sec-Fetch-Site" ) String site, String body ) {
+    return dashboardReply( token, parent, origin, site, body ).build();
+  }
+
+  @POST
+  @Path( "/layout" )
+  public Response layout( @HeaderParam( TOKEN_HEADER ) String token, @HeaderParam( PARENT_HEADER ) String parent,
+                          @HeaderParam( "Origin" ) String origin, @HeaderParam( "Sec-Fetch-Site" ) String site ) {
+    return layoutReply( token, parent, origin, site ).build();
+  }
+
+  @POST
+  @Path( "/values" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  public Response values( @HeaderParam( TOKEN_HEADER ) String token, @HeaderParam( PARENT_HEADER ) String parent,
+                          @HeaderParam( "Origin" ) String origin, @HeaderParam( "Sec-Fetch-Site" ) String site, String body ) {
+    return valuesReply( token, parent, origin, site, body ).build();
+  }
+
+  @POST
+  @Path( "/widget" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  public Response widget( @HeaderParam( TOKEN_HEADER ) String token, @HeaderParam( PARENT_HEADER ) String parent,
+                          @HeaderParam( "Origin" ) String origin, @HeaderParam( "Sec-Fetch-Site" ) String site, String body ) {
+    return widgetReply( token, parent, origin, site, body ).build();
   }
 
   @GET
@@ -612,25 +649,39 @@ public class EmbedResource {
   }
 
   Reply dashboardReply( String token, String parent, String origin, String site ) {
+    return dashboardReply( token, parent, origin, site, null );
+  }
+
+  /** The PDF; with {@code {params}} in the body, rendered with those values once each is checked as for a widget. */
+  Reply dashboardReply( String token, String parent, String origin, String site, String body ) {
     EmbedTokens.Claims c;
     try {
       c = check( token, EmbedTokens.VIEW, parent, origin, site );
     } catch ( EmbedTokens.Refused e ) {
       return refused( e, token );
     }
+    JsonNode asked;
+    try {
+      asked = body == null || body.isBlank() ? null : Json.parse( body ).path( "params" );
+    } catch ( RuntimeException e ) {
+      return fail( 400, c, "dashboard: not JSON" );
+    }
+    if ( asked != null && !asked.isMissingNode() && !asked.isNull() && asked.size() > 0 ) {
+      return dashboardWithParams( c, asked );
+    }
     byte[] pdf = state.cached( c.sub, c.sid );
     if ( pdf == null ) {
       String busy = state.startRender( c.sub, c.sid );
       if ( busy != null ) {
         audit( "throttled", c.sub, c, c.origin, busy );
-        return Reply.error( 429, "The dashboard was just updated. Try again in a minute." ).header( "Retry-After", "60" );
+        return fail( 429, c, "dashboard: " + busy );
       }
       try {
         pdf = p.render( c.sub, c.path, c.fileId );
         state.cache( c.sub, c.sid, pdf );
       } catch ( Exception e ) {
         LOG.warn( "Studio Dashboards: an embedded dashboard couldn't be rendered: " + e.getClass().getSimpleName() );
-        return Reply.error( 500, "The dashboard couldn't be shown." );
+        return fail( 500, c, "dashboard: " + e.getClass().getSimpleName() );
       } finally {
         state.done( c.sub );
       }
@@ -639,20 +690,225 @@ public class EmbedResource {
     return new Reply( 200, "application/pdf", pdf ).header( "Content-Disposition", "inline; filename=\"dashboard.pdf\"" );
   }
 
+  // ======== the interactive view (CWBA-820)
+
+  static final String BAD_REQUEST = "This request can't be answered.";
+  static final String TOO_MANY = "Too many requests. Try again shortly.";
+  static final String FAILED = "This couldn't be shown. Try again in a minute.";
+  private static final java.security.SecureRandom IDS = new java.security.SecureRandom();
+
+  /**
+   * An error answer: a fixed text for the status and a correlation id, nothing else. The reason goes to the audit log
+   * with the id, the token's jti prefix and never a parameter value.
+   */
+  private static Reply fail( int status, EmbedTokens.Claims c, String reason ) {
+    byte[] b = new byte[ 6 ];
+    IDS.nextBytes( b );
+    StringBuilder id = new StringBuilder();
+    for ( byte x : b ) {
+      id.append( String.format( "%02x", x ) );
+    }
+    AUDIT.info( "embed failed status=" + status + " id=" + id + ( c == null ? "" : " user=" + c.sub + " jti=" + c.jtiPrefix() + " path=" + c.path )
+      + " reason=\"" + reason.replace( "\"", "'" ) + "\"" );
+    String text = status == 401 ? REFUSED : status == 429 ? TOO_MANY : status >= 500 ? FAILED : BAD_REQUEST;
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put( "error", text );
+    out.put( "id", id.toString() );
+    Reply r = Reply.json( status, out );
+    return status == 429 ? r.header( "Retry-After", "60" ) : r;
+  }
+
+  /**
+   * The limits of the grant the token was issued under, beside the embedding's own: null when allowed, else the
+   * limit hit. Until admin-issued grants (CWBA-819) land, a token has no grant and nothing more is counted; they plug
+   * in here as {@code EmbedAccess.limit(c, kind)}, and {@link #grantDone} as {@code EmbedAccess.done(c)}.
+   */
+  String grantLimit( EmbedTokens.Claims c, String kind ) {
+    return null;
+  }
+
+  void grantDone( EmbedTokens.Claims c ) {
+  }
+
+  /** Runs an interactive call under the embedding's and the grant's limits, as the token's user. */
+  private Reply interactive( EmbedTokens.Claims c, String kind, String combination, Live<Reply> work ) {
+    String limit = state.startLive( c.sub, c.sid, kind, combination );
+    if ( limit == null ) {
+      String grant = grantLimit( c, kind );
+      if ( grant != null ) {
+        state.liveDone( c.sid );
+        limit = "grant " + grant;
+      }
+    }
+    if ( limit != null ) {
+      audit( "throttled", c.sub, c, c.origin, limit );
+      return fail( 429, c, kind + ": " + limit );
+    }
+    try {
+      return p.live( c.sub, c.path, c.fileId, work );
+    } catch ( EmbedLive.Refused e ) {
+      return fail( 400, c, e.getMessage() );
+    } catch ( DashboardRenderer.NotShown e ) {
+      return fail( 422, c, kind + ": the widget can't be shown" );
+    } catch ( SecurityException e ) {
+      return fail( 401, c, kind + ": the dashboard isn't readable" );
+    } catch ( Exception e ) {
+      LOG.warn( "Studio Dashboards: an embedded view call failed: " + e.getClass().getSimpleName() );
+      return fail( 500, c, kind + ": " + e.getClass().getSimpleName() );
+    } finally {
+      grantDone( c );
+      state.liveDone( c.sid );
+    }
+  }
+
+  /** What the embedded page draws: widgets, their places and titles, text, and the parameters a reader may change. */
+  Reply layoutReply( String token, String parent, String origin, String site ) {
+    EmbedTokens.Claims c;
+    try {
+      c = check( token, EmbedTokens.VIEW, parent, origin, site );
+    } catch ( EmbedTokens.Refused e ) {
+      return refused( e, token );
+    }
+    return interactive( c, "layout", null, ( live, version, scope ) -> {
+      com.fasterxml.jackson.databind.node.ObjectNode out = live.layout();
+      out.put( "version", version );
+      return new Reply( 200, MediaType.APPLICATION_JSON, out.toString() );
+    } );
+  }
+
+  /** The values a list parameter offers the token's user: {@code {param, search?}}. */
+  Reply valuesReply( String token, String parent, String origin, String site, String body ) {
+    EmbedTokens.Claims c;
+    try {
+      c = check( token, EmbedTokens.VIEW, parent, origin, site );
+    } catch ( EmbedTokens.Refused e ) {
+      return refused( e, token );
+    }
+    JsonNode in;
+    try {
+      in = Json.parse( body == null ? "" : body );
+    } catch ( RuntimeException e ) {
+      return fail( 400, c, "values: not JSON" );
+    }
+    String param = Json.text( in, "param", "" );
+    String search = Json.text( in, "search", "" );
+    if ( param.isEmpty() || param.length() > 200 || search.length() > 100 || !onlyKeys( in, "param", "search" ) ) {
+      return fail( 400, c, "values: send {param, search?}" );
+    }
+    return interactive( c, "values", null, ( live, version, scope ) -> {
+      String key = "values\n" + scope + "\n" + c.fileId + "\n" + version + "\n" + param;
+      String all = state.answer( key );
+      if ( all == null ) {
+        all = EmbedLive.valuesAnswer( live.values( param, null ) ).toString();
+        state.keep( key, all );
+      }
+      if ( search.isBlank() ) {
+        return new Reply( 200, MediaType.APPLICATION_JSON, all );
+      }
+      String q = search.trim().toLowerCase( Locale.ROOT );
+      com.fasterxml.jackson.databind.node.ObjectNode out = Json.MAPPER.createObjectNode();
+      com.fasterxml.jackson.databind.node.ArrayNode found = out.putArray( "values" );
+      JsonNode parsed = Json.parse( all );
+      for ( JsonNode v : parsed.path( "values" ) ) {
+        if ( Json.text( v, "c", "" ).toLowerCase( Locale.ROOT ).contains( q ) ) {
+          found.add( v );
+        }
+      }
+      out.put( "more", parsed.path( "more" ).asBoolean( false ) );
+      return new Reply( 200, MediaType.APPLICATION_JSON, out.toString() );
+    } );
+  }
+
+  /** One widget's data: {@code {widget, params?, drill?}}, every value checked as the token's user. */
+  Reply widgetReply( String token, String parent, String origin, String site, String body ) {
+    EmbedTokens.Claims c;
+    try {
+      c = check( token, EmbedTokens.VIEW, parent, origin, site );
+    } catch ( EmbedTokens.Refused e ) {
+      return refused( e, token );
+    }
+    JsonNode in;
+    try {
+      in = Json.parse( body == null ? "" : body );
+    } catch ( RuntimeException e ) {
+      return fail( 400, c, "widget: not JSON" );
+    }
+    String widget = Json.text( in, "widget", "" );
+    if ( !in.isObject() || widget.isEmpty() || widget.length() > 100 || !onlyKeys( in, "widget", "params", "drill" ) ) {
+      return fail( 400, c, "widget: send {widget, params?, drill?}" );
+    }
+    String combination = Json.MAPPER.createObjectNode().put( "w", widget ).set( "p", sorted( in.path( "params" ) ) ).toString()
+      + in.path( "drill" ).toString();
+    return interactive( c, "widget", combination, ( live, version, scope ) -> {
+      StudioParams params = live.checked( in.path( "params" ) );
+      JsonNode drill = live.drill( widget, in.path( "drill" ) );
+      String key = "widget\n" + scope + "\n" + c.fileId + "\n" + version + "\n" + widget + "\n" + EmbedLive.canonical( params ) + "\n"
+        + ( drill == null ? "" : drill.toString() );
+      String answer = state.answer( key );
+      if ( answer == null ) {
+        answer = EmbedLive.answer( live.widget( widget, params, drill ), live.levels( widget, drill ) ).toString();
+        state.keep( key, answer );
+      }
+      return new Reply( 200, MediaType.APPLICATION_JSON, answer );
+    } );
+  }
+
+  private Reply dashboardWithParams( EmbedTokens.Claims c, JsonNode asked ) {
+    String busy = state.startRender( c.sub, c.sid );
+    if ( busy != null ) {
+      audit( "throttled", c.sub, c, c.origin, busy );
+      return fail( 429, c, "dashboard: " + busy );
+    }
+    try {
+      return interactive( c, "widget", sorted( asked ).toString(), ( live, version, scope ) -> {
+        byte[] pdf = live.pdf( live.checked( asked ) );
+        audit( "rendered", c.sub, c, c.origin, null );
+        return new Reply( 200, "application/pdf", pdf ).header( "Content-Disposition", "inline; filename=\"dashboard.pdf\"" );
+      } );
+    } finally {
+      state.done( c.sub );
+    }
+  }
+
+  private static JsonNode sorted( JsonNode params ) {
+    if ( !params.isObject() ) {
+      return params;
+    }
+    com.fasterxml.jackson.databind.node.ObjectNode out = Json.MAPPER.createObjectNode();
+    java.util.TreeMap<String, JsonNode> m = new java.util.TreeMap<>();
+    params.fields().forEachRemaining( e -> m.put( e.getKey(), e.getValue() ) );
+    m.forEach( out::set );
+    return out;
+  }
+
+  private static boolean onlyKeys( JsonNode in, String... allowed ) {
+    if ( !in.isObject() ) {
+      return false;
+    }
+    java.util.Set<String> ok = java.util.Set.of( allowed );
+    java.util.Iterator<String> names = in.fieldNames();
+    while ( names.hasNext() ) {
+      if ( !ok.contains( names.next() ) ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private Reply viewToken( EmbedTokens.Claims c, String event ) {
     EmbedKeys.Ring ring = keys.ring();
     if ( ring == null ) {
-      return Reply.error( 401, REFUSED );
+      return fail( 401, c, "no signing key" );
     }
     long now = clock.getAsLong();
     long exp = Math.min( now + Math.min( p.minutes(), MAX_MINUTES ) * 60_000L, c.auth + cap() );
     if ( exp - now < EmbedTokens.SKEW_MS ) {
       audit( "refused", c.sub, c, c.origin, "past the absolute limit" );
-      return Reply.error( 401, REFUSED );
+      return fail( 401, c, "past the absolute limit" );
     }
     if ( !state.live( c.sub, c.sid, exp ) ) {
       audit( "refused", c.sub, c, c.origin, "too many live embeddings" );
-      return Reply.error( 429, "Too many sites show this user's dashboards right now." );
+      return fail( 429, c, "too many live embeddings" );
     }
     EmbedTokens.Claims v = new EmbedTokens.Claims( ring.current.kid, EmbedTokens.VIEW, c.sub, c.path, c.fileId, c.origin, now, exp,
       EmbedTokens.newId(), c.sid, c.auth );
@@ -700,8 +956,7 @@ public class EmbedResource {
   }
 
   private Reply refused( EmbedTokens.Refused e, String token ) {
-    AUDIT.info( "embed refused reason=\"" + e.reason + "\"" + ( token == null ? " token=none" : "" ) );
-    return Reply.error( 401, REFUSED );
+    return fail( 401, null, "refused: " + e.reason + ( token == null ? " (no token)" : "" ) );
   }
 
   private long cap() {
@@ -866,6 +1121,28 @@ public class EmbedResource {
       } catch ( Exception e ) {
         return false;
       }
+    }
+
+    @Override
+    public <T> T live( String user, String path, String fileId, Live<T> work ) throws Exception {
+      return SecurityHelper.getInstance().runAsUser( user, () -> {
+        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+        RepositoryFile f = repo.getFile( path );
+        if ( f == null || f.isFolder() || !String.valueOf( f.getId() ).equals( fileId ) ) {
+          throw new SecurityException( "not readable" );
+        }
+        // the saved version: a new save changes it, so nothing kept from before the change is served
+        String version = ( f.getVersionId() == null ? "" : String.valueOf( f.getVersionId() ) ) + "@"
+          + ( f.getLastModifiedDate() == null ? "" : f.getLastModifiedDate().getTime() );
+        String scope = new PlatformSources( false ).scope();
+        if ( scope == null ) {
+          throw new SecurityException( "no session" );
+        }
+        JsonNode dash = DashboardRenderer.readRepositoryJson( path );
+        EmbedLive live = new EmbedLive( dash, BuilderResource.PLUGIN_CUBES, BuilderResource.PLUGIN, DashboardRenderer::readRepositoryJson,
+          DashboardRenderer::new );
+        return work.run( live, version, scope );
+      } );
     }
 
     @Override
