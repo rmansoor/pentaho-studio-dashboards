@@ -75,7 +75,7 @@ export function canonical(v: unknown): string {
 const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
 /** What a widget's settings are called in the change list; anything else is "other settings". */
-const SETTING_KEYS = ['type', 'title', 'showTitle', 'path', 'query', 'viewOverride', 'text', 'url', 'prompt', 'kpi', 'insight', 'bindings', 'linkParameter', 'contentParams', 'hideContentPrompts', 'clickOpen', 'refreshSeconds', 'container', 'collapsed', 'annotations', 'chartExtras'] as const;
+const SETTING_KEYS = ['type', 'title', 'showTitle', 'path', 'query', 'viewOverride', 'text', 'url', 'prompt', 'kpi', 'insight', 'bindings', 'linkParameter', 'contentParams', 'hideContentPrompts', 'clickOpen', 'refreshSeconds', 'container', 'collapsed', 'annotations', 'chartExtras', 'tableExtras'] as const;
 function widgetSettings(a: DashboardWidget, b: DashboardWidget): string[] {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   keys.delete('id');
