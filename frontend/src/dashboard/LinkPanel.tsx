@@ -1,4 +1,5 @@
 import { ExternalLink, X } from 'lucide-react';
+import { useConsoleModal } from '@studio/common/lib/consoleModal';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from '@studio/common/components/ui';
@@ -28,6 +29,8 @@ export function useLinkOpener(title: string | undefined, params: ParamState) {
 }
 
 function LinkPanel({ panel, onClose }: { panel: { title: string; url: string; full: string } | null; onClose: () => void }) {
+  // CWBA-829: the Helix console dims and blocks its chrome while this panel covers the page.
+  useConsoleModal(panel !== null);
   useEffect(() => {
     if (!panel) return;
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();

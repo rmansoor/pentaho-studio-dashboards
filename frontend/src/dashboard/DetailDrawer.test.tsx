@@ -87,3 +87,22 @@ describe('DetailDrawer (CWBA-146, CWBA-420)', () => {
     expect(note.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+// CWBA-829: the drawer covers the page, so the Helix console around the tool is blocked while it is open.
+describe('DetailDrawer in the Helix console', () => {
+  it('tells the console when it opens and when it closes', async () => {
+    const real = Object.getOwnPropertyDescriptor(window, 'parent');
+    const notify = vi.fn();
+    Object.defineProperty(window, 'parent', { configurable: true, value: { mantle_notifyGlasspaneListeners: notify } });
+    try {
+      query.mockResolvedValue(cell(1));
+      drillThrough.mockResolvedValue({ columns: ['Country'], rows: [['France']], truncated: false });
+      const view = show();
+      expect(notify.mock.calls).toEqual([[true]]);
+      view.unmount();
+      expect(notify.mock.calls).toEqual([[true], [false]]);
+    } finally {
+      if (real) Object.defineProperty(window, 'parent', real);
+    }
+  });
+});
