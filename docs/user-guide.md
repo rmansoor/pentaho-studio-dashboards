@@ -509,6 +509,21 @@ the first rows of a long table.
 
 ---
 
+### Alerts for a group
+
+An alert can go to a group (a role) instead of only you: in **Alert me…**, pick the group under **Who gets it**.
+You can only pick groups you are a member of, and only groups an administrator has allowed (`alert-group-roles` in
+the plugin's `settings.xml`; none are allowed until an administrator lists them).
+
+Every member gets their own alert, worked out as them: only the values their own permissions and row security let
+them see, sent to their own address. The email says who set up the alert and for which group, and has a link to
+stop it; following the link shows a **Stop these alerts** button on the dashboard. Members who can't open the
+dashboard get nothing. You never see other members' values: the schedule's log shows only how many members were sent
+an alert, had nothing new, couldn't open the dashboard, had no address or stopped the alerts.
+
+Limits: groups of more than 50 members don't run (`alert-group-max-members`), each person may have 3 group alerts,
+and each member's check counts toward your alerts' hourly limit and a limit for the whole server.
+
 ## Show a dashboard in another web page
 
 A portal or intranet page can show a dashboard, set its filters, and hear when a viewer filters or clicks it.

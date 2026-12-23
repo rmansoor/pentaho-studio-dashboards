@@ -42,6 +42,21 @@ export interface AlertPreview {
   period?: string;
 }
 
+/** Roles the reader may send group alerts to (CWBA-809): allowed ones they're in. */
+export interface AlertGroups {
+  roles: string[];
+  maxMembers: number;
+}
+
+/** A group alert sent to the reader, and whether they stopped it. */
+export interface GroupStop {
+  job: string;
+  creator: string;
+  group: string;
+  stopped: boolean;
+}
+
+export const GROUP_PARAM = 'studioAlertGroup';
 export const ANOMALY_PARAM = 'studioAnomaly';
 export const KPI_PARAM = 'studioKpiAlert';
 
@@ -57,6 +72,9 @@ async function write<T>(method: 'POST' | 'PUT', to: string, body: unknown): Prom
 export const alertsApi = {
   me: (path?: string | null) => getJson<AlertsMe>(path ? `${url}/me?path=${encodeURIComponent(path)}` : `${url}/me`),
   setEmail: (email: string) => write<AlertsMe>('PUT', `${url}/me`, { email }),
+  groups: () => getJson<AlertGroups>(`${url}/groups`),
+  groupStop: (job: string) => getJson<GroupStop>(`${url}/group-stop?job=${encodeURIComponent(job)}`),
+  setGroupStop: (job: string, stop: boolean) => write<GroupStop>('PUT', `${url}/group-stop`, { job, stop }),
   preview: (path: string, alert: AlertRule, params?: Record<string, ParamValue[]>) => write<AlertPreview>('POST', `${url}/preview`, { path, alert, ...(params ? { params } : {}) }),
 };
 
@@ -89,9 +107,10 @@ export interface AlertScheduleForm {
 
 /**
  * The scheduler request for an alert: the reader's own schedule of the dashboard, emailed to their own address (the
- * server sends to that address only, whatever the schedule says), with the dashboard's current filter values.
+ * server sends to that address only, whatever the schedule says), with the dashboard's current filter values. A group
+ * alert (CWBA-809) names the role instead and asks the scheduler for no email: the server writes to each member.
  */
-export function buildAlertSchedule(f: AlertScheduleForm, path: string, owner: string, address: string, rule: AlertRule, params: Record<string, ParamValue[]>, today = new Date()) {
+export function buildAlertSchedule(f: AlertScheduleForm, path: string, owner: string, address: string, rule: AlertRule, params: Record<string, ParamValue[]>, today = new Date(), group?: string) {
   const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const form: ScheduleForm = {
     name: f.name,
@@ -101,9 +120,10 @@ export function buildAlertSchedule(f: AlertScheduleForm, path: string, owner: st
     weekdays: [f.weekday],
     dayOfMonth: 1,
     outputFolder: f.folder,
-    email: { enabled: !!address, to: address, subject: '', message: '' },
+    email: { enabled: !group && !!address, to: group ? '' : address, subject: '', message: '' },
   };
   const extra = [alertJobParam(rule)];
+  if (group) extra.push({ name: GROUP_PARAM, type: 'string', stringValue: [group] });
   const values = Object.entries(params).filter(([, v]) => v.length);
   if (values.length) extra.push({ name: 'studioParams', type: 'string', stringValue: [JSON.stringify(Object.fromEntries(values.map(([k, v]) => [k, v.map((x) => ({ u: x.u, c: x.c }))])))] });
   return buildScheduleRequest(form, path, owner, `${f.name}.pdf`, extra);

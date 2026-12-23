@@ -113,3 +113,43 @@ test('a widget the reader has an alert on shows a bell, and editing offers no al
   await page.getByRole('button', { name: 'Sales by territory menu' }).click();
   await expect(page.getByRole('menuitem', { name: 'Alert me…' })).toHaveCount(0);
 });
+
+test('a group alert goes to a role the reader is in, and a member can stop it from the link (CWBA-809)', async ({ page }) => {
+  const world: World = { widgets: [], email: 'me@example.com', previews: [], jobs: [], emailWrites: [] };
+  const server = await serve(page, world);
+  const stops: unknown[] = [];
+  let stopped = false;
+  server.handlers.unshift(
+    on('GET', `${ALERTS_API}/groups`, (route) => json(route, { roles: ['Sales'], maxMembers: 50 })),
+    on('GET', `${ALERTS_API}/group-stop`, (route) => json(route, { job: 'L1', creator: 'pat', group: 'Sales', stopped })),
+    on('PUT', `${ALERTS_API}/group-stop`, (route) => {
+      const body = route.request().postDataJSON() as { job: string; stop: boolean };
+      stops.push(body);
+      stopped = body.stop;
+      return json(route, { job: 'L1', creator: 'pat', group: 'Sales', stopped });
+    }),
+  );
+  await page.goto(dashboardUrl('/public/Weekly.xboard', 'view'));
+  await page.getByRole('button', { name: 'Sales by territory menu' }).click();
+  await page.getByRole('menuitem', { name: 'Alert me…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Alert me about Sales by territory' });
+  await dialog.getByRole('combobox', { name: 'Who gets it' }).selectOption('Sales');
+  // no address to fill in: each member's own is used
+  await expect(dialog.getByRole('textbox', { name: 'Send to' })).toHaveCount(0);
+  await expect(dialog.locator('[data-group-note]')).toContainText('only the values they can see');
+  await dialog.getByRole('button', { name: 'Create alert' }).click();
+  await expect.poll(() => world.jobs.length).toBe(1);
+  const param = (n: string) => world.jobs[0].jobParameters.find((p) => p.name === n)?.stringValue[0];
+  expect(param('studioAlertGroup')).toBe('Sales');
+  expect(param('_SCH_EMAIL_TO') ?? '').toBe('');
+  expect(world.emailWrites).toEqual([]);
+
+  // a member follows "Stop these alerts" from their email
+  await page.goto(`${dashboardUrl('/public/Weekly.xboard', 'view')}?alertStop=L1`);
+  const banner = page.locator('[data-group-stop]');
+  await expect(banner).toContainText('pat sends you alerts from this dashboard, as a member of Sales.');
+  await banner.getByRole('button', { name: 'Stop these alerts' }).click();
+  await expect(banner).toContainText('You stopped the alerts pat sends to Sales.');
+  // the request names the alert only, never who is stopping it
+  expect(stops).toEqual([{ job: 'L1', stop: true }]);
+});
