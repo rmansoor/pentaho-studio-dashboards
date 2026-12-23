@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardWidget } from '@studio/common/lib/types';
-import { alertJobParam, alertable, buildAlertSchedule, validEmail } from './alerts';
+import { GROUP_PARAM, alertJobParam, alertable, buildAlertSchedule, validEmail } from './alerts';
+import { alertStopJob } from './AlertDialog';
 
 /* CWBA-158: what an alert schedule carries. */
 describe('smart alerts', () => {
@@ -33,6 +34,17 @@ describe('smart alerts', () => {
     const noEmail = buildAlertSchedule({ name: 'A', repeat: 'daily', time: '07:00', weekday: 2, folder: '/home/pat' }, '/x.xboard', 'pat', '', { kind: 'kpi', widget: 'k', op: 'GT', value: 1 }, {});
     expect(noEmail.jobParameters.some((x) => x.name === '_SCH_EMAIL_TO')).toBe(false);
     expect(noEmail.jobParameters.some((x) => x.name === 'studioParams')).toBe(false);
+  });
+
+  it('a group alert names its role and asks the scheduler for no email (CWBA-809)', () => {
+    const body = buildAlertSchedule({ name: 'A', repeat: 'daily', time: '07:00', weekday: 2, folder: '/home/pat' }, '/x.xboard', 'pat', 'pat@example.com',
+      { kind: 'kpi', widget: 'k', op: 'GT', value: 1 }, {}, new Date(2026, 11, 23), 'Sales');
+    const p = Object.fromEntries(body.jobParameters.map((x) => [x.name, x.stringValue[0]]));
+    expect(p[GROUP_PARAM]).toBe('Sales');
+    expect(p._SCH_EMAIL_TO ?? '').toBe('');
+    expect(alertStopJob('?alertStop=L1')).toBe('L1');
+    expect(alertStopJob('?x=1')).toBeNull();
+    expect(alertStopJob(`?alertStop=${'x'.repeat(201)}`)).toBeNull();
   });
 
   it('takes one plain address', () => {

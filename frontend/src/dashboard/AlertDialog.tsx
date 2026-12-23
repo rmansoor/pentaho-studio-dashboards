@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { currentUser, homeFolder } from '@studio/common/lib/repo';
 import { createSchedule } from '@studio/common/lib/schedule';
 import { Button, Field, Modal, Select, Toggle, inputCls, toast } from '@studio/common/components/ui';
@@ -44,12 +44,16 @@ export function AlertDialog({
   const [email, setEmail] = useState('');
   const [preview, setPreview] = useState<AlertPreview | null>(null);
   const [busy, setBusy] = useState<'test' | 'create' | null>(null);
+  // group alerts (CWBA-809): only roles the reader may use are offered; none, and the choice isn't shown
+  const groups = useQuery({ queryKey: ['alert-groups'], queryFn: alertsApi.groups, enabled: open, staleTime: 60_000, retry: false });
+  const [to, setTo] = useState('');
 
   useEffect(() => {
     if (!open) return;
     setKind('anomaly');
     setPreview(null);
     setValue('');
+    setTo('');
   }, [open, widget?.id]);
   useEffect(() => {
     if (me.data) setEmail(me.data.email);
@@ -64,11 +68,12 @@ export function AlertDialog({
   };
   const address = email.trim() || (me.data?.fromSignOn ? me.data.address : '');
   const atLimit = me.data?.alerts != null && me.data.alerts >= me.data.maxAlerts;
+  const group = to && groups.data?.roles.includes(to) ? to : '';
   const problem = !path
     ? t('alerts.saveFirst')
     : !rule()
       ? t('alerts.needValue')
-      : email.trim() && !validEmail(email.trim())
+      : !group && email.trim() && !validEmail(email.trim())
         ? t('alerts.badEmail')
         : atLimit
           ? t('alerts.atLimit', { max: String(me.data!.maxAlerts) })
@@ -92,11 +97,11 @@ export function AlertDialog({
     if (problem || !path || !r) return;
     setBusy('create');
     try {
-      if ((me.data?.email ?? '') !== email.trim()) await alertsApi.setEmail(email.trim());
+      if (!group && (me.data?.email ?? '') !== email.trim()) await alertsApi.setEmail(email.trim());
       const [owner, folder] = await Promise.all([currentUser(), homeFolder()]);
       const name = `${t('alerts.namePrefix')} ${widget.title || dashboardTitle}`.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 120).trim();
-      await createSchedule(buildAlertSchedule({ name, repeat, time, weekday: Number(weekday), folder }, path, owner, address, r, params));
-      toast(address ? t('alerts.created', { email: address }) : t('alerts.createdNoEmail', { folder }));
+      await createSchedule(buildAlertSchedule({ name, repeat, time, weekday: Number(weekday), folder }, path, owner, address, r, params, new Date(), group || undefined));
+      toast(group ? t('alerts.createdGroup', { group }) : address ? t('alerts.created', { email: address }) : t('alerts.createdNoEmail', { folder }));
       void qc.invalidateQueries({ queryKey: ['alerts-me'] });
       onClose();
     } catch (e) {
@@ -158,9 +163,18 @@ export function AlertDialog({
           <input aria-label={t('alerts.time')} type="time" className={inputCls} value={time} onChange={(e) => setTime(e.target.value)} />
         </Field>
       </div>
+      {!!groups.data?.roles.length && (
+        <Field label={t('alerts.sendTo')}>
+          <Select value={to} onChange={setTo} options={[{ value: '', label: t('alerts.sendToMe') }, ...groups.data.roles.map((r) => ({ value: r, label: t('alerts.sendToGroup', { group: r }) }))]} />
+        </Field>
+      )}
+      {group ? (
+        <p className="text-sm text-ink-soft" data-group-note>{t('alerts.groupNote', { max: String(groups.data?.maxMembers ?? 50) })}</p>
+      ) : (
       <Field label={t('alerts.email')} hint={me.data?.fromSignOn && !email.trim() ? t('alerts.emailFromSignOn', { email: me.data.address }) : t('alerts.emailHint')}>
         <input aria-label={t('alerts.email')} className={inputCls} type="email" maxLength={254} value={email} placeholder={me.data?.fromSignOn ? me.data.address : 'name@example.com'} onChange={(e) => setEmail(e.target.value)} />
       </Field>
+      )}
       {problem && path && <p role="alert" className="text-sm text-bad">{problem}</p>}
       {!path && <p className="text-sm text-ink-soft">{t('alerts.saveFirst')}</p>}
       {preview && (
@@ -173,5 +187,41 @@ export function AlertDialog({
         </div>
       )}
     </Modal>
+  );
+}
+
+/** The job id from a group alert's "Stop these alerts" link (CWBA-809): `…/xboard.view?alertStop=<job>`. */
+export const alertStopJob = (search: string) => {
+  const v = new URLSearchParams(search).get('alertStop');
+  return v && v.length <= 200 ? v : null;
+};
+
+/**
+ * Shown when a member follows a group alert's stop link: who sends it and to which group, and a button. The server
+ * stops it for the signed-in user only, and answers nothing to anyone who isn't a member.
+ */
+export function GroupStopBanner({ job }: { job: string }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['alert-group-stop', job], queryFn: () => alertsApi.groupStop(job), retry: false, staleTime: Infinity });
+  const [busy, setBusy] = useState(false);
+  if (!q.data) return null;
+  const d = q.data;
+  const flip = async () => {
+    setBusy(true);
+    try {
+      const next = await alertsApi.setGroupStop(job, !d.stopped);
+      qc.setQueryData(['alert-group-stop', job], next);
+      toast(next.stopped ? t('alerts.stopDone') : t('alerts.startDone'));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div role="status" className="no-print flex flex-wrap items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-sm text-ink" data-group-stop>
+      <span className="min-w-0 flex-1">{d.stopped ? t('alerts.stopBannerStopped', { creator: d.creator, group: d.group }) : t('alerts.stopBanner', { creator: d.creator, group: d.group })}</span>
+      <Button size="sm" variant={d.stopped ? undefined : 'primary'} disabled={busy} onClick={() => void flip()}>{d.stopped ? t('alerts.startIt') : t('alerts.stopIt')}</Button>
+    </div>
   );
 }

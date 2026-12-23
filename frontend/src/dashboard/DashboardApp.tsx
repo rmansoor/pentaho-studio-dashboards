@@ -113,7 +113,7 @@ import { withNode } from './withNode';
 import { BUILT_IN_THEMES, resolveTheme, themesApi } from './themes';
 import { BrandThemesDialog } from './BrandThemesDialog';
 import { MetricsDialog } from './MetricsDialog';
-import { AlertDialog } from './AlertDialog';
+import { AlertDialog, GroupStopBanner, alertStopJob } from './AlertDialog';
 import { alertable, useAlertsMe } from './alerts';
 import { widgetsTexts as tw } from '../i18n/widgets';
 import { KioskDialog } from './KioskDialog';
@@ -260,6 +260,8 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   // smart alerts (CWBA-158): the reader's own, on a saved dashboard they're viewing
   const [alertFor, setAlertFor] = useState<DashboardWidget | null>(null);
   const alertsOn = !!file.path && !edit && !previewOf && !file.dirty;
+  // a group alert's stop link (CWBA-809)
+  const [stopJob] = useState(() => alertStopJob(window.location.search));
   const alertsMe = useAlertsMe(file.path, alertsOn);
   const alertWidgets = new Set(alertsMe.data?.widgets ?? []);
   const [kioskOpen, setKioskOpen] = useState(false);
@@ -759,6 +761,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
       )}
       <PreviewBanner />
 
+      {!previewOf && !kiosk && stopJob && <GroupStopBanner job={stopJob} />}
       {previewOf && (
         <div role="status" className="no-print flex flex-wrap items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-sm text-ink">
           <History size={15} aria-hidden />
