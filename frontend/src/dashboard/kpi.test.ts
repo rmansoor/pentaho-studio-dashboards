@@ -115,7 +115,17 @@ describe('kpiResult', () => {
   });
 
   it('reads rows from a cell set, and a single cell when there is no time level', () => {
-    expect(rowsFromCellSet({ columns: [], rows: [[{ u: '[Time].[2005].[QTR2].[May]', c: 'May' } as never]], cells: [[[110, '110'], [100, '100']]] })).toEqual([{ label: 'May', value: 110, formatted: '110', compare: 100, compareFormatted: '100' }]);
+    expect(rowsFromCellSet({ columns: [], rows: [[{ u: '[Time].[2005].[QTR2].[May]', c: 'May' } as never]], cells: [[[110, '110'], [100, '100']]] })).toEqual([{ label: 'May 2005', value: 110, formatted: '110', compare: 100, compareFormatted: '100' }]);
     expect(rowsFromCellSet({ columns: [], rows: [], cells: [[[42, '42']]] })).toEqual([{ label: '', value: 42, formatted: '42', compare: null, compareFormatted: '' }]);
+  });
+});
+
+describe('periodCaption (CWBA-785, DB2)', () => {
+  it('adds the year a month caption lacks, and leaves the rest alone', async () => {
+    const { periodCaption } = await import('./kpi');
+    expect(periodCaption({ u: '[Time].[2005].[QTR2].[May]', c: 'May' })).toBe('May 2005');
+    expect(periodCaption({ u: '[Time].[2005]', c: '2005' })).toBe('2005');
+    expect(periodCaption({ u: '[Time].[2005].[QTR2]', c: 'QTR2 2005' })).toBe('QTR2 2005');
+    expect(periodCaption({ u: '[Product].[Classic Cars]', c: 'Classic Cars' })).toBe('Classic Cars');
   });
 });

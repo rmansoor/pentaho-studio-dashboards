@@ -60,7 +60,8 @@ test('three saved edits show in the history, and version 1 comes back', async ({
   await page.getByRole('menuitem', { name: 'Ocean' }).click();
   await save();
 
-  await page.getByRole('button', { name: 'Version history' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Version history' }).click();
   const dialog = page.getByRole('dialog', { name: 'Version history' });
   const list = dialog.getByRole('list', { name: 'Version history' }).getByRole('button');
   await expect(list).toHaveCount(4);
@@ -83,7 +84,8 @@ test('three saved edits show in the history, and version 1 comes back', async ({
   await expect(page.getByRole('button', { name: 'History test, renamed' })).toBeVisible();
 
   // restore version 1 from the history: saved as version 5, the dashboard is version 1 again
-  await page.getByRole('button', { name: 'Version history' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Version history' }).click();
   await list.nth(3).click();
   page.once('dialog', (d) => d.accept());
   await dialog.getByRole('button', { name: 'Restore this version' }).click();
@@ -93,7 +95,8 @@ test('three saved edits show in the history, and version 1 comes back', async ({
   expect(restored.theme).toBe('light');
   expect(restored.widgets.map((w: { id: string }) => w.id)).toEqual(['note']);
   await expect(page.getByRole('button', { name: 'History test', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Version history' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Version history' }).click();
   await expect(list).toHaveCount(5);
   await expect(changes).toContainText('Title “History test, renamed” → “History test”');
   await expect(changes).toContainText('“New text” removed');

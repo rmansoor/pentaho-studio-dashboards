@@ -17,7 +17,6 @@ import {
   Plus,
   Redo2,
   RefreshCw,
-  Check,
   Link2,
   TimerReset,
   FileInput,
@@ -53,6 +52,7 @@ import {
   Bell,
   BellPlus,
   MessageSquare,
+  MoreHorizontal,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
@@ -118,7 +118,7 @@ import { alertable, useAlertsMe } from './alerts';
 import { widgetsTexts as tw } from '../i18n/widgets';
 import { KioskDialog } from './KioskDialog';
 import { kioskFromHash, useKiosk, type KioskOptions } from './kiosk';
-import { EmbedSitesButton, EmbedSitesIcon } from './EmbedSites';
+import { EmbedSitesDialog, EmbedSitesIcon, useEmbedStatus } from './EmbedSites';
 import { ChartExtrasDialog } from './ChartExtrasDialog';
 import { TableExtrasDialog } from './TableExtrasDialog';
 import { VersionHistory, versionAuthor, versionDate, versionsKey } from './VersionHistory';
@@ -268,6 +268,8 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   const [kioskOpen, setKioskOpen] = useState(false);
   // version history (CWBA-163): the list, an old version being looked at, and a restore waiting to be saved
   const [historyOpen, setHistoryOpen] = useState(false);
+  const embedStatus = useEmbedStatus();
+  const [embedOpen, setEmbedOpen] = useState(false);
   // comments on points (CWBA-162): on a saved dashboard, not on an old version's preview
   const commentsOn = !!file.path && !previewOf;
   const commentList = useQuery({ queryKey: commentsKey(file.path ?? ''), queryFn: () => commentsApi.list(file.path!), enabled: commentsOn, retry: false, staleTime: 30_000 });
@@ -640,7 +642,11 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
         {(w.showTitle || edit) && (
           <div className={cx('flex h-9 shrink-0 items-center gap-1 px-2', w.showTitle && 'border-b border-line')}>
             {edit && grip(w, handle, inner)}
-            <span className={cx(handle, 'min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? (edit ? w.title : interpolateTitle(w.title, params)) : t('widgetMenu.titleHidden', { title: w.title })}</span>
+            {/* a hidden title shows greyed with a badge, not as part of the text (CWBA-785, DB2) */}
+            <span className={cx(handle, 'flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>
+              <span className="min-w-0 truncate">{w.showTitle && !edit ? interpolateTitle(w.title, params) : w.title}</span>
+              {!w.showTitle && <span className="shrink-0 rounded bg-sunken px-1.5 py-px text-[11px] font-medium text-ink-soft" title={t('widgetMenu.titleHidden', { title: w.title })}>{t('widgetMenu.hiddenBadge')}</span>}
+            </span>
             {DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} />}
             {alertsOn && alertWidgets.has(w.id) && <span role="img" aria-label={tw('alerts.bell', { widget: w.title })} title={tw('alerts.bell', { widget: w.title })} className="text-ink-faint"><Bell size={13} /></span>}
             <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={t('widgetMenu.menu', { title: w.title })} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
@@ -687,12 +693,28 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
             {file.path && !previewOf && <ViewsMenu path={file.path} spec={spec} params={params} setAll={setAllParams} pageId={pageId} setPage={setPageChoice} />}
             {!previewOf && !edit && <AdminTools path={file.path} admin={!!builderSettings.data?.admin} />}
             {commentsReady && <MentionsButton />}
-            {file.path && !previewOf && <IconButton label={t('history.button')} active={historyOpen} onClick={() => setHistoryOpen(true)}><History size={16} /></IconButton>}
-            <IconButton label={copied ? t('header.linkCopied') : t('header.copyLink')} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
             {assistantStatus.data?.ask && !previewOf && !rolePreview && <IconButton label={t('header.ask')} active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
-            {file.path && !previewOf && <IconButton label={t('kiosk.button')} onClick={() => setKioskOpen(true)}><Tv size={16} /></IconButton>}
-            {!previewOf && !rolePreview && <EmbedSitesButton render={(open) => <IconButton label={t('embedSites.button')} onClick={open}><EmbedSitesIcon size={16} /></IconButton>} />}
-            <IconButton label={t('header.refreshAll')} onClick={refreshAll}><RefreshCw size={16} /></IconButton>
+            {!edit && <IconButton label={t('header.refreshAll')} onClick={refreshAll}><RefreshCw size={16} /></IconButton>}
+            {copied && <span role="status" className="text-xs text-ink-soft">{t('header.linkCopied')}</span>}
+            {/* the rarer actions in one menu with text (CWBA-785, DB1) */}
+            <Menu
+              align="end"
+              items={[
+                ...(file.path && !previewOf ? [{ label: t('history.button'), icon: <History size={15} />, onSelect: () => setHistoryOpen(true) }] : []),
+                { label: t('header.copyLink'), icon: <Link2 size={15} />, onSelect: copyLink },
+                ...(file.path && !previewOf ? [{ label: t('kiosk.button'), icon: <Tv size={15} />, onSelect: () => setKioskOpen(true) }] : []),
+                ...(!previewOf && !rolePreview && embedStatus.data?.enabled ? [{ label: t('embedSites.button'), icon: <EmbedSitesIcon size={15} />, onSelect: () => setEmbedOpen(true) }] : []),
+                ...(edit
+                  ? [
+                      { separator: true },
+                      { label: tw('metrics.title'), icon: <Sigma size={15} />, onSelect: () => setMetricsOpen(true) },
+                      { label: t('header.importXdash'), icon: <FileInput size={15} />, onSelect: () => setImportOpen(true) },
+                    ]
+                  : []),
+              ]}
+              trigger={<IconButton label={t('header.more')}><MoreHorizontal size={16} /></IconButton>}
+            />
+            {embedStatus.data && <EmbedSitesDialog open={embedOpen} onClose={() => setEmbedOpen(false)} status={embedStatus.data} />}
           </>
         }
       >
@@ -702,43 +724,57 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
             <IconButton label={t('header.redo')} disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
             <Menu items={[{ label: t('add.fromData'), icon: <Database size={15} />, onSelect: () => setDataPick({}) }, { label: t('add.dragFields'), icon: <GripVertical size={15} />, onSelect: () => setFieldsOpen(true) }, { label: t('add.ask'), icon: <Sparkles size={15} />, onSelect: () => setAssistantOpen(true) }, { label: t('add.starter'), icon: <LayoutTemplate size={15} />, onSelect: () => setStarterOpen(true) }, { label: t('add.filterFor'), icon: <ListFilter size={15} />, onSelect: () => setFilterForOpen(true) }, { separator: true }, ...ADD.map((a) => ({ label: t(`add.${a.type}`), icon: a.icon, onSelect: () => addWidget(a.type) }))]} trigger={<Button size="sm" variant="primary"><Plus size={15} /> {t('add.button')}</Button>} />
+            {/* Layout and Data as labelled menus; Theme stays (CWBA-785, DB1) */}
             <Menu
               items={[
-                { label: t('header.autoRefreshHeading'), disabled: true },
-                ...REFRESH_CHOICES.map((n) => ({ label: refreshLabel(n), checked: (spec.refresh?.seconds ?? 0) === n, onSelect: () => set((s) => withDashboardRefresh(s, n)) })),
+                { label: t('header.deviceLayout'), disabled: true },
+                ...(['lg', 'md', 'sm'] as const).map((d) => ({
+                  label: DEVICE_LABEL[d](),
+                  icon: d === 'lg' ? <Monitor size={15} /> : d === 'md' ? <Tablet size={15} /> : <Smartphone size={15} />,
+                  checked: device === d,
+                  onSelect: () => setDevice(d),
+                })),
               ]}
-              trigger={<IconButton label={t('header.autoRefresh')}><TimerReset size={17} /></IconButton>}
+              trigger={
+                <Button size="sm" aria-label={t('header.layoutMenu', { device: DEVICE_LABEL[device]() })}>
+                  {device === 'lg' ? <Monitor size={15} /> : device === 'md' ? <Tablet size={15} /> : <Smartphone size={15} />}
+                  {t('header.layout')}
+                  <ChevronDown size={13} />
+                </Button>
+              }
             />
             <Menu
               items={[
-                { label: t('header.warnOlder'), disabled: true },
-                ...STALE_CHOICES.map((n) => ({ label: staleLabel(n), checked: (spec.freshness?.staleAfterMinutes ?? 0) === n, onSelect: () => set((s) => ({ ...s, freshness: withStaleAfter(s.freshness, n) })) })),
-                { label: spec.freshness?.sourceLoad ? t('header.sourceLoadOf', { source: sourceLoadLabel(spec.freshness.sourceLoad) }) : t('header.sourceLoad'), onSelect: () => setSourceLoadOpen(true) },
+                { label: t('header.refreshAll'), icon: <RefreshCw size={15} />, onSelect: refreshAll },
+                {
+                  label: t('header.autoRefresh'),
+                  icon: <TimerReset size={15} />,
+                  children: [
+                    { label: t('header.autoRefreshHeading'), disabled: true },
+                    ...REFRESH_CHOICES.map((n) => ({ label: refreshLabel(n), checked: (spec.refresh?.seconds ?? 0) === n, onSelect: () => set((s) => withDashboardRefresh(s, n)) })),
+                  ],
+                },
+                {
+                  label: t('header.freshness'),
+                  icon: <Clock3 size={15} />,
+                  children: [
+                    { label: t('header.warnOlder'), disabled: true },
+                    ...STALE_CHOICES.map((n) => ({ label: staleLabel(n), checked: (spec.freshness?.staleAfterMinutes ?? 0) === n, onSelect: () => set((s) => ({ ...s, freshness: withStaleAfter(s.freshness, n) })) })),
+                    { label: spec.freshness?.sourceLoad ? t('header.sourceLoadOf', { source: sourceLoadLabel(spec.freshness.sourceLoad) }) : t('header.sourceLoad'), onSelect: () => setSourceLoadOpen(true) },
+                  ],
+                },
+                { separator: true },
+                ...(!spec.time ? [{ label: t('header.addPeriod'), icon: <CalendarRange size={15} />, onSelect: addPeriod }] : []),
+                { label: t('header.parameters'), icon: <Variable size={15} />, onSelect: () => setParamsOpen(true) },
               ]}
-              trigger={<IconButton label={t('header.freshness')}><Clock3 size={17} /></IconButton>}
+              trigger={
+                <Button size="sm">
+                  <Database size={15} />
+                  {t('header.data')}
+                  <ChevronDown size={13} />
+                </Button>
+              }
             />
-            {/* a radio group (one device at a time): arrow keys move the choice, Tab enters and leaves the group */}
-            <div role="radiogroup" aria-label={t('header.deviceLayout')} className="flex items-center rounded-lg border border-line p-0.5"
-              onKeyDown={(e) => {
-                const order = ['lg', 'md', 'sm'] as const;
-                const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-                if (!step) return;
-                e.preventDefault();
-                const next = order[(order.indexOf(device) + step + order.length) % order.length];
-                setDevice(next);
-                (e.currentTarget.querySelector(`[data-device-choice="${next}"]`) as HTMLElement | null)?.focus();
-              }}>
-              {(['lg', 'md', 'sm'] as const).map((d) => (
-                <button key={d} role="radio" aria-checked={device === d} tabIndex={device === d ? 0 : -1} data-device-choice={d} title={t('header.deviceTitle', { device: DEVICE_LABEL[d]() })} aria-label={DEVICE_LABEL[d]()} onClick={() => setDevice(d)}
-                  className={cx('rounded-md p-1', device === d ? 'bg-accent text-white' : 'text-ink-soft hover:bg-sunken')}>
-                  {d === 'lg' ? <Monitor size={15} /> : d === 'md' ? <Tablet size={15} /> : <Smartphone size={15} />}
-                </button>
-              ))}
-            </div>
-            <IconButton label={t('header.parameters')} onClick={() => setParamsOpen(true)}><Variable size={17} /></IconButton>
-            {!spec.time && <IconButton label={t('header.addPeriod')} onClick={addPeriod}><CalendarRange size={17} /></IconButton>}
-            <IconButton label={t('header.importXdash')} onClick={() => setImportOpen(true)}><FileInput size={17} /></IconButton>
-            <IconButton label={tw('metrics.title')} onClick={() => setMetricsOpen(true)}><Sigma size={17} /></IconButton>
             <Menu
               items={[
                 ...BUILT_IN_THEMES.map((th) => ({ label: t(`header.themes.${th}`), checked: spec.theme === th, onSelect: () => set((s) => ({ ...s, theme: th })) })),
@@ -750,7 +786,13 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
                 { label: `${t('palette.heading')}: ${t('palette.own')}`, checked: !spec.palette, onSelect: () => set(({ palette: _, ...s }) => s as DashboardSpec) },
                 { label: `${t('palette.heading')}: ${t('palette.colorblind')}`, checked: spec.palette === 'colorblind', onSelect: () => set((s) => ({ ...s, palette: 'colorblind' })) },
               ]}
-              trigger={<IconButton label={t('header.theme')}><Palette size={17} /></IconButton>}
+              trigger={
+                <Button size="sm">
+                  <Palette size={15} />
+                  {t('header.theme')}
+                  <ChevronDown size={13} />
+                </Button>
+              }
             />
           </>
         )}

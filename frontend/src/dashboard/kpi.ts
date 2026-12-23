@@ -93,6 +93,16 @@ export interface KpiRow {
   compareFormatted: string;
 }
 
+/**
+ * A period's caption with its year when the caption alone lacks one: "May" under [Time].[2005].[QTR2] reads
+ * "May 2005" (CWBA-785, DB2). Captions that already carry a year, and members without a year above them, stay as they are.
+ */
+export function periodCaption(m: { u?: string; c: string }): string {
+  if (/\b\d{4}\b/.test(m.c)) return m.c;
+  const year = (m.u ?? '').match(/\[(\d{4})\]/)?.[1];
+  return year ? `${m.c} ${year}` : m.c;
+}
+
 export function rowsFromCellSet(cs: CellSetJson): KpiRow[] {
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   if (!cs.rows.length) {
@@ -101,7 +111,7 @@ export function rowsFromCellSet(cs: CellSetJson): KpiRow[] {
   }
   return cs.rows.map((r, i) => {
     const c = cs.cells[i] ?? [];
-    return { label: r[r.length - 1].c, value: num(c[0]?.[0]), formatted: c[0]?.[1] ?? '', compare: num(c[1]?.[0]), compareFormatted: c[1]?.[1] ?? '' };
+    return { label: periodCaption(r[r.length - 1]), value: num(c[0]?.[0]), formatted: c[0]?.[1] ?? '', compare: num(c[1]?.[0]), compareFormatted: c[1]?.[1] ?? '' };
   });
 }
 

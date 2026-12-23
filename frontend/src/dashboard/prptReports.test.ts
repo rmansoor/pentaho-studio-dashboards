@@ -16,11 +16,11 @@ describe('report widgets on .prpt files', () => {
     expect(String((fetch.mock.calls[0] as unknown[])[0])).toContain('/plugin/studio-reporting/api/designer/quick/table?path=%2Fpublic%2FSales.prpt');
   });
 
-  it('says to use a Pentaho content widget when the report has no Quick settings, and passes other refusals on', async () => {
+  it('says to use a Helix file widget when the report has no Quick settings, and passes other refusals on', async () => {
     const none = readPrptReport('/public/Letter.prpt', answer({ error: 'This report has no Quick settings that can be used' }, 404) as unknown as typeof fetch);
     await expect(none).rejects.toBeInstanceOf(NoQuickSettings);
     await expect(none).rejects.toThrow(NO_QUICK_SETTINGS);
-    expect(NO_QUICK_SETTINGS).toMatch(/Pentaho content widget/);
+    expect(NO_QUICK_SETTINGS).toMatch(/Helix file widget/);
     await expect(readPrptReport('/public/Sales.prpt', answer({ error: 'You can’t open this report' }, 403) as unknown as typeof fetch)).rejects.toThrow('You can’t open this report');
   });
 

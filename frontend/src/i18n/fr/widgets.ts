@@ -146,7 +146,7 @@ export const widgets: Shape<typeof en> = {
     showTitle: 'Afficher le titre',
     data: 'Données',
     dataHint: 'Créé dans ce tableau de bord. Utilisez « Modifier les données… » dans le menu du widget pour le changer.',
-    repoContent: 'Contenu du référentiel (tout fichier Pentaho)',
+    repoContent: 'Contenu du référentiel (tout fichier Helix)',
     sourceFile: 'Fichier source',
     notChosen: 'Non choisi',
     showAs: 'Afficher comme',

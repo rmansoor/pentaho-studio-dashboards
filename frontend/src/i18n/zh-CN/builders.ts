@@ -398,7 +398,7 @@ export const builders: Shape<typeof en> = {
     dropFilters: '此处的图表遵循仪表板的筛选器：请在小组件的“设置”中连接。',
     dropLevel: '级别应放在行或列中。',
     dropMeasure: '度量应放在“度量”区域中。',
-    noQuickSettings: '此报表是在 Designer 中创建或修改的，因此无法在此显示为表格。请改用 Pentaho 内容小组件显示。',
+    noQuickSettings: '此报表是在 Designer 中创建或修改的，因此无法在此显示为表格。请改用 Helix 文件小组件显示。',
     reportUnreadable: '无法读取报表（{status}）',
   },
   start: {
