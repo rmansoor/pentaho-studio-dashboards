@@ -13,6 +13,7 @@ import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
 import { usePreview } from './preview';
 import { recordUsage } from './usage';
+import { LiveTile, liveOf } from './LiveTile';
 import { cachedAtOf } from './batch';
 import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, valueText, type ParamState } from './params';
 import { MAX_SELECTED, selectionValue, toggleValue } from './select';
@@ -524,10 +525,15 @@ export function TextWidget({ widget, params }: WidgetProps) {
   );
 }
 
+/** Content that can't be shown as a role (CWBA-164): hidden while an administrator previews as one. */
+function PreviewAware({ children }: { children: React.ReactNode }) {
+  if (usePreview()) return <Centered><span className="max-w-sm text-center">{t('widget.previewHidden')}</span></Centered>;
+  return <>{children}</>;
+}
+
 export function EmbedWidget(props: WidgetProps) {
   // a preview as role (CWBA-164) can't load a page as the role: it would load as the administrator
-  if (usePreview()) return <Centered><span className="max-w-sm text-center">{t('widget.previewHidden')}</span></Centered>;
-  return <EmbedContent {...props} />;
+  return <PreviewAware><EmbedContent {...props} /></PreviewAware>;
 }
 
 function EmbedContent({ widget, params, refreshKey }: WidgetProps) {
@@ -652,6 +658,7 @@ export function WidgetBody(props: WidgetProps) {
     case 'analysis':
       return <AnalysisWidget {...props} />;
     case 'kpi':
+      if (liveOf(props.widget)) return <PreviewAware><LiveTile widget={props.widget} /></PreviewAware>;
       return props.widget.kpi?.measure ? <KpiWidget {...props} /> : <AnalysisWidget {...props} kpi />;
     case 'report':
       return <ReportWidget {...props} />;

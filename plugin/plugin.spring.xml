@@ -38,6 +38,8 @@
   <bean class="org.pentaho.studio.dashboards.FileResource"/>
   <!-- CWBA-140: a dashboard's widget queries in one request, through the owning plugins' <ext>.query beans -->
   <bean class="org.pentaho.studio.dashboards.QueryResource"/>
+  <!-- CWBA-159: dashboard events over server-sent events (event-driven refresh, live tiles) -->
+  <bean class="org.pentaho.studio.dashboards.EventsResource"/>
   <!-- CWBA-164: usage analytics (records + administrators' report) and the roles to preview as -->
   <bean class="org.pentaho.studio.dashboards.UsageResource"/>
   <!-- Administrators' load-time queries (CWBA-189) -->
@@ -46,6 +48,8 @@
   <bean class="org.pentaho.studio.dashboards.WidgetAssistantResource"/>
   <!-- The dashboard builder's settings (CWBA-299) -->
   <bean class="org.pentaho.studio.dashboards.BuilderResource"/>
+  <!-- brand themes (CWBA-166) -->
+  <bean class="org.pentaho.studio.dashboards.BrandThemesResource"/>
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
   <bean id="xboard.backgroundExecution" class="org.pentaho.studio.dashboards.DashboardBackgroundAction" scope="prototype"/>

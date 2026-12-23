@@ -111,6 +111,10 @@ public class DashboardRenderer {
   private Date dataAsOf;
   /** This run's dashboard period and comparison windows (CWBA-196), or null when the dashboard has none. */
   private Periods.Context period;
+  /** The administrator's brand themes (CWBA-166); replaceable in tests. */
+  java.util.function.Supplier<ArrayNode> brandThemes = () -> BrandThemes.read( BrandThemes.SETTINGS );
+  /** This run's theme: the accent of titles and tiles, the heading font and the logo (CWBA-166). */
+  private BrandThemes.Pdf theme = BrandThemes.Pdf.DEFAULT;
   /** The day periods count back from when the dashboard has no "as of" date; replaceable in tests. */
   LocalDate today = LocalDate.now();
   /** The widgets whose rows may not match the screen, by title, once the PDF is made (CWBA-446). */
@@ -245,8 +249,22 @@ public class DashboardRenderer {
     doc.addTitle( title );
     doc.addCreator( "Pentaho Analytics Studio" );
     doc.open();
-    Font titleFont = FontFactory.getFont( FontFactory.HELVETICA_BOLD, 16, Font.NORMAL, TableRenderer.INK );
+    String themeId = Json.text( dash, "theme", "light" );
+    // the administrator's list is read only for a dashboard that uses a brand theme
+    theme = BrandThemes.forPdf( themeId, BrandThemes.BUILT_IN.containsKey( themeId ) ? Json.MAPPER.createArrayNode() : brandThemes.get() );
+    String headingFace = theme.serif() ? FontFactory.TIMES_BOLD : FontFactory.HELVETICA_BOLD;
+    Font titleFont = FontFactory.getFont( headingFace, 16, Font.NORMAL, theme.accent() );
     Font sub = FontFactory.getFont( FontFactory.HELVETICA, 9, Font.NORMAL, TableRenderer.SOFT );
+    if ( theme.logo() != null ) {
+      try {
+        Image logo = Image.getInstance( theme.logo() );
+        logo.scaleToFit( 160, 40 );
+        logo.setAlignment( Element.ALIGN_LEFT );
+        doc.add( logo );
+      } catch ( Exception e ) {
+        LOG.warn( "Dashboard PDF: the logo of theme " + theme.name() + " couldn't be drawn", e );
+      }
+    }
     doc.add( PdfText.paragraph( title, titleFont ) );
     period = Periods.context( dash, params, today );
     if ( period != null ) {
@@ -271,7 +289,7 @@ public class DashboardRenderer {
 
     float contentWidth = doc.getPageSize().getWidth() - 56;
     boolean titledPages = pages.size() > 1;
-    Font pageFont = FontFactory.getFont( FontFactory.HELVETICA_BOLD, 12, Font.NORMAL, TableRenderer.INK );
+    Font pageFont = FontFactory.getFont( headingFace, 12, Font.NORMAL, theme.accent() );
     boolean any = false;
     for ( int pi = 0; pi < pages.size(); pi++ ) {
       DashboardLayout.Page page = pages.get( pi );

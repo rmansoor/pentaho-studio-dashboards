@@ -52,6 +52,8 @@ export const widgets: Shape<typeof en> = {
     timeLevelMissing: 'Le niveau de temps n’est pas dans ce cube.',
     yearAgoLevel: 'Une comparaison avec l’année précédente exige un niveau année, trimestre, mois ou jour.',
     enterTarget: 'Saisissez un objectif.',
+    liveWaiting: 'En attente de données en direct…',
+    liveTrend: 'En direct : {count, plural, one {dernier # point} other {# derniers points}}',
   },
   pager: {
     rows: 'Lignes {from}–{to} sur {total}',

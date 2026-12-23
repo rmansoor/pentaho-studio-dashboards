@@ -38,6 +38,25 @@
   <result-cache-scope>user</result-cache-scope>
 
   <!--
+    Dashboard events (CWBA-159): open dashboards whose refresh listens for events get them over server-sent events
+    (/pentaho/plugin/studio-dashboards/api/events) and re-run only the widgets concerned.
+      event-publisher-roles   roles that may publish events besides administrators, comma-separated (e.g. a PDI
+                              job's service account role). A job publishes with an HTTP POST step:
+                              POST /pentaho/plugin/studio-dashboards/api/events  {"event":"nightly-load"}
+      live-channels           live tile channels and the roles that may watch them:
+                              orders:Sales|Operations, temps:Authenticated
+                              Points are posted as {"channel":"orders","value":12.5}. Unlisted channels: administrators.
+      events-poll-seconds     how often Mondrian flushes, metadata changes and file changes are looked for
+      events-max-streams      event streams open at once (each holds a server thread); more fall back to timers
+      events-stream-minutes   a stream's length; the browser reconnects and misses nothing
+  -->
+  <event-publisher-roles></event-publisher-roles>
+  <live-channels></live-channels>
+  <events-poll-seconds>5</events-poll-seconds>
+  <events-max-streams>50</events-max-streams>
+  <events-stream-minutes>10</events-stream-minutes>
+
+  <!--
     Dashboard usage (CWBA-164): views, widget load times, widget actions and which filters were used (never the
     values picked), kept in pentaho-solutions/system/studio-dashboards-usage, one file per day, for the
     administrators' usage report. Files older than usage-days are deleted.
