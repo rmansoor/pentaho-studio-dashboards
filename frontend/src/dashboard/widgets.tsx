@@ -11,6 +11,7 @@ import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, MetaQuery
 import type { PivotHeaderCell } from '@studio/common/lib/pivot';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
+import { LiveTile, liveOf } from './LiveTile';
 import { cachedAtOf } from './batch';
 import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, valueText, type ParamState } from './params';
 import { MAX_SELECTED, selectionValue, toggleValue } from './select';
@@ -635,6 +636,7 @@ export function WidgetBody(props: WidgetProps) {
     case 'analysis':
       return <AnalysisWidget {...props} />;
     case 'kpi':
+      if (liveOf(props.widget)) return <LiveTile widget={props.widget} />;
       return props.widget.kpi?.measure ? <KpiWidget {...props} /> : <AnalysisWidget {...props} kpi />;
     case 'report':
       return <ReportWidget {...props} />;
