@@ -3,3 +3,17 @@
 @import 'react-grid-layout/css/styles.css';
 @import '@studio/common/index.css';
 @source './';
+
+/* Kiosk mode (CWBA-166): read from across a room. Numbers grow with the screen; titles and table text a little. */
+.kiosk [data-kpi-value] {
+  font-size: clamp(2.25rem, 3.6vw, 6rem);
+  line-height: 1.05;
+}
+.kiosk .react-grid-item .text-sm {
+  font-size: clamp(0.875rem, 1.05vw, 1.5rem);
+  line-height: 1.35;
+}
+.kiosk.cursor-none,
+.kiosk .cursor-none {
+  cursor: none;
+}

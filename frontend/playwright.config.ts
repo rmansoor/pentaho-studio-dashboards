@@ -8,6 +8,8 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: 'e2e',
+  // e2e/mock runs without a server: playwright.mock.config.ts
+  testIgnore: 'mock/**',
   timeout: 120_000,
   retries: 0,
   reporter: 'list',

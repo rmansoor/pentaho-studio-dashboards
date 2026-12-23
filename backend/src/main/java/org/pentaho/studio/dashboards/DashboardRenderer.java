@@ -249,7 +249,9 @@ public class DashboardRenderer {
     doc.addTitle( title );
     doc.addCreator( "Pentaho Analytics Studio" );
     doc.open();
-    theme = BrandThemes.forPdf( Json.text( dash, "theme", "light" ), brandThemes.get() );
+    String themeId = Json.text( dash, "theme", "light" );
+    // the administrator's list is read only for a dashboard that uses a brand theme
+    theme = BrandThemes.forPdf( themeId, BrandThemes.BUILT_IN.containsKey( themeId ) ? Json.MAPPER.createArrayNode() : brandThemes.get() );
     String headingFace = theme.serif() ? FontFactory.TIMES_BOLD : FontFactory.HELVETICA_BOLD;
     Font titleFont = FontFactory.getFont( headingFace, 16, Font.NORMAL, theme.accent() );
     Font sub = FontFactory.getFont( FontFactory.HELVETICA, 9, Font.NORMAL, TableRenderer.SOFT );

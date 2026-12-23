@@ -54,7 +54,7 @@ final class BrandThemes {
           return clean( Json.parse( json ).path( "themes" ) );
         }
       }
-    } catch ( Exception e ) {
+    } catch ( Exception | LinkageError e ) { // LinkageError: outside a running server (tests)
       LOG.warn( "Brand themes: couldn't read them", e );
     }
     return Json.MAPPER.createArrayNode();
