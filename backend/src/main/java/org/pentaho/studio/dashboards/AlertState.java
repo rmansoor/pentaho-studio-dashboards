@@ -1,6 +1,7 @@
 package org.pentaho.studio.dashboards;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -94,6 +95,24 @@ final class AlertState {
   /** Counts one evaluation for the user; false (and nothing counted) when the hour's limit is reached. */
   synchronized boolean evaluation( String user, Limits limits ) {
     return take( evaluations, user, limits.evaluationsPerHour );
+  }
+
+  /** The key under which a group alert keeps one member's findings (CWBA-809): the schedule's, then the member. */
+  static String memberKey( String job, String member ) {
+    return job + "\n" + member;
+  }
+
+  /** The schedule a key belongs to: the key itself, or the schedule's part of a member's key. */
+  static String jobOf( String key ) {
+    int at = key.indexOf( '\n' );
+    return at < 0 ? key : key.substring( 0, at );
+  }
+
+  private static final String SERVER = "\u0000group-alerts";
+
+  /** Counts one group-alert evaluation server-wide (CWBA-809); false (and nothing counted) at the hour's limit. */
+  synchronized boolean groupEvaluation( int perHour ) {
+    return take( evaluations, SERVER, perHour );
   }
 
   /** Counts one Test run: within its own limit and the user's evaluations. */
@@ -192,13 +211,59 @@ final class AlertState {
       for ( Iterator<Map.Entry<String, JsonNode>> it = jobs.fields(); it.hasNext(); ) {
         Map.Entry<String, JsonNode> e = it.next();
         boolean mine = owner == null || owner.equals( Json.text( e.getValue(), "owner", "" ) );
-        if ( ( mine && !Boolean.TRUE.equals( exists.apply( e.getKey() ) ) ) || e.getValue().path( "ran" ).asLong( 0 ) < old ) {
+        if ( ( mine && !Boolean.TRUE.equals( exists.apply( jobOf( e.getKey() ) ) ) ) || e.getValue().path( "ran" ).asLong( 0 ) < old ) {
           it.remove();
           changed = true;
         }
       }
       return changed;
     } );
+  }
+
+  // ---- group alerts: members who stopped them (CWBA-809) ----
+
+  static final int MAX_OPT_OUTS = 1000;
+
+  /**
+   * Records that a member stopped (or restarted) a group alert. Kept in the schedule's entry, so it goes when the
+   * schedule does. The member is always the signed-in user; see {@link AlertsResource}.
+   */
+  void optOut( String job, String owner, String member, boolean stop ) throws IOException {
+    update( state -> {
+      ObjectNode jobs = jobs( state );
+      ObjectNode e = jobs.path( job ).isObject() ? (ObjectNode) jobs.path( job ) : jobs.putObject( job );
+      if ( !e.has( "ran" ) ) {
+        // not run yet: kept as long as a schedule that ran now
+        e.put( "ran", clock.millis() );
+      }
+      e.put( "owner", owner );
+      ArrayNode before = e.path( "optedOut" ).isArray() ? (ArrayNode) e.path( "optedOut" ) : e.putArray( "optedOut" );
+      boolean has = false;
+      for ( int i = before.size() - 1; i >= 0; i-- ) {
+        if ( member.equals( before.get( i ).asText() ) ) {
+          has = true;
+          if ( !stop ) {
+            before.remove( i );
+          }
+        }
+      }
+      if ( stop && !has ) {
+        if ( before.size() >= MAX_OPT_OUTS ) {
+          return false;
+        }
+        before.add( member );
+      }
+      return stop != has;
+    } );
+  }
+
+  /** The members who stopped this group alert. */
+  Set<String> optedOut( String job ) throws IOException {
+    synchronized ( this ) {
+      Set<String> out = new java.util.TreeSet<>();
+      jobs( read() ).path( job ).path( "optedOut" ).forEach( n -> out.add( n.asText() ) );
+      return out;
+    }
   }
 
   /** The schedules the file knows, for tests and the sweep. */

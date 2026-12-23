@@ -127,6 +127,20 @@
   <alert-max-per-user>20</alert-max-per-user>
   <alert-evaluations-per-hour>60</alert-evaluations-per-hour>
   <alert-previews-per-hour>20</alert-previews-per-hour>
+  <!--
+    Group alerts (CWBA-809): an alert its creator sends to a role. Each member gets only values computed as
+    themselves: the alert runs once per member, in a session of the member's own, and goes to the member's own
+    address with a link to stop it. The creator sees counts only. Off until roles are listed here.
+      alert-group-roles                  roles that may be used as groups, comma-separated (empty: none)
+      alert-group-max-members            a group of more members doesn't run at all
+      alert-group-max-per-creator        group alerts one person may have
+      alert-group-evaluations-per-hour   member evaluations for the whole server; each also counts toward the
+                                         creator's alert-evaluations-per-hour
+  -->
+  <alert-group-roles></alert-group-roles>
+  <alert-group-max-members>50</alert-group-max-members>
+  <alert-group-max-per-creator>3</alert-group-max-per-creator>
+  <alert-group-evaluations-per-hour>300</alert-group-evaluations-per-hour>
 
   <!--
     Where a metric is used (CWBA-803, CWBA-814): a background scan, with system rights, of /public and /home for

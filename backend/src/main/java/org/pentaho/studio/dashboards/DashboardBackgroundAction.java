@@ -70,6 +70,20 @@ public class DashboardBackgroundAction implements IStreamingAction, IStreamProce
         failureReason = e.getMessage();
         throw new IllegalArgumentException( e.getMessage() );
       }
+      String role = GroupAlert.group( varArgs );
+      if ( role != null ) {
+        // a group alert (CWBA-809): each member's own values to that member only; the schedule keeps no file
+        GroupAlert.Report g = GroupAlert.run( alert, role, AlertRunner.PLATFORM.user(), AlertRunner.inputPath( varArgs ), Json.text( f, "title", "Dashboard" ), varArgs,
+          GroupAlert.PLATFORM, AlertState.server(), ScheduleClock.today( varArgs ) );
+        if ( g.failure != null ) {
+          failureReason = g.failure;
+          LOG.warn( "Studio Dashboards: the group alert on '" + Json.text( f, "title", "dashboard" ) + "' didn't run: " + g.failure );
+          throw new IllegalStateException( g.failure );
+        }
+        out.flush();
+        ok = true;
+        return;
+      }
       AlertRunner.Result r = AlertRunner.run( alert, f, varArgs, AlertRunner.PLATFORM, AlertState.server(), SmartAlert.Sources.PLATFORM, () -> {
         DashboardRenderer d = new DashboardRenderer();
         d.today = ScheduleClock.today( varArgs );
