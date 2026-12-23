@@ -7,8 +7,8 @@ import { buildMdx } from '@studio/common/lib/mdx';
 import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
 import { olapApi } from '@studio/common/lib/api';
 import { NoQuickSettings, readWidgetFile } from './prptReports';
-import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, MetaQueryResult, ParamValue, ReportSpec } from '@studio/common/lib/types';
-import type { PivotHeaderCell } from '@studio/common/lib/pivot';
+import type { AnalysisSpec, CondFormat, DashboardSpec, DashboardWidget, KpiConfig, MetaQueryResult, ParamValue, ReportSpec } from '@studio/common/lib/types';
+import type { PivotHeaderCell, PivotModel } from '@studio/common/lib/pivot';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
 import { LiveTile, liveOf } from './LiveTile';
@@ -161,10 +161,11 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
         {summary && <p id={summaryId} className="sr-only" data-chart-summary>{summary}</p>}
         <AnalysisView
           compact
-          model={res.model}
+          model={withBars(res.model, drawnView === 'table' ? widget.tableExtras?.bars : undefined)}
           view={drawnView}
           options={palette ? { ...drawn, palette } : drawn}
           extras={extras}
+          trend={widget.tableExtras?.trend}
           handlers={{
             // clicking a category sets the widget's filter parameter to that value (CWBA-145)
             onMemberClick: (cell) => cell?.caption && x && widget.linkParameter && linkToggle(widget, params, setParam, { u: cell.caption, c: cell.caption }),
@@ -176,6 +177,11 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
       {linked$.panel}
     </div>
   );
+}
+
+/** Data bars on every measure of a table, chosen on the widget (CWBA-793), over what the analysis itself says. */
+function withBars(model: PivotModel, bars: CondFormat | undefined): PivotModel {
+  return bars ? { ...model, columns: model.columns.map((c) => ({ ...c, measure: { ...c.measure, conditional: bars } })) } : model;
 }
 
 function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kpi, time, compareParams, spec }: WidgetProps & { kpi?: boolean }) {
@@ -225,10 +231,11 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   if (!res.model || !file.data) return <Centered><Spinner label={t('loading')} /></Centered>;
   // the comparison window beside the period's numbers (CWBA-147): periods on the rows are matched by position
   const onAxis = (axis: { hierarchy: string }[] | undefined) => !!timeHierarchy && (axis ?? []).some((l) => l.hierarchy === timeHierarchy);
-  const model =
+  const compared =
     compareExtra && time?.compare
       ? withComparison(res.model, cmp.model, compareShort(time.compare), { byPosition: onAxis(drilled?.rows), columnsByPosition: onAxis(drilled?.columns), delta: view === 'table' })
       : res.model;
+  const model = withBars(compared, view === 'table' ? widget.tableExtras?.bars : undefined);
   const link = widget.linkParameter;
   const linked = link ? params[link] ?? [] : [];
   const selected = linked.length ? valueText(linked) : undefined;
@@ -298,6 +305,7 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
           view={view!}
           options={options!}
           extras={extras}
+          trend={widget.tableExtras?.trend}
           handlers={{
             onMemberClick: (cell) => clicked(cell, pointer.current),
             onCellClick: (r, c) => clicked([...(model.rows[r]?.headers ?? [])].reverse().find((h) => h.member) ?? null, pointer.current, { rowIndex: r, columnIndex: c }),

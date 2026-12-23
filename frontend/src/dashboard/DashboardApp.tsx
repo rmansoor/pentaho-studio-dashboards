@@ -108,6 +108,7 @@ import { BrandThemesDialog } from './BrandThemesDialog';
 import { KioskDialog } from './KioskDialog';
 import { kioskFromHash, useKiosk, type KioskOptions } from './kiosk';
 import { ChartExtrasDialog } from './ChartExtrasDialog';
+import { TableExtrasDialog } from './TableExtrasDialog';
 import { VersionHistory, versionAuthor, versionDate, versionsKey } from './VersionHistory';
 import type { SavedVersion } from './versions';
 import { AnnotationLayer, AnnotationsDialog } from './Annotations';
@@ -348,6 +349,8 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   const [flash, setFlash] = useState<string | null>(null);
   // the chart widget whose forecast, targets and events are being edited (CWBA-168)
   const [extrasFor, setExtrasFor] = useState<string | null>(null);
+  // the table widget whose trend column and data bars are being edited (CWBA-793)
+  const [tableFor, setTableFor] = useState<string | null>(null);
   // accessibility (CWBA-167): the widget whose annotations are being edited, and what a keyboard move announced
   const [annotating, setAnnotating] = useState<string | null>(null);
   const [announced, setAnnounced] = useState('');
@@ -510,6 +513,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
       ? [
           ...(w.type !== 'container' ? [{ label: t('widgetMenu.duplicate'), icon: <Copy size={14} />, onSelect: () => set((s) => duplicateWidget(s, w.id)) }] : []),
           ...(w.type === 'analysis' ? [{ label: t('extras.menu'), icon: <TrendingUp size={14} />, onSelect: () => setExtrasFor(w.id) }] : []),
+          ...(w.type === 'analysis' ? [{ label: t('tableExtras.menu'), icon: <Table2 size={14} />, onSelect: () => setTableFor(w.id) }] : []),
           ...(w.type !== 'container' && w.type !== 'section' ? [{ label: t('annotate.menu'), icon: <MessageSquareText size={14} />, onSelect: () => setAnnotating(w.id) }] : []),
           ...moveItems(w),
           { separator: true },
@@ -1005,6 +1009,11 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title={t('files.open')} initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <SourceLoadDialog open={sourceLoadOpen} onClose={() => setSourceLoadOpen(false)} freshness={spec.freshness} onSave={(freshness) => set((s) => ({ ...s, freshness }))} />
       {kiosk && <KioskControls pages={spec.pages} pageId={pageId} />}
+      <TableExtrasDialog
+        widget={tableFor ? byId.get(tableFor) ?? null : null}
+        onClose={() => setTableFor(null)}
+        onChange={(tableExtras) => set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === tableFor ? { ...x, tableExtras } : x)) }))}
+      />
       <ChartExtrasDialog
         widget={extrasFor ? byId.get(extrasFor) ?? null : null}
         spec={spec}
