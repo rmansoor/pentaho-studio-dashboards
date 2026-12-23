@@ -133,7 +133,8 @@ class InlineWidgetsTest {
     r.pdf( Json.parse( dash ), StudioParams.none(), out );
     String page = new com.lowagie.text.pdf.parser.PdfTextExtractor( new com.lowagie.text.pdf.PdfReader( out.toByteArray() ) ).getTextFromPage( 1 );
     assertTrue( page.contains( "Region" ) && page.contains( "Amount" ), page );
-    assertTrue( page.contains( "isn't a column of this model" ), page );
+    assertTrue( page.contains( "Ask an administrator" ), page );
+    assertTrue( !page.contains( "SSN" ), page ); // the hidden column isn't named (CWBA-530)
     assertTrue( !page.contains( "aren't in PDFs yet" ) );
   }
 }

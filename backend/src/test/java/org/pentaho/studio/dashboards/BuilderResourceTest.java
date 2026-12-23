@@ -116,6 +116,9 @@ class BuilderResourceTest {
     // a field the model doesn't have, in a column, a group or a filter
     assertEquals( 400, r.runTable( table( COLS.replace( "AMOUNT", "SALARY" ), "", "[]", false ) ).status );
     assertEquals( 400, r.runTable( table( COLS, "", "[{\"column\":\"SSN\",\"op\":\"IN\",\"values\":[\"1\"]}]", false ) ).status );
+    // a hidden or removed column isn't named (CWBA-530)
+    LoadTimeQueryResource.Reply hidden = r.runTable( table( COLS, "", "[{\"column\":\"SSN\",\"op\":\"IN\",\"values\":[\"1\"]}]", false ) );
+    assertEquals( Map.of( "error", InlineTables.NO_FIELD ), hidden.body );
     assertEquals( 400, r.runTable( table( COLS, "", "[]", false ).replace( "\"groups\":[]", "\"groups\":[{\"column\":\"X\",\"sort\":\"ASC\"}]" ) ).status );
     // its own SQL, a calculated column, a crosstab, another kind
     assertEquals( 400, r.runTable( table( COLS, ",\"source\":{\"kind\":\"sql\",\"sql\":\"select * from users\"}", "[]", false ) ).status );
