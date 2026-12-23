@@ -23,6 +23,7 @@ export const en = {
     chooseAnalysis: 'Choose a saved analysis in this widget’s settings.',
     chooseReport: 'Choose a saved report in this widget’s settings.',
     chooseContent: 'Choose repository content or a web address in this widget’s settings.',
+    previewHidden: "This content isn’t shown in a preview as role: it would load as you, not as the role.",
     configureFilter: 'Configure this filter in its settings.',
     tooMany: 'That selects {count} points. Select at most {max} at a time, or a range of periods.',
     clearFilterOn: 'Clear the filter on {member}',

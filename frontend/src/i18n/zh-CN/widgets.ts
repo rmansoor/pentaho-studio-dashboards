@@ -23,6 +23,7 @@ export const widgets: Shape<typeof en> = {
     chooseAnalysis: '请在此部件的设置中选择已保存的分析。',
     chooseReport: '请在此部件的设置中选择已保存的报表。',
     chooseContent: '请在此部件的设置中选择存储库内容或网址。',
+    previewHidden: "以角色预览时不显示此内容：它会以你的身份加载，而不是该角色。",
     configureFilter: '请在设置中配置此筛选器。',
     tooMany: '这会选中 {count} 个点。一次最多选择 {max} 个，或选择一个期间范围。',
     clearFilterOn: '清除对 {member} 的筛选',

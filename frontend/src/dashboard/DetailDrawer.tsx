@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Button, ErrorBox, IconButton, Spinner } from '@studio/common/components/ui';
 import { describeFilter } from '@studio/common/analyzer/describe';
 import { olapApi } from '@studio/common/lib/api';
+import { drillThrough } from './lookups';
 import { detailsQuery, sameNumber, type DetailsPlan } from '@studio/common/lib/details';
 import { formatValue } from '@studio/common/lib/format';
 import type { CubeMeta, ReportSpec } from '@studio/common/lib/types';
@@ -90,9 +91,9 @@ function OlapRows({ source, note, file }: { source: Extract<DetailSource, { kind
     // with every column; if the cube can't return them, the rows Mondrian gives by default
     queryFn: async (): Promise<DrillAnswer & { narrow: boolean }> => {
       try {
-        return { ...(await olapApi.drillThrough(catalog, mdx!, DETAIL_LIMIT, detailFields(meta))), narrow: false };
+        return { ...(await drillThrough(catalog, mdx!, DETAIL_LIMIT, detailFields(meta))), narrow: false };
       } catch {
-        return { ...(await olapApi.drillThrough(catalog, mdx!, DETAIL_LIMIT)), narrow: true };
+        return { ...(await drillThrough(catalog, mdx!, DETAIL_LIMIT)), narrow: true };
       }
     },
     enabled: !!mdx,
