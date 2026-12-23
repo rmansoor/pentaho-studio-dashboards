@@ -183,6 +183,28 @@ follows the dashboard's filters and prints in the PDF.
 Widgets can warn you when their data is older than a set age. A dashboard can also show when the source was last
 loaded, from a time an administrator configures.
 
+### Comments on data points
+
+You can comment on a bar, a point or a cell: the comment is pinned to the widget, the measure, the members (or column
+values) and the period, not to the filters, so it stays on its point when you change an unrelated filter. Replies
+are one level deep.
+
+- **Who sees a comment.** Only people who can open the dashboard, and only if they can see the commented point
+  themselves: before a comment is shown, its point is checked as the viewer. Someone whose role hides that point gets
+  nothing about it, not even a count.
+- **Your words are shared as you wrote them.** A comment is plain text in the author's own words. No measured value is
+  stored with it, but if you type a number into the comment, everyone who can see that point reads it.
+- **@mentions.** People who can change the dashboard's permissions, and administrators, can mention others; the list
+  only offers people who can open the dashboard. A mention shows in the mentioned person's notifications in the app and,
+  if the server's email is set up, sends an email that says only who mentioned them, on which dashboard, with a link.
+  The address comes from the email the user set in their own settings, which nobody checks.
+- **Deleting.** You can delete your own comments; people who can change the dashboard's permissions and administrators
+  can delete any. Every delete is recorded in the audit log.
+- **Limits.** Comments are at most 2,000 characters; each person can add 50 a day and mention up to 10 people in one;
+  a dashboard holds up to 1,000. Administrators can change these in `settings.xml`.
+- Comments aren't printed in PDFs. They follow the dashboard when it is renamed or moved, and are removed when it is
+  deleted for good (a dashboard in the trash keeps them).
+
 ### Saved views
 
 The bookmark button in the header keeps your own named sets of filters for a dashboard.
@@ -368,12 +390,12 @@ until you choose **Back to automatic**.
 
 In the **Metrics catalog**, each metric has **Where it’s used**. Open it to see the dashboards that use the metric,
 either in a widget built on the dashboard or in a saved analysis a widget shows. Each one is a link that opens the
-dashboard. Only dashboards you can open are listed and counted. Certifiers and administrators also see how many more
-use it that they can’t open, but never which ones.
+dashboard. Saved analyses that use the metric are listed after them. Only files you can open are listed and counted.
+Certifiers and administrators also see how many more use it that they can’t open, but never which ones.
 
 The list comes from an index the server builds in the background and refreshes every few minutes (the
 `metrics-usage-*` settings in the plugin's `settings.xml`), so a dashboard saved in the last few minutes may be
-missing. The list says when the index was made. Saved analyses that no dashboard shows aren't counted.
+missing. The list says when the index was made.
 
 ### Metrics on report models
 

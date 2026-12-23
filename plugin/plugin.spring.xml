@@ -42,6 +42,8 @@
   <bean class="org.pentaho.studio.dashboards.EventsResource"/>
   <!-- CWBA-164: usage analytics (records + administrators' report) and the roles to preview as -->
   <bean class="org.pentaho.studio.dashboards.UsageResource"/>
+  <!-- CWBA-162: comments on data points, with @mentions -->
+  <bean class="org.pentaho.studio.dashboards.CommentsResource"/>
   <!-- Administrators' load-time queries (CWBA-189) -->
   <bean class="org.pentaho.studio.dashboards.LoadTimeQueryResource"/>
   <!-- The natural-language widget builder (CWBA-151) -->
@@ -52,6 +54,8 @@
   <bean class="org.pentaho.studio.dashboards.BrandThemesResource"/>
   <!-- certified metrics catalog (CWBA-160) -->
   <bean class="org.pentaho.studio.dashboards.MetricsResource"/>
+  <!-- smart alerts (CWBA-158) -->
+  <bean class="org.pentaho.studio.dashboards.AlertsResource"/>
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
   <bean id="xboard.backgroundExecution" class="org.pentaho.studio.dashboards.DashboardBackgroundAction" scope="prototype"/>

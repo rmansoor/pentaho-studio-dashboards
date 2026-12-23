@@ -81,14 +81,61 @@
   <pdf-chart-timeout-seconds>10</pdf-chart-timeout-seconds>
   <pdf-chart-max-instructions>2000000000</pdf-chart-max-instructions>
   <pdf-chart-max-cells>50000</pdf-chart-max-cells>
+
   <!--
-    Where a metric is used (CWBA-803): a background scan, with system rights, of /public and /home for dashboards
-    and the analyses their widgets show; it keeps only metric ids and file ids. Each user sees only the dashboards
+    Comments on data points, with @mentions (CWBA-162), kept in pentaho-solutions/system/studio-dashboards-comments
+    (one file per dashboard, by its repository file id; deletes are written to audit.log there). A comment is plain
+    text in the author's own words: an author who types a number shares it with everyone who can see that point. No
+    measured value is stored; each comment's point is checked as the viewer, and comments on points a viewer can't
+    see are left out without a trace. Mention emails go through the server's email settings and say only who
+    mentioned the user, on which dashboard, with a link. The address comes from the shared studio-common lookup
+    (UserEmail): the email the user set in their own settings, which nobody checked, so the email holds nothing more.
+      comments-max-chars                   longest comment
+      comments-per-user-day                comments a user may add in a day (UTC)
+      comments-mentions-per-comment        people one comment may mention
+      comments-emails-per-user-day         mention emails one user's comments may send in a day; then the inbox only
+      comments-per-dashboard               comments (deleted ones included) a dashboard holds
+      comments-anchor-checks-per-request   points checked as the viewer in one request (each once, kept a minute);
+                                           comments on points past this are withheld
+  -->
+  <comments-max-chars>2000</comments-max-chars>
+  <comments-per-user-day>50</comments-per-user-day>
+  <comments-mentions-per-comment>10</comments-mentions-per-comment>
+  <comments-emails-per-user-day>20</comments-emails-per-user-day>
+  <comments-per-dashboard>1000</comments-per-dashboard>
+  <comments-anchor-checks-per-request>200</comments-anchor-checks-per-request>
+
+  <!--
+    Smart alerts (CWBA-158): a user's own schedule of a dashboard that sends only when a chart's latest period is
+    unusual (or a KPI tile crosses a number), only to that user, with values as that user can see them.
+      alert-threshold-low / -medium / -high   robust z score a value must reach at each sensitivity
+      alert-min-history       earlier periods a series needs before it can be judged
+      alert-recent-periods    periods the baseline uses when there aren't enough earlier seasons
+      alert-min-seasons       earlier seasons (same week or month in earlier years) needed for a seasonal baseline
+      alert-flat-change       for a flat history: the change (a fraction, 0.5 = 50%) that counts as unusual
+      alert-max-per-user      alert schedules a user may have; those beyond it don't run
+      alert-evaluations-per-hour   alert runs per user per hour, Test runs included
+      alert-previews-per-hour      Test runs per user per hour
+  -->
+  <alert-threshold-low>5</alert-threshold-low>
+  <alert-threshold-medium>3.5</alert-threshold-medium>
+  <alert-threshold-high>2.5</alert-threshold-high>
+  <alert-min-history>8</alert-min-history>
+  <alert-recent-periods>12</alert-recent-periods>
+  <alert-min-seasons>3</alert-min-seasons>
+  <alert-flat-change>0.5</alert-flat-change>
+  <alert-max-per-user>20</alert-max-per-user>
+  <alert-evaluations-per-hour>60</alert-evaluations-per-hour>
+  <alert-previews-per-hour>20</alert-previews-per-hour>
+
+  <!--
+    Where a metric is used (CWBA-803, CWBA-814): a background scan, with system rights, of /public and /home for
+    dashboards and saved analyses; it keeps only metric ids and file ids. Each user sees only the dashboards
     they can open; certifiers and administrators also see how many more there are, never which.
       metrics-usage-refresh-minutes      the index is built again, when asked for, once it is this old
-      metrics-usage-max-files            a scan stops after this many dashboards (the index is then partial)
+      metrics-usage-max-files            a scan stops after this many dashboards and analyses (the index is then partial)
       metrics-usage-max-seconds          a scan stops after this long (the index is then partial)
-      metrics-usage-checks-per-request   dashboards one request checks as the caller (at least 200)
+      metrics-usage-checks-per-request   files one request checks as the caller, for dashboards and analyses each (at least 200)
   -->
   <metrics-usage-refresh-minutes>5</metrics-usage-refresh-minutes>
   <metrics-usage-max-files>20000</metrics-usage-max-files>

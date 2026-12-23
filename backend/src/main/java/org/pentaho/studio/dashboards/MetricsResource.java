@@ -53,7 +53,7 @@ import java.util.function.Supplier;
  *   <li>PUT / DELETE api/metrics/{id}/certification: certifiers only</li>
  *   <li>DELETE api/metrics/{id}: the owner's draft; certified metrics by certifiers and administrators only</li>
  *   <li>GET / PUT api/metrics/settings: the certifying role and the formula check's time limit; PUT for administrators</li>
- *   <li>GET api/metrics/{id}/usage: the dashboards using the metric that the caller can open (CWBA-803, {@link MetricUsage});
+ *   <li>GET api/metrics/{id}/usage: the dashboards and saved analyses using the metric that the caller can open (CWBA-803, CWBA-814, {@link MetricUsage});
  *   certifiers and administrators also get how many more there are, never their names</li>
  * </ul>
  * Certifying, removing a certification, changing a certified metric and deleting one are logged on
@@ -98,7 +98,7 @@ public class MetricsResource {
     void check( String domain, String model, JsonNode inputs, String formula, int seconds ) throws CheckFailed, TimeoutException;
   }
 
-  /** A dashboard as the caller sees it, by file id: {path, title}; null when the caller can't open it or it's gone. */
+  /** A dashboard or saved analysis as the caller sees it, by file id: {path, title}; null when the caller can't open it or it's gone. */
   interface Dashboards {
     String[] open( String fileId );
   }
@@ -468,9 +468,10 @@ public class MetricsResource {
   }
 
   /**
-   * The dashboards using the metric that the caller can open, at most {@value #USAGE_LISTED} of them, in path order;
-   * {@code count} counts only those. Certifiers and administrators also get {@code more}: how many the caller can't
-   * open, as a number. Each dashboard is checked as the caller, at most {@code metrics-usage-checks-per-request} of them
+   * The dashboards ({@code dashboards}, {@code count}) and saved analyses ({@code analyses}, {@code analysisCount})
+   * using the metric that the caller can open, at most {@value #USAGE_LISTED} of each, in path order; the counts count
+   * only those. Certifiers and administrators also get {@code more} and {@code analysisMore}: how many the caller can't
+   * open, as numbers. Each file is checked as the caller, at most {@code metrics-usage-checks-per-request} per group
    * (at least {@value #USAGE_LISTED}); a reply is kept a minute per user, metric and index.
    */
   LoadTimeQueryResource.Reply usageReply( String id ) {
@@ -502,8 +503,25 @@ public class MetricsResource {
     if ( hit != null && now - (long) hit[0] < USAGE_KEEP_MS ) {
       return new LoadTimeQueryResource.Reply( 200, hit[1] );
     }
-    List<String> ids = s.dashboards( id );
     long cap = Math.max( USAGE_LISTED, index.checksPerRequest.getAsLong() );
+    r.put( "asOf", s.asOf );
+    r.put( "partial", s.partial );
+    // dashboards, then saved analyses (CWBA-814): each checked as the caller, each with its own budget of checks
+    group( r, "", "dashboards", s.dashboards( id ), cap, counts );
+    group( r, "analysis", "analyses", s.analyses( id ), cap, counts );
+    if ( index.replies.size() > 10_000 ) {
+      index.replies.clear();
+    }
+    index.replies.put( key, new Object[] { now, r } );
+    return new LoadTimeQueryResource.Reply( 200, r );
+  }
+
+  /**
+   * One group of files: those the caller can open, listed (at most {@value #USAGE_LISTED}) and counted; for certifiers
+   * and administrators also how many they can't open and how many weren't checked. Keys: {@code count}, {@code more},
+   * {@code unchecked} with the prefix ({@code analysisCount}, ...), and the list under {@code list}.
+   */
+  private void group( Map<String, Object> r, String prefix, String list, List<String> ids, long cap, boolean counts ) {
     ArrayNode listed = Json.MAPPER.createArrayNode();
     int count = 0;
     int hidden = 0;
@@ -523,25 +541,22 @@ public class MetricsResource {
         listed.addObject().put( "path", d[0] ).put( "title", d[1] );
       }
     }
-    r.put( "asOf", s.asOf );
-    r.put( "partial", s.partial );
-    r.put( "count", count );
-    r.put( "dashboards", listed );
+    r.put( key( prefix, "count" ), count );
+    r.put( list, listed );
     if ( counts ) {
       // certifiers and administrators only: how many more, never which; non-certifiers learn nothing about the rest
-      r.put( "more", hidden );
+      r.put( key( prefix, "more" ), hidden );
       if ( checked < ids.size() ) {
-        r.put( "unchecked", ids.size() - checked );
+        r.put( key( prefix, "unchecked" ), ids.size() - checked );
       }
     }
-    if ( index.replies.size() > 10_000 ) {
-      index.replies.clear();
-    }
-    index.replies.put( key, new Object[] { now, r } );
-    return new LoadTimeQueryResource.Reply( 200, r );
   }
 
-  /** The dashboard as the signed-in user's repository shows it; null when they can't open it. */
+  private static String key( String prefix, String name ) {
+    return prefix.isEmpty() ? name : prefix + Character.toUpperCase( name.charAt( 0 ) ) + name.substring( 1 );
+  }
+
+  /** The file as the signed-in user's repository shows it; null when they can't open it. */
   static String[] openAsCaller( String fileId ) {
     try {
       IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );

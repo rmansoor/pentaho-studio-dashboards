@@ -50,6 +50,8 @@ import {
   TrendingUp,
   MessageSquareText,
   Sigma,
+  Bell,
+  BellPlus,
   MessageSquare,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -111,6 +113,8 @@ import { withNode } from './withNode';
 import { BUILT_IN_THEMES, resolveTheme, themesApi } from './themes';
 import { BrandThemesDialog } from './BrandThemesDialog';
 import { MetricsDialog } from './MetricsDialog';
+import { AlertDialog } from './AlertDialog';
+import { alertable, useAlertsMe } from './alerts';
 import { widgetsTexts as tw } from '../i18n/widgets';
 import { KioskDialog } from './KioskDialog';
 import { kioskFromHash, useKiosk, type KioskOptions } from './kiosk';
@@ -253,6 +257,11 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   const [brandOpen, setBrandOpen] = useState(false);
   // the certified metrics catalog (CWBA-160)
   const [metricsOpen, setMetricsOpen] = useState(false);
+  // smart alerts (CWBA-158): the reader's own, on a saved dashboard they're viewing
+  const [alertFor, setAlertFor] = useState<DashboardWidget | null>(null);
+  const alertsOn = !!file.path && !edit && !previewOf && !file.dirty;
+  const alertsMe = useAlertsMe(file.path, alertsOn);
+  const alertWidgets = new Set(alertsMe.data?.widgets ?? []);
   const [kioskOpen, setKioskOpen] = useState(false);
   // version history (CWBA-163): the list, an old version being looked at, and a restore waiting to be saved
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -552,6 +561,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
       : []),
     ...(w.path && (w.type === 'analysis' || w.type === 'kpi' || w.type === 'report') ? [{ label: t('widgetMenu.openEditor'), icon: <ExternalLink size={14} />, onSelect: () => window.open(isPrpt(w.path) ? `${CONTEXT}/api/repos/studio-reporting/reporting.new?type=designer&path=${encodeURIComponent(w.path!)}` : studioUrl(null, w.path, 'edit'), '_blank') }] : []),
     { label: t('widgetMenu.refresh'), icon: <RefreshCw size={14} />, onSelect: () => refreshWidget(w.id) },
+    ...(alertsOn && alertable(w) ? [{ label: tw('alerts.menu'), icon: <BellPlus size={14} />, onSelect: () => setAlertFor(w) }] : []),
     ...(edit
       ? [
           ...(w.type !== 'container' ? [{ label: t('widgetMenu.duplicate'), icon: <Copy size={14} />, onSelect: () => set((s) => duplicateWidget(s, w.id)) }] : []),
@@ -629,6 +639,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
             {edit && grip(w, handle, inner)}
             <span className={cx(handle, 'min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? (edit ? w.title : interpolateTitle(w.title, params)) : t('widgetMenu.titleHidden', { title: w.title })}</span>
             {DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} />}
+            {alertsOn && alertWidgets.has(w.id) && <span role="img" aria-label={tw('alerts.bell', { widget: w.title })} title={tw('alerts.bell', { widget: w.title })} className="text-ink-faint"><Bell size={13} /></span>}
             <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={t('widgetMenu.menu', { title: w.title })} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
           </div>
         )}
@@ -1075,6 +1086,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
         <BrandThemesDialog open={brandOpen} onClose={() => setBrandOpen(false)} themes={brand.data.themes} onSaved={(themes) => qc.setQueryData(['brand-themes'], { ...brand.data, themes })} />
       )}
       {metricsOpen && <MetricsDialog open={metricsOpen} onClose={() => setMetricsOpen(false)} />}
+      {alertFor && <AlertDialog open={!!alertFor} onClose={() => setAlertFor(null)} path={file.dirty ? null : file.path} dashboardTitle={spec.title} widget={alertFor} params={params} />}
       {edit && (
         <>
           <p id="widget-move-hint" className="sr-only">{t('a11y.handleHint')}</p>

@@ -32,15 +32,15 @@ import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
 /**
- * Which dashboards use each catalog metric (CWBA-803).
+ * Which dashboards and saved analyses use each catalog metric (CWBA-803, CWBA-814).
  * <p>
- * A background scan, with system rights, walks {@code /public} and {@code /home} for {@code .xboard} files and keeps
- * only metric ids: those of each widget's inline analysis ({@code query.spec.measures[].metric}) and those of the
- * {@code .xview} analyses a widget shows ({@code widget.path}). Stand-alone analyses no dashboard shows aren't indexed.
- * The index holds file ids, never contents; who may see which dashboard is decided per request, as the caller, by
+ * A background scan, with system rights, walks {@code /public} and {@code /home} for {@code .xboard} and {@code .xview}
+ * files and keeps only metric ids. A dashboard uses a metric through a widget's inline analysis
+ * ({@code query.spec.measures[].metric}) or a saved analysis a widget shows ({@code widget.path}); a saved analysis
+ * through its own measures. The index holds file ids, never contents; who may see which file is decided per request, as the caller, by
  * {@link MetricsResource}. A scan starts when the index is older than {@code metrics-usage-refresh-minutes} and someone
  * asks; one runs at a time, and files whose modification time hasn't changed aren't read again. A scan stops after
- * {@code metrics-usage-max-files} dashboards or {@code metrics-usage-max-seconds} and marks the index partial. Each
+ * {@code metrics-usage-max-files} files or {@code metrics-usage-max-seconds} and marks the index partial. Each
  * scan logs one summary line with counts only: no paths and no file contents.
  */
 final class MetricUsage {
@@ -78,20 +78,26 @@ final class MetricUsage {
     }
   }
 
-  /** One finished scan: metric id to the ids of the dashboards that use it, in path order. */
+  /** One finished scan: metric id to the ids of the dashboards, and of the saved analyses, that use it, in path order. */
   static final class Snapshot {
     final long asOf;
     final boolean partial;
     final Map<String, List<String>> byMetric;
+    final Map<String, List<String>> analysesByMetric;
 
-    Snapshot( long asOf, boolean partial, Map<String, List<String>> byMetric ) {
+    Snapshot( long asOf, boolean partial, Map<String, List<String>> byMetric, Map<String, List<String>> analysesByMetric ) {
       this.asOf = asOf;
       this.partial = partial;
       this.byMetric = byMetric;
+      this.analysesByMetric = analysesByMetric;
     }
 
     List<String> dashboards( String metric ) {
       return byMetric.getOrDefault( metric, List.of() );
+    }
+
+    List<String> analyses( String metric ) {
+      return analysesByMetric.getOrDefault( metric, List.of() );
     }
   }
 
@@ -217,7 +223,7 @@ final class MetricUsage {
       LOG.warn( "Metric usage: the scan failed (" + e.getClass().getSimpleName() + ")" );
     }
     last = counts;
-    LOG.info( "Metric usage: scan done; dashboards " + counts.dashboards + ", analyses they show " + counts.analyses + ", files read "
+    LOG.info( "Metric usage: scan done; dashboards " + counts.dashboards + ", analyses " + counts.analyses + ", files read "
       + counts.read + ", unreadable " + counts.errors + ", " + ( clock.getAsLong() - start ) + " ms"
       + ( counts.partial ? "; stopped early at the file or time limit, the index is partial" : "" ) );
   }
@@ -228,6 +234,7 @@ final class MetricUsage {
     Map<String, Seen> nextBoards = new HashMap<>();
     Map<String, Seen> nextViews = new HashMap<>();
     List<Item> found = new ArrayList<>();
+    List<Item> saved = new ArrayList<>();
     Deque<String> folders = new ArrayDeque<>();
     for ( String root : ROOTS ) {
       folders.add( root );
@@ -248,16 +255,37 @@ final class MetricUsage {
         }
         if ( it.folder ) {
           folders.add( it.path );
-        } else if ( it.path.toLowerCase( Locale.ROOT ).endsWith( ".xboard" ) ) {
-          if ( found.size() >= limitFiles ) {
-            counts.partial = true;
-            break walk;
+        } else {
+          String lower = it.path.toLowerCase( Locale.ROOT );
+          boolean board = lower.endsWith( ".xboard" );
+          if ( board || lower.endsWith( ".xview" ) ) {
+            if ( found.size() + saved.size() >= limitFiles ) {
+              counts.partial = true;
+              break walk;
+            }
+            ( board ? found : saved ).add( it );
           }
-          found.add( it );
         }
       }
     }
     found.sort( Comparator.comparing( ( Item i ) -> i.path ) );
+    saved.sort( Comparator.comparing( ( Item i ) -> i.path ) );
+    Map<String, Set<String>> analysesByMetric = new HashMap<>();
+    for ( Item it : saved ) {
+      Seen prev = views.get( it.path );
+      boolean fresh = prev != null && prev.id.equals( it.id ) && prev.modified == it.modified && it.modified > 0;
+      if ( !fresh && clock.getAsLong() - start > limitMs ) {
+        counts.partial = true;
+        break;
+      }
+      Seen view = view( it, counts );
+      nextViews.put( it.path, view );
+      if ( view != null ) {
+        for ( String m : view.metrics ) {
+          analysesByMetric.computeIfAbsent( m, k -> new LinkedHashSet<>() ).add( it.id );
+        }
+      }
+    }
     Map<String, Set<String>> byMetric = new HashMap<>();
     for ( Item board : found ) {
       Seen seen = boards.get( board.id );
@@ -289,9 +317,13 @@ final class MetricUsage {
     counts.analyses = nextViews.size();
     boards = nextBoards;
     views = nextViews;
+    return new Snapshot( start, counts.partial, frozen( byMetric ), frozen( analysesByMetric ) );
+  }
+
+  private static Map<String, List<String>> frozen( Map<String, Set<String>> by ) {
     Map<String, List<String>> out = new HashMap<>();
-    byMetric.forEach( ( m, ids ) -> out.put( m, List.copyOf( ids ) ) );
-    return new Snapshot( start, counts.partial, Collections.unmodifiableMap( out ) );
+    by.forEach( ( m, ids ) -> out.put( m, List.copyOf( ids ) ) );
+    return Collections.unmodifiableMap( out );
   }
 
   private Seen readBoard( Item board, Counts counts ) {
@@ -312,14 +344,21 @@ final class MetricUsage {
     }
   }
 
-  /** An analysis a dashboard shows, read again only when it changed; null when it's gone or unreadable. */
+  /** An analysis a dashboard shows from outside the scanned folders, by its path; null when it's gone or unreadable. */
   private Seen view( String path, Counts counts ) {
     try {
       Item it = repo.file( path );
-      if ( it == null || it.folder ) {
-        return null;
-      }
-      Seen seen = views.get( path );
+      return it == null || it.folder ? null : view( it, counts );
+    } catch ( Exception e ) {
+      counts.errors++;
+      return null;
+    }
+  }
+
+  /** A saved analysis, read again only when it changed; null when it's unreadable. */
+  private Seen view( Item it, Counts counts ) {
+    try {
+      Seen seen = views.get( it.path );
       if ( seen != null && seen.id.equals( it.id ) && seen.modified == it.modified && it.modified > 0 ) {
         return seen;
       }

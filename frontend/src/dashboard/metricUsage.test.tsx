@@ -26,6 +26,17 @@ describe('metric usage (CWBA-803)', () => {
     expect(screen.getByText(/the last scan stopped/)).toBeTruthy();
   });
 
+  it('lists saved analyses as a second group under the same rules (CWBA-814)', () => {
+    render(<UsageBody u={{ metric: 'm-1', asOf: 1, count: 0, dashboards: [], analysisCount: 1, analyses: [{ path: '/public/Avg.xview', title: 'Average' }], more: 0, analysisMore: 2 }} />);
+    expect(screen.getByText('Not used in any dashboard you can open.')).toBeTruthy();
+    expect(screen.getByText('Used in 1 saved analysis')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Average/ }).getAttribute('href')).toContain(':public:Avg.xview/xview.view');
+    expect(screen.getByText('…and 2 more you can’t open')).toBeTruthy();
+    cleanup();
+    render(<UsageBody u={{ metric: 'm-1', asOf: 1, count: 1, dashboards: [{ path: '/public/a.xboard', title: 'A' }], analysisCount: 0, analyses: [] }} />);
+    expect(screen.queryByText(/saved analys/)).toBeNull();
+  });
+
   it('says so when nothing the reader can open uses it, or while counting', () => {
     render(<UsageBody u={{ metric: 'm-1', asOf: 1, count: 0, dashboards: [] }} />);
     expect(screen.getByText('Not used in any dashboard you can open.')).toBeTruthy();
