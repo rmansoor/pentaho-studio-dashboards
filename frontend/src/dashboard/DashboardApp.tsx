@@ -48,6 +48,7 @@ import {
   LogOut,
   History,
   TrendingUp,
+  MessageSquareText,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
@@ -109,6 +110,8 @@ import { kioskFromHash, useKiosk, type KioskOptions } from './kiosk';
 import { ChartExtrasDialog } from './ChartExtrasDialog';
 import { VersionHistory, versionAuthor, versionDate, versionsKey } from './VersionHistory';
 import type { SavedVersion } from './versions';
+import { AnnotationLayer, AnnotationsDialog } from './Annotations';
+import { isArrow, nudge, placeText } from './a11y';
 
 /** Widgets whose data has a fetch time (CWBA-143). */
 const DATA_WIDGETS = new Set(['analysis', 'kpi', 'report']);
@@ -345,6 +348,9 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   const [flash, setFlash] = useState<string | null>(null);
   // the chart widget whose forecast, targets and events are being edited (CWBA-168)
   const [extrasFor, setExtrasFor] = useState<string | null>(null);
+  // accessibility (CWBA-167): the widget whose annotations are being edited, and what a keyboard move announced
+  const [annotating, setAnnotating] = useState<string | null>(null);
+  const [announced, setAnnounced] = useState('');
   useEffect(() => {
     if (!flash) return;
     const t = window.setTimeout(() => setFlash(null), 1600);
@@ -410,7 +416,17 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   // desktop keeps every change (as before); tablet and phone are stored only once the designer moves something, so
   // the automatic arrangement isn't saved by merely looking at it
   // only edits are stored: viewing (with folded sections, say) never rewrites the layout
-  const onLayoutChange = (l: Layout) => edit && bp === 'lg' && store(l);
+  // a keyboard move (CWBA-167) waits for the grid to show it: a layout the grid reports before then is an older one
+  const keyed = useRef<{ i: string; x: number; w: number; h: number; at: number } | null>(null);
+  const onLayoutChange = (l: Layout) => {
+    const k = keyed.current;
+    if (k && Date.now() - k.at < 2000) {
+      const it = l.find((x) => x.i === k.i);
+      if (!it || it.x !== k.x || it.w !== k.w || it.h !== k.h) return;
+      keyed.current = null;
+    }
+    if (edit && bp === 'lg') store(l);
+  };
   const onArranged = (l: Layout) => bp !== 'lg' && edit && store(l);
   /** A field dropped from the Fields panel: read its source as the user, start a widget where it landed (CWBA-306). */
   const dropField = async (item: { x: number; y: number } | undefined, e: Event) => {
@@ -494,6 +510,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
       ? [
           ...(w.type !== 'container' ? [{ label: t('widgetMenu.duplicate'), icon: <Copy size={14} />, onSelect: () => set((s) => duplicateWidget(s, w.id)) }] : []),
           ...(w.type === 'analysis' ? [{ label: t('extras.menu'), icon: <TrendingUp size={14} />, onSelect: () => setExtrasFor(w.id) }] : []),
+          ...(w.type !== 'container' && w.type !== 'section' ? [{ label: t('annotate.menu'), icon: <MessageSquareText size={14} />, onSelect: () => setAnnotating(w.id) }] : []),
           ...moveItems(w),
           { separator: true },
           { label: t('widgetMenu.remove'), danger: true, onSelect: () => set((s) => removeWidget(s, w.id)) },
@@ -506,6 +523,36 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
    * the widgets below it when viewing; a container draws its own grid of cards. `inner` is a card inside a container,
    * dragged by its own handle.
    */
+  /** A widget moved or resized one grid step with the keyboard (CWBA-167): arrows move, Shift and arrows resize. */
+  const keyArrange = (w: DashboardWidget, e: React.KeyboardEvent) => {
+    if (!isArrow(e.key)) return;
+    e.preventDefault();
+    const next = nudge(placed.map(({ item }) => item), w.id, e.key, e.shiftKey, COLS[bp], { w: Math.min(2, COLS[bp]), h: w.type === 'section' ? 1 : 2 });
+    if (!next) {
+      setAnnounced(t('a11y.edge', { title: w.title }));
+      return;
+    }
+    const moved = next.find((it) => it.i === w.id)!;
+    keyed.current = { ...moved, at: Date.now() };
+    set((s) => setLayout(s, pageId, bp, next));
+    setAnnounced(placeText(w.title, moved, e.shiftKey));
+  };
+  /** The drag handle: a button on the page's grid, so the keyboard can move the widget too; inside a container, drag only. */
+  const grip = (w: DashboardWidget, handle: string, inner: boolean) =>
+    inner ? (
+      <GripVertical size={14} className={cx(handle, 'cursor-move text-ink-faint')} />
+    ) : (
+      <button
+        type="button"
+        className={cx(handle, 'cursor-move rounded text-ink-faint hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent')}
+        aria-label={t('a11y.handle', { title: w.title })}
+        aria-describedby="widget-move-hint"
+        data-move-handle={w.id}
+        onKeyDown={(e) => keyArrange(w, e)}
+      >
+        <GripVertical size={14} aria-hidden />
+      </button>
+    );
   const renderCard = (w: DashboardWidget, inner = false): ReactNode => {
     const handle = inner ? INNER_HANDLE : 'widget-drag';
     if (w.type === 'section') {
@@ -515,7 +562,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
         <div key={w.id} data-widget-id={w.id} className={cx('flex items-center gap-1 border-b-2 border-line px-1', flash === w.id && 'ring-2 ring-accent')}>
           {edit ? (
             <>
-              <GripVertical size={14} className={cx(handle, 'cursor-move text-ink-faint')} />
+              {grip(w, handle, inner)}
               <span className={cx(handle, 'flex min-w-0 flex-1 cursor-move items-center text-base font-semibold text-ink')}>{title}</span>
               <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={t('widgetMenu.menu', { title: w.title })} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
             </>
@@ -532,7 +579,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
       <div key={w.id} data-widget-id={w.id} className={cx('flex flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-sm transition-shadow', flash === w.id && 'ring-2 ring-accent ring-offset-2')}>
         {(w.showTitle || edit) && (
           <div className={cx('flex h-9 shrink-0 items-center gap-1 px-2', w.showTitle && 'border-b border-line')}>
-            {edit && <GripVertical size={14} className={cx(handle, 'cursor-move text-ink-faint')} />}
+            {edit && grip(w, handle, inner)}
             <span className={cx(handle, 'min-w-0 flex-1 truncate text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>{w.showTitle ? (edit ? w.title : interpolateTitle(w.title, params)) : t('widgetMenu.titleHidden', { title: w.title })}</span>
             {DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} />}
             <Menu items={widgetMenu(w)} align="end" trigger={<button aria-label={t('widgetMenu.menu', { title: w.title })} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />
@@ -544,6 +591,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
           ) : (
             <WidgetBody widget={w} params={onButton && w.type === 'prompt' ? promptParams : widgetParams} setParam={onButton && w.type === 'prompt' ? holdParam : setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
           )}
+          {w.type !== 'container' && <AnnotationLayer marks={w.annotations} />}
           {!(w.showTitle || edit) && DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} floating />}
         </div>
       </div>
@@ -630,6 +678,10 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
                 ...(brand.data?.themes.length ? [{ separator: true }, { label: t('brand.heading'), disabled: true }] : []),
                 ...(brand.data?.themes ?? []).map((th) => ({ label: th.name, checked: spec.theme === th.id, onSelect: () => set((s) => ({ ...s, theme: th.id })) })),
                 ...(brand.data?.admin ? [{ separator: true }, { label: t('brand.manage'), onSelect: () => setBrandOpen(true) }] : []),
+                // chart colours for every chart (CWBA-167): a colour-blind-safe palette, or each chart's own
+                { separator: true },
+                { label: `${t('palette.heading')}: ${t('palette.own')}`, checked: !spec.palette, onSelect: () => set(({ palette: _, ...s }) => s as DashboardSpec) },
+                { label: `${t('palette.heading')}: ${t('palette.colorblind')}`, checked: spec.palette === 'colorblind', onSelect: () => set((s) => ({ ...s, palette: 'colorblind' })) },
               ]}
               trigger={<IconButton label={t('header.theme')}><Palette size={17} /></IconButton>}
             />
@@ -964,6 +1016,17 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
       {brand.data?.admin && (
         <BrandThemesDialog open={brandOpen} onClose={() => setBrandOpen(false)} themes={brand.data.themes} onSaved={(themes) => qc.setQueryData(['brand-themes'], { ...brand.data, themes })} />
       )}
+      {edit && (
+        <>
+          <p id="widget-move-hint" className="sr-only">{t('a11y.handleHint')}</p>
+          <div role="status" aria-live="polite" className="sr-only" data-testid="arrange-status">{announced}</div>
+        </>
+      )}
+      <AnnotationsDialog
+        widget={annotating ? byId.get(annotating) ?? null : null}
+        onClose={() => setAnnotating(null)}
+        onChange={(marks) => set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === annotating ? { ...x, annotations: marks.length ? marks : undefined } : x)) }))}
+      />
       {file.path && !previewOf && (
         <VersionHistory
           open={historyOpen}
