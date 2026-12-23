@@ -64,7 +64,7 @@ interface WidgetProps {
   /** Changes when this widget should re-query (its own timer, the dashboard timer, or a manual refresh). */
   refreshKey: number;
   /** Parameters and widgets of the dashboard, for filters that depend on other filters. */
-  spec?: Pick<DashboardSpec, 'parameters' | 'widgets'> & Partial<Pick<DashboardSpec, 'events'>> & { title?: string; palette?: string };
+  spec?: Pick<DashboardSpec, 'parameters' | 'widgets'> & Partial<Pick<DashboardSpec, 'events'>> & { title?: string; palette?: string; chartColors?: string[] };
   /**
    * The dashboard period (CWBA-147): time-aware widgets follow `time.parameter` (already resolved to a date range in
    * `params`); with a comparison, `compareParams` hold the comparison window instead.
@@ -144,6 +144,8 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
   const extras = useMemo(() => chartExtrasFor(widget, { events }, params), [widget, events, params]);
   const summaryId = useId();
   const palette = spec?.palette;
+  // the brand theme's chart colours (CWBA-796), unless the dashboard picks a palette
+  const colors = palette ? undefined : spec?.chartColors;
   useRefetchOn(refreshKey, res.refetch);
   useReportFreshness(widget.id, res.updatedAt);
   if (!chart) return null;
@@ -163,7 +165,7 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
           compact
           model={withBars(res.model, drawnView === 'table' ? widget.tableExtras?.bars : undefined)}
           view={drawnView}
-          options={palette ? { ...drawn, palette } : drawn}
+          options={palette ? { ...drawn, palette } : colors?.length ? { ...drawn, colors } : drawn}
           extras={extras}
           trend={widget.tableExtras?.trend}
           handlers={{
@@ -220,9 +222,14 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   const fileOptions = file.data?.options;
   // the dashboard's palette (CWBA-167: e.g. colour-blind safe) over the analysis's own
   const palette = spec?.palette;
+  // else the brand theme's chart colours (CWBA-796)
+  const colors = palette ? undefined : spec?.chartColors;
   const options = useMemo(
-    () => (fileOptions ? { ...fileOptions, legend: fileOptions.legend === 'right' ? ('bottom' as const) : fileOptions.legend, ...(palette ? { palette } : {}) } : undefined),
-    [fileOptions, palette],
+    () =>
+      fileOptions
+        ? { ...fileOptions, legend: fileOptions.legend === 'right' ? ('bottom' as const) : fileOptions.legend, ...(palette ? { palette } : colors?.length ? { colors } : {}) }
+        : undefined,
+    [fileOptions, palette, colors],
   );
   if (!hasData(widget)) return <Centered>{t('widget.chooseAnalysis')}</Centered>;
   if (widget.query && meta.error && isNoAccess(meta.error)) return <Centered>{noAccessText(meta.error)}</Centered>;

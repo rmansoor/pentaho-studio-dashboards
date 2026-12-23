@@ -227,6 +227,9 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   // brand themes (CWBA-166): the administrator's list, and the theme this dashboard shows
   const brand = useQuery({ queryKey: ['brand-themes'], queryFn: themesApi.list, staleTime: 300_000, retry: false });
   const look = resolveTheme(String(spec.theme), brand.data?.themes);
+  // charts take the brand theme's colours (CWBA-796); the dashboard's palette, when picked, wins in the widget
+  const brandColors = look.theme?.chart;
+  const widgetSpec = useMemo(() => (brandColors?.length ? { ...spec, chartColors: brandColors } : spec), [spec, brandColors]);
   const [brandOpen, setBrandOpen] = useState(false);
   const [kioskOpen, setKioskOpen] = useState(false);
   // version history (CWBA-163): the list, an old version being looked at, and a restore waiting to be saved
@@ -593,7 +596,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
           {w.type === 'container' ? (
             <ContainerBody widget={w} edit={edit} bp={bp} rowHeight={spec.rowHeight} byId={byId} renderCard={(c) => renderCard(c, true)} onLayout={(tabId, items) => set((s) => setTabLayout(s, w.id, tabId, items))} />
           ) : (
-            <WidgetBody widget={w} params={onButton && w.type === 'prompt' ? promptParams : widgetParams} setParam={onButton && w.type === 'prompt' ? holdParam : setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
+            <WidgetBody widget={w} params={onButton && w.type === 'prompt' ? promptParams : widgetParams} setParam={onButton && w.type === 'prompt' ? holdParam : setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={widgetSpec} time={time} compareParams={compareParams} />
           )}
           {w.type !== 'container' && <AnnotationLayer marks={w.annotations} />}
           {!(w.showTitle || edit) && DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} floating />}
@@ -845,7 +848,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
               <section key={w.id} aria-label={w.title} className="mb-3 rounded-xl border border-line">
                 {w.showTitle && <div className="border-b border-line px-2 py-1.5 text-sm font-semibold">{w.title}</div>}
                 <div className="min-h-24 p-1.5">
-                  <WidgetBody widget={w} params={onButton && w.type === 'prompt' ? promptParams : widgetParams} setParam={onButton && w.type === 'prompt' ? holdParam : setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={spec} time={time} compareParams={compareParams} />
+                  <WidgetBody widget={w} params={onButton && w.type === 'prompt' ? promptParams : widgetParams} setParam={onButton && w.type === 'prompt' ? holdParam : setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={widgetSpec} time={time} compareParams={compareParams} />
                 </div>
               </section>
             ))}
