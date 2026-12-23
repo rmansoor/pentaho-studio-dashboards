@@ -65,7 +65,7 @@ class InlineWidgetsTest {
   void whatTheOwnerCouldntRunIsRefusedAndNothingRuns() {
     BuilderResourceTest.FakeReports reports = new BuilderResourceTest.FakeReports();
     assertTrue( assertThrows( InlineWidgets.Refused.class, () -> InlineWidgets.table( widget( TABLE.replace( "REGION", "SSN" ), "" ), StudioParams.none(), reports ) )
-      .getMessage().contains( "isn't a column" ) );
+      .getMessage().equals( InlineTables.NO_FIELD ) ); // without the column's id (CWBA-530)
     assertThrows( InlineWidgets.Refused.class, () -> InlineWidgets.table( widget( TABLE.replace( "\"filters\":[],", "\"filters\":[],\"source\":{\"kind\":\"sql\",\"sql\":\"select * from salaries\"}," ), "" ),
       StudioParams.none(), reports ) );
     reports.readable = false;
