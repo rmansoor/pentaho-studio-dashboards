@@ -133,6 +133,7 @@ class PreviewUsageTest {
       } ) );
       assertSame( adminAuth, SecurityContextHolder.getContext().getAuthentication() );
       assertFalse( Preview.USER_PREFIX.isBlank() );
+      assertSame( id.session, Preview.identity( "Sales EMEA", "/public/e.xboard", server( true ) ).session, "one stand-in session per role" );
     } finally {
       PentahoSessionHolder.removeSession();
       SecurityContextHolder.clearContext();

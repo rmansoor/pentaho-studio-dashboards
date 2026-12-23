@@ -106,6 +106,8 @@ final class Preview {
   }
 
   private static final Map<String, Long> AUDITED = new ConcurrentHashMap<>();
+  /** The stand-in sessions, by role and tenant; only roles that exist get one. */
+  private static final Map<String, IPentahoSession> SESSIONS = new ConcurrentHashMap<>();
 
   private Preview() {
   }
@@ -126,12 +128,17 @@ final class Preview {
     }
     List<GrantedAuthority> authorities = authorities( role, server.authenticatedRole() );
     String name = USER_PREFIX + role;
-    IPentahoSession session = server.newSession( name );
-    session.setAttribute( IPentahoSession.SESSION_ROLES, authorities );
     IPentahoSession caller = PentahoSessionHolder.getSession();
-    if ( caller != null && caller.getAttribute( IPentahoSession.TENANT_ID_KEY ) != null ) {
-      session.setAttribute( IPentahoSession.TENANT_ID_KEY, caller.getAttribute( IPentahoSession.TENANT_ID_KEY ) );
-    }
+    Object tenant = caller == null ? null : caller.getAttribute( IPentahoSession.TENANT_ID_KEY );
+    // one stand-in session per role (and tenant), so caches keyed by session id don't grow with each request
+    IPentahoSession session = SESSIONS.computeIfAbsent( role + "\n" + tenant, k -> {
+      IPentahoSession s = server.newSession( name );
+      s.setAttribute( IPentahoSession.SESSION_ROLES, authorities );
+      if ( tenant != null ) {
+        s.setAttribute( IPentahoSession.TENANT_ID_KEY, tenant );
+      }
+      return s;
+    } );
     SecurityContext security = new SecurityContextImpl( new UsernamePasswordAuthenticationToken( name, null, authorities ) );
     audit( server, role, dashboard, System.currentTimeMillis() );
     return new Identity( role, session, security );
