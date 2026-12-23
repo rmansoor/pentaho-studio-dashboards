@@ -9,7 +9,8 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:mock": "playwright test -c playwright.mock.config.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -15,10 +15,30 @@ export const BATCH_URL = `${CONTEXT}/plugin/studio-dashboards/api/query`;
 /** How long the batcher waits for more queries before sending. */
 export const BATCH_WAIT_MS = 8;
 
+/**
+ * Server result cache (CWBA-161). Queries queued within this long of {@link wantFresh} (a widget's manual or timed
+ * refresh) are sent with `fresh: true`, so the server runs them instead of answering from its cache.
+ */
+export const FRESH_WINDOW_MS = 1000;
+let freshUntil = 0;
+
+/** The next queries are a refresh: the server must run them, not answer from its result cache. */
+export function wantFresh(now = Date.now()) {
+  freshUntil = now + FRESH_WINDOW_MS;
+}
+
+/** When the server computed a result it answered from its cache (ms), or undefined for a result it just ran. */
+export function cachedAtOf(result: unknown): number | undefined {
+  const at = result && typeof result === 'object' ? (result as { cachedAt?: unknown }).cachedAt : undefined;
+  return typeof at === 'number' && at > 0 ? at : undefined;
+}
+
 type Kind = 'olap' | 'meta';
 interface Pending {
   kind: Kind;
   request: unknown;
+  /** Queued by a refresh: the server must run it (CWBA-161). */
+  fresh: boolean;
   signal?: AbortSignal;
   resolve: (v: unknown) => void;
   reject: (e: unknown) => void;
@@ -79,7 +99,7 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
     let res: Response;
     try {
       res = await post(BATCH_URL, {
-        body: JSON.stringify({ queries: [...byId].map(([id, p]) => ({ id, kind: p.kind, request: p.request })) }),
+        body: JSON.stringify({ queries: [...byId].map(([id, p]) => ({ id, kind: p.kind, request: p.request, ...(p.fresh ? { fresh: true } : {}) })) }),
         headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
         signal: ctl.signal,
       });
@@ -107,7 +127,7 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
     }
     const line = (text: string) => {
       if (!text.trim()) return;
-      let a: { id: string; status: number; result?: unknown; error?: string };
+      let a: { id: string; status: number; result?: unknown; error?: string; cachedAt?: number };
       try {
         a = JSON.parse(text);
       } catch {
@@ -115,7 +135,13 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
       }
       const p = byId.get(a.id);
       if (!p) return;
-      if (a.status === 200) settle(p, true, a.result);
+      if (a.status === 200) {
+        // a result from the server's cache says when it was computed, for the freshness badge (CWBA-161)
+        if (typeof a.cachedAt === 'number' && a.result && typeof a.result === 'object') {
+          (a.result as { cachedAt?: number }).cachedAt = a.cachedAt;
+        }
+        settle(p, true, a.result);
+      }
       else if (a.status === 501) runDirect(p);
       else settle(p, false, new ApiError(a.status, a.error || t('query.failed', { status: String(a.status) })));
     };
@@ -152,7 +178,7 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
   function enqueue<T>(kind: Kind, request: unknown, direct: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     if (signal?.aborted) return Promise.reject(abortError());
     return new Promise<T>((resolve, reject) => {
-      const p: Pending = { kind, request, signal, resolve: resolve as (v: unknown) => void, reject, settled: false, direct };
+      const p: Pending = { kind, request, fresh: Date.now() < freshUntil, signal, resolve: resolve as (v: unknown) => void, reject, settled: false, direct };
       if (signal) {
         // listen from the moment it is queued: a query cancelled while waiting for the batch is never sent
         const onAbort = () => {

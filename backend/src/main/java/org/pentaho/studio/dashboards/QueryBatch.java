@@ -31,6 +31,10 @@ import java.util.concurrent.TimeUnit;
  * {"id":"w2","status":500,"error":"..."}</pre>
  *
  * <p>Status 501 means no installed plugin answers that kind; the browser then sends that query on its own.</p>
+ *
+ * <p>With a {@link Cache} (CWBA-161), a query answered from it has {@code "cachedAt"} (ms since 1970, when its
+ * result was computed) on its line. A query sent with {@code "fresh": true} (the widget is being refreshed) always
+ * runs, and its result replaces the cached one.</p>
  */
 public final class QueryBatch {
   /** Most queries one batch may carry. */
@@ -44,16 +48,39 @@ public final class QueryBatch {
     String run( String extension, String requestJson ) throws PluginQueries.Failure;
   }
 
+  /** Where results may be kept between requests (CWBA-161): {@link ResultCache} on the server. */
+  public interface Cache {
+    /**
+     * The cache's answer for one query, asked on the pool thread in the caller's context; null when this query is
+     * not cached at all. {@code fresh}: don't serve a cached result, only keep the new one.
+     */
+    Lookup lookup( String extension, String request, boolean fresh );
+
+    /** A cached result, or a place to keep the result once the query has run. */
+    interface Lookup {
+      /** The cached result, or null when the query must run. */
+      String result();
+
+      /** When the cached result was computed (ms since 1970). */
+      long cachedAt();
+
+      /** Keeps the result of the query that ran. */
+      void store( String result );
+    }
+  }
+
   /** One query of the batch. */
   static final class Item {
     final String id;
     final String extension;
     final String request;
+    final boolean fresh;
 
-    Item( String id, String extension, String request ) {
+    Item( String id, String extension, String request, boolean fresh ) {
       this.id = id;
       this.extension = extension;
       this.request = request;
+      this.fresh = fresh;
     }
   }
 
@@ -63,7 +90,7 @@ public final class QueryBatch {
     this.items = items;
   }
 
-  /** Reads {@code {"queries":[{"id","kind":"olap"|"meta","request":{...}}]}}; rejects anything else. */
+  /** Reads {@code {"queries":[{"id","kind":"olap"|"meta","request":{...},"fresh"?:true}]}}; rejects anything else. */
   public static QueryBatch parse( JsonNode body ) {
     JsonNode qs = body.path( "queries" );
     if ( !qs.isArray() || qs.isEmpty() ) {
@@ -86,7 +113,7 @@ public final class QueryBatch {
       if ( !q.path( "request" ).isObject() ) {
         throw new Json.BadRequest( "Query '" + id + "': request must be an object" );
       }
-      items.add( new Item( id, ext, q.path( "request" ).toString() ) );
+      items.add( new Item( id, ext, q.path( "request" ).toString(), q.path( "fresh" ).asBoolean( false ) ) );
     }
     return new QueryBatch( items );
   }
@@ -127,6 +154,11 @@ public final class QueryBatch {
    * context (session, security). Stops and cancels what is left if the client goes away.
    */
   public void run( ExecutorService pool, Runner runner, java.util.function.UnaryOperator<Runnable> wrap, OutputStream out, Limits limits ) throws IOException {
+    run( pool, runner, wrap, out, limits, null );
+  }
+
+  /** As above, answering from and keeping results in {@code cache} when it isn't null (CWBA-161). */
+  public void run( ExecutorService pool, Runner runner, java.util.function.UnaryOperator<Runnable> wrap, OutputStream out, Limits limits, Cache cache ) throws IOException {
     CompletionService<String> done = new ExecutorCompletionService<>( pool );
     Map<Future<String>, Item> running = new LinkedHashMap<>();
     Map<Future<String>, Long> deadlines = new HashMap<>();
@@ -138,7 +170,7 @@ public final class QueryBatch {
           Item it = waiting.next();
           Future<String> f = done.submit( () -> {
             String[] line = new String[ 1 ];
-            wrap.apply( () -> line[ 0 ] = answer( it, runner ) ).run();
+            wrap.apply( () -> line[ 0 ] = answer( it, runner, cache ) ).run();
             return line[ 0 ];
           } );
           running.put( f, it );
@@ -191,8 +223,35 @@ public final class QueryBatch {
 
   /** One NDJSON line for a query: its result, or its error with the status the plugin's endpoint would answer. */
   static String answer( Item it, Runner runner ) {
+    return answer( it, runner, null );
+  }
+
+  /**
+   * As above, from {@code cache} when it has the result (the line then says when it was computed), else running the
+   * query and keeping a successful result there. A cache that fails is passed by: the query just runs.
+   */
+  static String answer( Item it, Runner runner, Cache cache ) {
+    Cache.Lookup cached = null;
+    if ( cache != null ) {
+      try {
+        cached = cache.lookup( it.extension, it.request, it.fresh );
+        String hit = cached == null ? null : cached.result();
+        if ( hit != null ) {
+          return "{\"id\":" + quote( it.id ) + ",\"status\":200,\"cachedAt\":" + cached.cachedAt() + ",\"result\":" + hit + "}";
+        }
+      } catch ( RuntimeException e ) {
+        cached = null;
+      }
+    }
     try {
       String result = runner.run( it.extension, it.request );
+      if ( cached != null && result != null && !result.isBlank() ) {
+        try {
+          cached.store( result );
+        } catch ( RuntimeException e ) {
+          // not kept; the answer is still good
+        }
+      }
       return "{\"id\":" + quote( it.id ) + ",\"status\":200,\"result\":" + ( result == null || result.isBlank() ? "null" : result ) + "}";
     } catch ( PluginQueries.Failure e ) {
       return error( it.id, e.status, e.getMessage() );

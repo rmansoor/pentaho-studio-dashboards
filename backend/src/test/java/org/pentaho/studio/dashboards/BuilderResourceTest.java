@@ -89,6 +89,20 @@ class BuilderResourceTest {
     assertEquals( InlineTables.TABLE_ROWS + 1, q.path( "limit" ).asInt() );
   }
 
+  /** CWBA-529: a filter says what it compares; each row's value (NONE) and a total both reach the query as written. */
+  @Test
+  void aFilterKeepsWhatItCompares() {
+    FakeReports reports = new FakeReports();
+    String filters = "[{\"column\":\"AMOUNT\",\"op\":\"GT\",\"values\":[\"5\"],\"aggregation\":\"NONE\"},"
+      + "{\"column\":\"AMOUNT\",\"op\":\"GT\",\"values\":[\"100\"],\"aggregation\":\"AVERAGE\"},"
+      + "{\"column\":\"REGION\",\"op\":\"IN\",\"values\":[\"EMEA\"]}]";
+    assertEquals( 200, resource( reports ).runTable( table( COLS, "", filters, false ) ).status );
+    JsonNode f = reports.ran.get( 0 ).path( "filters" );
+    assertEquals( "NONE", f.path( 0 ).path( "aggregation" ).asText() );
+    assertEquals( "AVERAGE", f.path( 1 ).path( "aggregation" ).asText() );
+    assertFalse( f.path( 2 ).has( "aggregation" ), "a filter without a choice is passed on without one" );
+  }
+
   @Test
   void theServerCapsRowsAndSaysWhenItCut() {
     FakeReports reports = new FakeReports();
@@ -116,6 +130,9 @@ class BuilderResourceTest {
     // a field the model doesn't have, in a column, a group or a filter
     assertEquals( 400, r.runTable( table( COLS.replace( "AMOUNT", "SALARY" ), "", "[]", false ) ).status );
     assertEquals( 400, r.runTable( table( COLS, "", "[{\"column\":\"SSN\",\"op\":\"IN\",\"values\":[\"1\"]}]", false ) ).status );
+    // a hidden or removed column isn't named (CWBA-530)
+    LoadTimeQueryResource.Reply hidden = r.runTable( table( COLS, "", "[{\"column\":\"SSN\",\"op\":\"IN\",\"values\":[\"1\"]}]", false ) );
+    assertEquals( Map.of( "error", InlineTables.NO_FIELD ), hidden.body );
     assertEquals( 400, r.runTable( table( COLS, "", "[]", false ).replace( "\"groups\":[]", "\"groups\":[{\"column\":\"X\",\"sort\":\"ASC\"}]" ) ).status );
     // its own SQL, a calculated column, a crosstab, another kind
     assertEquals( 400, r.runTable( table( COLS, ",\"source\":{\"kind\":\"sql\",\"sql\":\"select * from users\"}", "[]", false ) ).status );

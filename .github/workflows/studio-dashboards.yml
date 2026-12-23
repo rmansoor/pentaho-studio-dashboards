@@ -168,6 +168,11 @@ jobs:
         working-directory: pentaho-studio-dashboards/frontend
         run: npx vitest run --passWithNoTests
 
+      # Browser tests on the built app with a pretend server (CWBA-163): no Pentaho needed. The runner's Chrome.
+      - name: Browser tests (mocked server)
+        working-directory: pentaho-studio-dashboards/frontend
+        run: npm run test:e2e:mock
+
       - name: Versioned zip, checksum and build notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
