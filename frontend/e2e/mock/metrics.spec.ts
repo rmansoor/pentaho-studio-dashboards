@@ -110,7 +110,8 @@ test('a draft metric is marked, and certifying it names the version the certifie
   await serve(page, world);
   await page.goto(dashboardUrl('/public/One.xboard', 'edit'));
   await expect(page.locator('[data-widget-id="w"] [data-metric-badge="draft"]')).toBeVisible();
-  await page.getByRole('button', { name: 'Metrics catalog' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Metrics catalog' }).click();
   const row = page.locator('[data-metric="m-avg"]');
   await expect(row.getByText('Average price')).toBeVisible();
   // the formula is shown as text
@@ -133,7 +134,8 @@ test('a metric shows where it is used: the dashboards the reader can open, asked
         analysisCount: 1, analyses: [{ path: '/public/Avg.xview', title: 'Average price by year' }], analysisMore: 0 });
   }));
   await page.goto(dashboardUrl('/public/One.xboard', 'edit'));
-  await page.getByRole('button', { name: 'Metrics catalog' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Metrics catalog' }).click();
   const row = page.locator('[data-metric="m-avg"]');
   await expect(row.getByRole('button', { name: 'Where it’s used' })).toBeVisible();
   expect(asks).toBe(0);

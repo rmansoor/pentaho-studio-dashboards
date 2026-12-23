@@ -403,7 +403,7 @@ export const en = {
     dropFilters: 'Charts here follow the dashboard’s filters: connect them in the widget’s Settings.',
     dropLevel: 'Levels go on rows or columns.',
     dropMeasure: 'Measures go in the Measures zone.',
-    noQuickSettings: 'This report was made or changed in Designer, so it can’t show as a table here. Show it with a Pentaho content widget instead.',
+    noQuickSettings: 'This report was made or changed in Designer, so it can’t show as a table here. Show it with a Helix file widget instead.',
     reportUnreadable: 'The report couldn’t be read ({status})',
   },
   start: {

@@ -69,7 +69,9 @@ describe('the dashboard page in other languages (CWBA-54)', () => {
     expect(host.textContent).toContain('Ein leeres Dashboard');
     expect(host.textContent).toContain('Widget hinzufügen');
     expect(host.textContent).toContain('Mit Cube oder Modell beginnen');
-    expect(labels()).toEqual(expect.arrayContaining(['Rückgängig', 'Alle aktualisieren', 'Seite hinzufügen', 'Geräte-Layout', 'Design']));
+    expect(labels()).toEqual(expect.arrayContaining(['Rückgängig', 'Mehr', 'Seite hinzufügen', 'Layout: Desktop']));
+    // the toolbar menus have text (CWBA-785, DB1)
+    for (const menu of ['Daten', 'Design']) expect(host.textContent).toContain(menu);
     expect(host.querySelector('[role="tab"]')?.textContent).toBe('Seite 1');
     // the Add widget menu
     expect(host.textContent).toContain('Analyse (Diagramm oder Pivot)');
@@ -81,7 +83,8 @@ describe('the dashboard page in other languages (CWBA-54)', () => {
     await page();
     expect(host.textContent).toContain('空仪表板');
     expect(host.textContent).toContain('添加组件');
-    expect(labels()).toEqual(expect.arrayContaining(['撤销', '全部刷新', '添加页面', '设备布局']));
+    expect(labels()).toEqual(expect.arrayContaining(['撤销', '更多', '添加页面', '布局：桌面']));
+    expect(host.textContent).toContain('数据');
     expect(host.querySelector('[role="tab"]')?.textContent).toBe('第 1 页');
     expect(host.textContent).toContain('分析（图表或透视表）');
   });
@@ -89,7 +92,8 @@ describe('the dashboard page in other languages (CWBA-54)', () => {
   it('stays English by default', async () => {
     await page();
     expect(host.textContent).toContain('An empty dashboard');
-    expect(labels()).toContain('Refresh all');
+    expect(labels()).toEqual(expect.arrayContaining(['More', 'Layout: Desktop']));
+    for (const menu of ['Layout', 'Data', 'Theme']) expect(host.textContent).toContain(menu);
   });
 
   it('the period and filter bars, with plurals and placeholders', async () => {

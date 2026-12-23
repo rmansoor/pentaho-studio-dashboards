@@ -146,7 +146,7 @@ export const widgets: Shape<typeof en> = {
     showTitle: '显示标题',
     data: '数据',
     dataHint: '在此仪表板中创建。请使用部件菜单中的“编辑数据…”进行更改。',
-    repoContent: '存储库内容（任意 Pentaho 文件）',
+    repoContent: '存储库内容（任意 Helix 文件）',
     sourceFile: '源文件',
     notChosen: '未选择',
     showAs: '显示为',

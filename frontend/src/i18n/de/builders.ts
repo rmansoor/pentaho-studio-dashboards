@@ -398,7 +398,7 @@ export const builders: Shape<typeof en> = {
     dropFilters: 'Diagramme hier folgen den Filtern des Dashboards: Verbinden Sie sie in den Einstellungen des Widgets.',
     dropLevel: 'Ebenen gehören in Zeilen oder Spalten.',
     dropMeasure: 'Kennzahlen gehören in den Bereich Kennzahlen.',
-    noQuickSettings: 'Dieser Bericht wurde im Designer erstellt oder geändert und kann hier nicht als Tabelle angezeigt werden. Zeigen Sie ihn stattdessen mit einem Pentaho-Inhalts-Widget an.',
+    noQuickSettings: 'Dieser Bericht wurde im Designer erstellt oder geändert und kann hier nicht als Tabelle angezeigt werden. Zeigen Sie ihn stattdessen mit einem Helix-Datei-Widget an.',
     reportUnreadable: 'Der Bericht konnte nicht gelesen werden ({status})',
   },
   start: {

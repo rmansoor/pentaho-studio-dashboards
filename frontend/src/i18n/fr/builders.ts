@@ -398,7 +398,7 @@ export const builders: Shape<typeof en> = {
     dropFilters: 'Ici, les graphiques suivent les filtres du tableau de bord : connectez-les dans les Paramètres du widget.',
     dropLevel: 'Les niveaux vont en lignes ou en colonnes.',
     dropMeasure: 'Les mesures vont dans la zone Mesures.',
-    noQuickSettings: 'Ce rapport a été créé ou modifié dans Designer ; il ne peut donc pas s’afficher ici en tableau. Affichez-le plutôt avec un widget de contenu Pentaho.',
+    noQuickSettings: 'Ce rapport a été créé ou modifié dans Designer ; il ne peut donc pas s’afficher ici en tableau. Affichez-le plutôt avec un widget de fichier Helix.',
     reportUnreadable: 'Impossible de lire le rapport ({status})',
   },
   start: {

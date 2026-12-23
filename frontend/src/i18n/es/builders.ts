@@ -398,7 +398,7 @@ export const builders: Shape<typeof en> = {
     dropFilters: 'Aquí los gráficos siguen los filtros del panel: conéctelos en los Ajustes del widget.',
     dropLevel: 'Los niveles van en filas o columnas.',
     dropMeasure: 'Las medidas van en la zona Medidas.',
-    noQuickSettings: 'Este informe se creó o modificó en Designer, por lo que no puede mostrarse aquí como tabla. Muéstrelo con un widget de contenido de Pentaho.',
+    noQuickSettings: 'Este informe se creó o modificó en Designer, por lo que no puede mostrarse aquí como tabla. Muéstrelo con un widget de archivo de Helix.',
     reportUnreadable: 'No se pudo leer el informe ({status})',
   },
   start: {
