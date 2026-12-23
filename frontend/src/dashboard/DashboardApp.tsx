@@ -259,13 +259,15 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   // comments on points (CWBA-162): on a saved dashboard, not on an old version's preview
   const commentsOn = !!file.path && !previewOf;
   const commentList = useQuery({ queryKey: commentsKey(file.path ?? ''), queryFn: () => commentsApi.list(file.path!), enabled: commentsOn, retry: false, staleTime: 30_000 });
+  // every comment control waits for the server to answer: a server without comments (or a failed list) shows none
+  const commentsReady = commentsOn && commentList.isSuccess;
   const [commenting, setCommenting] = useState<{ widget: string; anchor: CommentAnchor | null } | null>(null);
   const commentModels = useRef(new Map<string, PivotModel | undefined>());
   const setCommentModel = useCallback((id: string, m: PivotModel | undefined) => void commentModels.current.set(id, m), []);
   const openComments = useCallback((widget: string, anchor?: CommentAnchor | null) => setCommenting({ widget, anchor: anchor ?? null }), []);
   const commentsCtx = useMemo<CommentsContextValue | null>(
-    () => (commentsOn ? { comments: commentList.data?.comments ?? [], open: openComments, setModel: setCommentModel } : null),
-    [commentsOn, commentList.data, openComments, setCommentModel],
+    () => (commentsReady ? { comments: commentList.data?.comments ?? [], open: openComments, setModel: setCommentModel } : null),
+    [commentsReady, commentList.data, openComments, setCommentModel],
   );
   const [preview, setPreview] = useState<{ version: SavedVersion; spec: DashboardSpec } | null>(null);
   const [restoring, setRestoring] = useState<DashboardSpec | null>(null);
@@ -526,7 +528,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
     ];
   };
   const widgetMenu = (w: DashboardWidget): MenuItem[] => [
-    ...(commentsOn && w.type !== 'container' && w.type !== 'section' ? [{ label: t('comments.menu'), icon: <MessageSquare size={14} />, onSelect: () => openComments(w.id) }] : []),
+    ...(commentsReady && w.type !== 'container' && w.type !== 'section' ? [{ label: t('comments.menu'), icon: <MessageSquare size={14} />, onSelect: () => openComments(w.id) }] : []),
     ...(edit ? [{ label: t('widgetMenu.settings'), icon: <Settings2 size={14} />, onSelect: () => setSettings(w) }] : []),
     ...(edit && w.query?.kind === 'report' && !w.path ? [{ label: t('widgetMenu.editTable'), icon: <Table2 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'report' }>, title: w.title, widgetId: w.id }) }] : []),
     ...(edit && w.query?.kind === 'chart' && !w.path ? [{ label: t('widgetMenu.editChart'), icon: <BarChart3 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'chart' }>, title: w.title, widgetId: w.id }) }] : []),
@@ -670,7 +672,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
           <>
             {file.path && !previewOf && <ViewsMenu path={file.path} spec={spec} params={params} setAll={setAllParams} pageId={pageId} setPage={setPageChoice} />}
             {!previewOf && !edit && <AdminTools path={file.path} admin={!!builderSettings.data?.admin} />}
-            {commentsOn && <MentionsButton />}
+            {commentsReady && <MentionsButton />}
             {file.path && !previewOf && <IconButton label={t('history.button')} active={historyOpen} onClick={() => setHistoryOpen(true)}><History size={16} /></IconButton>}
             <IconButton label={copied ? t('header.linkCopied') : t('header.copyLink')} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
             {assistantStatus.data?.ask && !previewOf && !rolePreview && <IconButton label={t('header.ask')} active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
@@ -1084,7 +1086,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
         onClose={() => setAnnotating(null)}
         onChange={(marks) => set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === annotating ? { ...x, annotations: marks.length ? marks : undefined } : x)) }))}
       />
-      {commentsOn && (
+      {commentsReady && (
         <CommentsPanel
           path={file.path!}
           widget={commenting?.widget ?? null}

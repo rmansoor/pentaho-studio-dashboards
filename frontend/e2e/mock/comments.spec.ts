@@ -89,3 +89,20 @@ test('a comment stays on its point when an unrelated filter changes, and never c
   await expect(card.getByRole('button', { name: '2026-03: 2 comments' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a server without the comments API shows no comment controls', async ({ page }) => {
+  const server = await mockServer(page);
+  server.handlers.push(
+    on('GET', FILE_API, (route) => route.fulfill({ body: JSON.stringify(dashboard), contentType: 'text/plain' })),
+    on('POST', '/pentaho/plugin/studio-dashboards/api/builder/model-chart', (route) => json(route, cells(100))),
+  );
+  await page.goto(dashboardUrl(PATH, 'view'));
+  const card = page.locator('[data-widget-id="sales"]');
+  await expect(card.locator('canvas').first()).toBeVisible();
+  await expect.poll(() => server.requests.some((r) => r.startsWith(`GET ${COMMENTS_API}?`))).toBe(true);
+  await expect(page.getByRole('button', { name: /^Mentions/ })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Menu for Sales by month' }).or(card.getByRole('button', { name: /Sales by month/ }).filter({ has: page.locator('svg') }).last()).first().click();
+  await expect(page.getByRole('menuitem').first()).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Comments…' })).toHaveCount(0);
+  await expect(card.locator('[data-comment-strip]')).toHaveCount(0);
+});
