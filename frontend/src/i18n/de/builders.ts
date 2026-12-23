@@ -167,6 +167,8 @@ export const builders: Shape<typeof en> = {
     valuesPlaceholder: 'Werte, durch Kommas getrennt',
   },
   chart: {
+    mapCountry: 'Land',
+    mapCountryPick: 'Land wählen',
     sortAZ: 'Sortieren A → Z',
     sortZA: 'Sortieren Z → A',
     clearSort: 'Sortierung aufheben',

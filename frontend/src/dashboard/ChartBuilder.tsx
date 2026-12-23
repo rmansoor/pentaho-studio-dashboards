@@ -15,6 +15,7 @@ import { applyDrop } from './cubeDrop';
 import { cubeShape } from './fieldStart';
 import { SuggestedViews } from './SuggestedViews';
 import { buildersTexts as t, textOr } from '../i18n/builders';
+import { MapCountrySelect } from './MapCountrySelect';
 
 const sel = cx(inputCls, 'h-8 text-sm');
 
@@ -167,6 +168,7 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
                 <label className="block text-xs">{t('chart.chartType')}
                   <ChartTypeSelect<ChartType> className={sel} value={spec.view} measures={chartMeasures(spec, meta.data)} onChange={(v) => { setLastChart(v); set((s) => ({ ...s, view: v })); }} />
                 </label>
+                {spec.view === 'regionmap' && <MapCountrySelect className={sel} value={options.mapCountry} onChange={(mapCountry) => setOptions({ mapCountry })} />}
                 <label className="block text-xs">{t('chart.colours')}
                   <select className={sel} value={options.palette} onChange={(e) => setOptions({ palette: e.target.value })} aria-label={t('chart.colours')}>
                     {Object.keys(PALETTES).map((p) => <option key={p} value={p}>{textOr(`chart.palette.${p}`, p[0].toUpperCase() + p.slice(1))}</option>)}

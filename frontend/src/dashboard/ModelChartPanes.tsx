@@ -10,6 +10,7 @@ import type { ModelField } from './tableSpec';
 import { modelShape } from './fieldStart';
 import { SuggestedViews } from './SuggestedViews';
 import { buildersTexts as t, textOr } from '../i18n/builders';
+import { MapCountrySelect } from './MapCountrySelect';
 
 const sel = cx(inputCls, 'h-8 text-sm');
 
@@ -81,6 +82,7 @@ export function ChartSettings({ chart, setChart, fields }: { chart: ModelChartSp
         <label className="block text-xs">{t('chart.chartType')}
           <ChartTypeSelect<ChartType> className={sel} value={chart.view} measures={modelChartMeasures(chart)} onChange={(view) => setChart({ ...chart, view })} />
         </label>
+        {chart.view === 'regionmap' && <MapCountrySelect className={sel} value={chart.options.mapCountry} onChange={(mapCountry) => set({ mapCountry })} />}
         <label className="block text-xs">{t('chart.colours')}
           <select className={sel} aria-label={t('chart.colours')} value={chart.options.palette} onChange={(e) => set({ palette: e.target.value })}>
             {Object.keys(PALETTES).map((p) => <option key={p} value={p}>{textOr(`chart.palette.${p}`, p[0].toUpperCase() + p.slice(1))}</option>)}
