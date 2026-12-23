@@ -65,6 +65,19 @@ class EmbedResourceTest {
     }
     @Override public String asset( String name ) { return "app.js".equals( name ) ? "/* js */" : null; }
     @Override public String pathOf( String id ) { return fileId.equals( id ) ? PATH : null; }
+
+    // the interactive view (CWBA-820): the dashboard as its user reads it, at a saved version
+    EmbedLive liveView;
+    String version = "v1";
+    final List<String> liveAs = new ArrayList<>();
+
+    @Override public <T> T live( String u, String path, String id, EmbedResource.Live<T> work ) throws Exception {
+      if ( !canRead( u, path, id ) || liveView == null ) {
+        throw new SecurityException( "not readable" );
+      }
+      liveAs.add( u );
+      return work.run( liveView, version, "scope:" + u );
+    }
   }
 
   final AtomicLong now = new AtomicLong( 1_800_000_000_000L );
@@ -119,7 +132,9 @@ class EmbedResourceTest {
   static void refused( EmbedResource.Reply reply ) {
     assertEquals( 401, reply.status, reply.text() );
     // every refusal looks the same: the reason is only in the audit log
-    assertEquals( "{\"error\":\"" + EmbedResource.REFUSED + "\"}", reply.text() );
+    // (with a correlation id that points the administrator to the audit line)
+    assertTrue( reply.text().matches( "\\{\"error\":\"" + java.util.regex.Pattern.quote( EmbedResource.REFUSED ) + "\",\"id\":\"[0-9a-f]{12}\"\\}" ),
+      reply.text() );
   }
 
   // ---- the whole way
