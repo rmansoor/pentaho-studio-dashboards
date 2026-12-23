@@ -153,7 +153,15 @@ final class EmbedAccess {
 
   /** Hands back a "render" turn {@link #limit} gave. */
   void done( EmbedTokens.Claims c ) {
-    if ( c.gid != null ) {
+    done( c, "render" );
+  }
+
+  /**
+   * After a call {@link #limit} let through as {@code kind}: only "render" holds a turn to hand back; the other kinds
+   * are counted per minute and hold nothing.
+   */
+  void done( EmbedTokens.Claims c, String kind ) {
+    if ( c.gid != null && "render".equals( kind ) ) {
       state.done( key( c ) );
     }
   }

@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.pentaho.studio.dashboards.EmbedResourceTest.HOST;
 import static org.pentaho.studio.dashboards.EmbedResourceTest.OTHER;
 import static org.pentaho.studio.dashboards.EmbedResourceTest.PATH;
@@ -334,6 +335,36 @@ class EmbedGrantsTest {
     EmbedTokens.Claims own = new EmbedTokens.Claims( "k", EmbedTokens.VIEW, "alice", PATH, "id-1", HOST, 0, 1, "j", "s", 0 );
     assertNull( own.gid );
     assertNull( r.access.limit( own, "values" ), "a user's own token has no grant limits" );
+  }
+
+  @Test
+  void theInteractiveViewCountsAgainstTheGrant() throws Exception {
+    // CWBA-820's hooks: every interactive call is one of the grant's 600 requests a minute
+    String key = key( grant() );
+    String v = view( key );
+    EmbedTokens.Claims c = r.access.check( v, EmbedTokens.VIEW, HOST, SERVER, "same-origin" );
+    for ( int i = 0; i < EmbedAccess.GRANT_REQUESTS_PER_MINUTE; i++ ) {
+      assertNull( r.grantLimit( c, "values" ) );
+    }
+    EmbedResource.Reply layout = r.layoutReply( v, HOST, SERVER, "same-origin" );
+    assertEquals( 429, layout.status, layout.text() );
+    now.addAndGet( 61_000 );
+    assertNotEquals( 429, r.layoutReply( v, HOST, SERVER, "same-origin" ).status );
+  }
+
+  @Test
+  void anInteractiveCallHandsBackNoRenderTurnItNeverTook() throws Exception {
+    String key = key( grant() );
+    EmbedTokens.Claims c = r.access.check( view( key ), EmbedTokens.VIEW, HOST, SERVER, "same-origin" );
+    for ( int i = 0; i < EmbedAccess.GRANT_RENDERS_AT_ONCE; i++ ) {
+      assertNull( r.grantLimit( c, "render" ) );
+    }
+    assertNotNull( r.grantLimit( c, "render" ) );
+    r.grantDone( c, "widget" );
+    r.grantDone( c, "values" );
+    assertNotNull( r.grantLimit( c, "render" ), "a widget call frees no render turn" );
+    r.grantDone( c, "render" );
+    assertNull( r.grantLimit( c, "render" ) );
   }
 
   @Test

@@ -327,6 +327,132 @@ public class DashboardRenderer {
     doc.close();
   }
 
+  /** A widget that can't be shown in an embedding, worded for the reader (CWBA-820). */
+  static final class NotShown extends Exception {
+    NotShown( String message ) {
+      super( message );
+    }
+  }
+
+  /**
+   * CWBA-820: one data widget's rows for the interactive embedded view, as {@link #widget} computes them for the PDF
+   * (the same documents, checks and parameter handling), without the PDF's drawing, period comparison or insights.
+   * {@code drill}, already checked by {@link EmbedDrill}, is applied to the analysis before its query is built here,
+   * so a drilled widget never runs a query that was saved.
+   */
+  TableData data( JsonNode dash, String widgetId, StudioParams given, JsonNode drill ) throws Exception {
+    StudioParams params = effectiveParams( dash, given );
+    period = Periods.context( dash, params, today );
+    JsonNode w = CommentAnchor.widget( dash, widgetId );
+    String type = w == null ? "" : Json.text( w, "type", "" );
+    if ( !Set.of( "analysis", "kpi", "report" ).contains( type ) ) {
+      throw new NotShown( "This widget has no data." );
+    }
+    boolean drilled = drill != null && drill.isArray() && drill.size() > 0;
+    if ( drilled ) {
+      // a step on a level a dashboard parameter is bound to keeps its member through that parameter, for this widget
+      // only; otherwise the parameter's own values would replace the step's filter
+      Map<String, List<StudioParams.Value>> kept = new HashMap<>();
+      for ( JsonNode step : drill ) {
+        String level = Json.text( step.path( "from" ), "level", "" );
+        for ( JsonNode b : w.path( "bindings" ) ) {
+          if ( level.equals( Json.text( b.path( "target" ), "level", "" ) ) ) {
+            kept.put( Json.text( b, "parameter", "" ), List.of( new StudioParams.Value( Json.text( step.path( "member" ), "u", "" ),
+              Json.text( step.path( "member" ), "c", "" ) ) ) );
+          }
+        }
+      }
+      Map<String, List<StudioParams.Value>> rest = new HashMap<>();
+      for ( JsonNode d : dash.path( "parameters" ) ) {
+        String name = Json.text( d, "name", "" );
+        if ( params.has( name ) ) {
+          rest.put( name, params.get( name ) );
+        }
+      }
+      params = StudioParams.none().with( kept ).with( rest ); // the step's member first
+
+    }
+    String path = Json.text( w, "path", null );
+    JsonNode snap = dash.path( "exec" ).path( "widgets" ).path( widgetId );
+    String inlineKind = path == null && w.path( "query" ).isObject() ? Json.text( w.path( "query" ), "kind", "" ) : "";
+    if ( path == null && inlineKind.isEmpty() ) {
+      throw new NotShown( "No document chosen for this widget." );
+    }
+    if ( drilled && !"analysis".equals( type ) ) {
+      throw new NotShown( "This widget can't be drilled into." );
+    }
+    if ( "report".equals( inlineKind ) || "chart".equals( inlineKind ) ) {
+      if ( drilled ) {
+        throw new NotShown( "This widget can't be drilled into." );
+      }
+      try {
+        TableData t = "report".equals( inlineKind ) ? InlineWidgets.table( w, params, reports ) : InlineWidgets.modelChart( w, params, reports );
+        t.extras = null;
+        return t;
+      } catch ( InlineWidgets.Refused e ) {
+        throw new NotShown( e.getMessage() );
+      }
+    }
+    JsonNode file;
+    if ( "analysis".equals( inlineKind ) ) {
+      try {
+        JsonNode built = w;
+        if ( drilled ) {
+          ObjectNode copy = w.deepCopy();
+          ( (ObjectNode) copy.path( "query" ) ).set( "spec", EmbedDrill.apply( w.path( "query" ).path( "spec" ), drill ) );
+          built = copy;
+        }
+        ObjectNode checked = InlineWidgets.cubeChartFile( built, dash, cubes, today );
+        snap = checked.path( "exec" );
+        file = checked;
+      } catch ( InlineWidgets.Refused e ) {
+        throw new NotShown( e.getMessage() );
+      }
+    } else {
+      file = files.read( path );
+      if ( "analysis".equals( Json.text( file, "kind", "" ) ) ) {
+        if ( drilled ) {
+          file = EmbedDrill.apply( file, drill );
+        }
+        JsonNode built = rebuilt( w, file, dash );
+        if ( built == null && drilled ) {
+          throw new NotShown( "This widget can't be drilled into." );
+        }
+        snap = built == null ? snap : built;
+      } else if ( drilled ) {
+        throw new NotShown( "This widget can't be drilled into." );
+      }
+    }
+    boolean kpiTile = "kpi".equals( type ) && !w.path( "kpi" ).path( "measure" ).asText( "" ).isEmpty() && snap.isObject();
+    boolean timed = period != null && snap.path( "period" ).isObject();
+    JsonNode kpi = timed && snap.path( "period" ).path( "kpi" ).isObject() ? snap.path( "period" ).path( "kpi" ) : w.path( "kpi" );
+    if ( snap.isObject() ) {
+      ObjectNode copy = file.deepCopy();
+      copy.set( "exec", timed ? PeriodRun.apply( snap, period.current ) : snap );
+      if ( kpiTile ) {
+        copy.set( "rows", kpiRows( kpi ) );
+      }
+      file = copy;
+    }
+    if ( file.path( "exec" ).isObject() && !RelativeDates.of( file ).isEmpty() ) {
+      ObjectNode copy = file.deepCopy();
+      ( (ObjectNode) copy.path( "exec" ) ).put( RelativeDates.RUN_DATE, today.toString() );
+      file = copy;
+    }
+    TableData t = tables.run( "analysis".equals( type ) ? WidgetExtras.withBars( file, w ) : file, params );
+    if ( "analysis".equals( type ) ) {
+      WidgetExtras.trend( t, w );
+    }
+    if ( !inlineKind.isEmpty() ) {
+      t = InlineWidgets.capCube( t, w );
+    }
+    String override = Json.text( w, "viewOverride", null );
+    if ( override != null ) {
+      t.view = override;
+    }
+    return t;
+  }
+
   private static List<DashboardLayout.Placed> withoutPrompts( List<DashboardLayout.Placed> placed ) {
     List<DashboardLayout.Placed> out = new ArrayList<>();
     for ( DashboardLayout.Placed p : placed ) {
