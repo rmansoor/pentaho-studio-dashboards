@@ -29,6 +29,8 @@ import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.common.PluginTables;
 import org.pentaho.studio.mdx.CubeModel;
 import org.pentaho.studio.render.AlertRule;
+import org.pentaho.studio.render.ChartKernel;
+import org.pentaho.studio.render.PdfCharts;
 import org.pentaho.studio.render.RelativeDates;
 import org.pentaho.studio.render.PdfText;
 import org.pentaho.studio.render.StudioParams;
@@ -258,6 +260,8 @@ public class DashboardRenderer {
     doc.addCreator( "Pentaho Analytics Studio" );
     doc.open();
     canvas = writer.getDirectContent();
+    // studio-common's chart kernel (CWBA-805), with this plugin's pdf-chart-* limits
+    ChartKernel.configure( SystemResource.SETTINGS );
     String themeId = Json.text( dash, "theme", "light" );
     // the administrator's list is read only for a dashboard that uses a brand theme
     theme = BrandThemes.forPdf( themeId, BrandThemes.BUILT_IN.containsKey( themeId ) ? Json.MAPPER.createArrayNode() : brandThemes.get() );
