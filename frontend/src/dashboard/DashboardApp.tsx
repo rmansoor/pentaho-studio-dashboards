@@ -43,6 +43,9 @@ import {
   ArrowRightLeft,
   Sparkles,
   LayoutTemplate,
+  Tv,
+  Maximize,
+  LogOut,
   History,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -98,6 +101,10 @@ import type { ParamSource, ScheduleParamDef } from '@studio/common/lib/schedule'
 import { dashboardExec, withInsightUnits } from './exec';
 import { dashboardTexts as t } from '../i18n/dashboard';
 import { withNode } from './withNode';
+import { BUILT_IN_THEMES, resolveTheme, themesApi } from './themes';
+import { BrandThemesDialog } from './BrandThemesDialog';
+import { KioskDialog } from './KioskDialog';
+import { kioskFromHash, useKiosk, type KioskOptions } from './kiosk';
 import { VersionHistory, versionAuthor, versionDate, versionsKey } from './VersionHistory';
 import type { SavedVersion } from './versions';
 
@@ -106,6 +113,8 @@ const DATA_WIDGETS = new Set(['analysis', 'kpi', 'report']);
 
 export function DashboardApp({ path, mode }: { path: string | null; mode: 'edit' | 'view' }) {
   const file = useFileDocument<DashboardSpec>('dashboard', path, migrateDashboard);
+  // a kiosk address (CWBA-166): read once, as the page opens
+  const [kiosk] = useState<KioskOptions | null>(() => kioskFromHash(window.location.hash));
   useEffect(() => {
     if (!path && !file.doc.value) file.doc.replace(newDashboard());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -113,7 +122,7 @@ export function DashboardApp({ path, mode }: { path: string | null; mode: 'edit'
   if (file.loading) return <div className="flex h-full items-center justify-center"><Spinner label={t('app.opening')} /></div>;
   if (file.loadError) return <ErrorBox error={file.loadError} />;
   if (!file.doc.value) return null;
-  return <Board file={file} spec={file.doc.value} initialMode={path ? mode : 'edit'} />;
+  return <Board file={file} spec={file.doc.value} initialMode={path ? (kiosk ? 'view' : mode) : 'edit'} kiosk={path ? kiosk : null} />;
 }
 
 type FileDoc = ReturnType<typeof useFileDocument<DashboardSpec>>;
@@ -156,7 +165,7 @@ const ADD: { type: AddType & WidgetType; icon: React.ReactNode; w: number; h: nu
   { type: 'container', icon: <PanelsTopLeft size={15} />, w: 12, h: 8 },
 ];
 
-function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: DashboardSpec; initialMode: 'edit' | 'view'; previewOf?: PreviewOf }) {
+function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: FileDoc; spec: DashboardSpec; initialMode: 'edit' | 'view'; previewOf?: PreviewOf; kiosk?: KioskOptions | null }) {
   // where widgets report when their data was fetched (CWBA-143)
   const [freshnessStore] = useState(createFreshnessStore);
   const set = file.doc.set;
@@ -209,6 +218,11 @@ function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: Da
   const qc = useQueryClient();
   const { width, containerRef, mounted } = useContainerWidth();
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  // brand themes (CWBA-166): the administrator's list, and the theme this dashboard shows
+  const brand = useQuery({ queryKey: ['brand-themes'], queryFn: themesApi.list, staleTime: 300_000, retry: false });
+  const look = resolveTheme(String(spec.theme), brand.data?.themes);
+  const [brandOpen, setBrandOpen] = useState(false);
+  const [kioskOpen, setKioskOpen] = useState(false);
   // version history (CWBA-163): the list, an old version being looked at, and a restore waiting to be saved
   const [historyOpen, setHistoryOpen] = useState(false);
   const [preview, setPreview] = useState<{ version: SavedVersion; spec: DashboardSpec } | null>(null);
@@ -362,6 +376,8 @@ function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: Da
   // pages as tabs (CWBA-150): the one in the address bar, else the first
   const [pageChoice, setPageChoice] = useState<string | null>(() => pageFromHash(window.location.hash, spec));
   const pageId = (spec.pages.find((p) => p.id === pageChoice) ?? spec.pages[0]).id;
+  // kiosk mode (CWBA-166): pages in turn, data refreshed, session kept alive
+  useKiosk(kiosk, spec.pages.map((p) => p.id), pageId, setPageChoice, refreshAll);
   useEffect(() => {
     const hash = withPageInHash(window.location.hash, pageId, spec.pages[0].id);
     if (hash !== window.location.hash && !(hash === '' && window.location.hash === '#')) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${hash}`);
@@ -547,8 +563,8 @@ function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: Da
 
   return (
     <FreshnessContext.Provider value={freshnessStore}>
-    <div className={cx('flex h-full flex-col', spec.theme !== 'light' && `theme-${spec.theme}`)} style={{ background: 'var(--color-canvas)' }}>
-      <AppHeader kind="dashboard" title={spec.title} onTitle={previewOf ? undefined : (t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={previewOf ? undefined : setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
+    <div data-dashboard-theme={String(spec.theme)} className={cx('flex h-full flex-col', look.className, kiosk && 'kiosk')} style={{ background: 'var(--color-canvas)', ...look.style }}>
+      {!kiosk && <AppHeader kind="dashboard" title={spec.title} onTitle={previewOf ? undefined : (t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={previewOf ? undefined : setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
         onSchedule={previewOf ? undefined : () => setScheduleOpen(true)}
         right={
           <>
@@ -556,6 +572,7 @@ function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: Da
             {file.path && !previewOf && <IconButton label={t('history.button')} active={historyOpen} onClick={() => setHistoryOpen(true)}><History size={16} /></IconButton>}
             <IconButton label={copied ? t('header.linkCopied') : t('header.copyLink')} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
             {assistantStatus.data?.ask && !previewOf && <IconButton label={t('header.ask')} active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
+            {file.path && !previewOf && <IconButton label={t('kiosk.button')} onClick={() => setKioskOpen(true)}><Tv size={16} /></IconButton>}
             <IconButton label={t('header.refreshAll')} onClick={refreshAll}><RefreshCw size={16} /></IconButton>
           </>
         }
@@ -602,10 +619,24 @@ function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: Da
             <IconButton label={t('header.parameters')} onClick={() => setParamsOpen(true)}><Variable size={17} /></IconButton>
             {!spec.time && <IconButton label={t('header.addPeriod')} onClick={addPeriod}><CalendarRange size={17} /></IconButton>}
             <IconButton label={t('header.importXdash')} onClick={() => setImportOpen(true)}><FileInput size={17} /></IconButton>
-            <Menu items={(['light', 'dark', 'slate', 'ocean'] as const).map((th) => ({ label: t(`header.themes.${th}`), checked: spec.theme === th, onSelect: () => set((s) => ({ ...s, theme: th })) }))} trigger={<IconButton label={t('header.theme')}><Palette size={17} /></IconButton>} />
+            <Menu
+              items={[
+                ...BUILT_IN_THEMES.map((th) => ({ label: t(`header.themes.${th}`), checked: spec.theme === th, onSelect: () => set((s) => ({ ...s, theme: th })) })),
+                ...(brand.data?.themes.length ? [{ separator: true }, { label: t('brand.heading'), disabled: true }] : []),
+                ...(brand.data?.themes ?? []).map((th) => ({ label: th.name, checked: spec.theme === th.id, onSelect: () => set((s) => ({ ...s, theme: th.id })) })),
+                ...(brand.data?.admin ? [{ separator: true }, { label: t('brand.manage'), onSelect: () => setBrandOpen(true) }] : []),
+              ]}
+              trigger={<IconButton label={t('header.theme')}><Palette size={17} /></IconButton>}
+            />
           </>
         )}
-      </AppHeader>
+      </AppHeader>}
+      {look.theme?.logo && (
+        <div className="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-4 py-1.5">
+          <img src={look.theme.logo} alt={t('brand.logoAlt', { name: look.theme.name })} className={cx('max-w-[200px] object-contain', kiosk ? 'h-12' : 'h-8')} />
+          {kiosk && <span className="truncate text-2xl font-semibold text-ink">{interpolateTitle(spec.title, params)}</span>}
+        </div>
+      )}
 
       {previewOf && (
         <div role="status" className="no-print flex flex-wrap items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-sm text-ink">
@@ -615,7 +646,7 @@ function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: Da
           <Button size="sm" variant="primary" onClick={previewOf.onRestore}><RotateCcw size={14} /> {t('history.restore')}</Button>
         </div>
       )}
-      {time && (
+      {time && !kiosk && (
         <TimeBar
           time={time}
           value={params[time.parameter]}
@@ -626,12 +657,12 @@ function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: Da
           onRemove={() => set((s) => ({ ...s, time: undefined }))}
         />
       )}
-      {back && !edit && (
+      {back && !edit && !kiosk && (
         <nav aria-label={t('back.label')} className="no-print border-b border-line bg-surface px-4 py-1 text-xs">
           <a className="text-accent hover:underline" href={back.href} onClick={(e) => { e.preventDefault(); go(back.href); }}>{t('back.link', { title: back.title })}</a>
         </nav>
       )}
-      <FilterBar
+      {!kiosk && <FilterBar
         // a what-if value always shows, at its default when unset (CWBA-148); clearing it goes back to the default
         params={withScenarioDefaults(time ? Object.fromEntries(Object.entries(params).filter(([k]) => k !== time.parameter)) : params, spec)}
         parameters={spec.parameters}
@@ -644,11 +675,11 @@ function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: Da
           setSources({});
           setPending({});
         }}
-      />
+      />}
       {edit && <SettingsRestoreBar />}
-      {onButton && pendingNames.length > 0 && <ApplyBar count={pendingNames.length} onApply={applyPending} onReset={() => setPending({})} />}
+      {onButton && !kiosk && pendingNames.length > 0 && <ApplyBar count={pendingNames.length} onApply={applyPending} onReset={() => setPending({})} />}
 
-      {(spec.pages.length > 1 || edit) && (
+      {(spec.pages.length > 1 || edit) && !kiosk && (
         <div className="no-print flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-3">
           {/* Only the page tabs are in the tablist; the page actions sit beside it (CWBA-750: aria-required-children). */}
           <div role="tablist" aria-label={t('pages.label')} className="flex items-center gap-1">
@@ -916,6 +947,11 @@ function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: Da
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onOpenDashboard={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title={t('files.open')} initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <SourceLoadDialog open={sourceLoadOpen} onClose={() => setSourceLoadOpen(false)} freshness={spec.freshness} onSave={(freshness) => set((s) => ({ ...s, freshness }))} />
+      {kiosk && <KioskControls pages={spec.pages} pageId={pageId} />}
+      {file.path && <KioskDialog open={kioskOpen} onClose={() => setKioskOpen(false)} path={file.path} pages={spec.pages.length} refreshSeconds={spec.refresh?.seconds} />}
+      {brand.data?.admin && (
+        <BrandThemesDialog open={brandOpen} onClose={() => setBrandOpen(false)} themes={brand.data.themes} onSaved={(themes) => qc.setQueryData(['brand-themes'], { ...brand.data, themes })} />
+      )}
       {file.path && !previewOf && (
         <VersionHistory
           open={historyOpen}
@@ -942,6 +978,49 @@ function ApplyBar({ count, onApply, onReset }: { count: number; onApply: () => v
       <span className="text-accent-strong">{t('applyBar.text', { count })}</span>
       <Button size="sm" variant="ghost" className="ml-auto" onClick={onReset}>{t('applyBar.reset')}</Button>
       <Button size="sm" variant="primary" onClick={onApply}>{t('applyBar.apply')}</Button>
+    </div>
+  );
+}
+
+/**
+ * On a kiosk screen (CWBA-166): which page shows, and, for a few seconds after the mouse moves, buttons for full
+ * screen (browsers allow it only after a click) and for leaving the kiosk.
+ */
+function KioskControls({ pages, pageId }: { pages: DashboardSpec['pages']; pageId: string }) {
+  const [awake, setAwake] = useState(true);
+  useEffect(() => {
+    let timer = window.setTimeout(() => setAwake(false), 4000);
+    const wake = () => {
+      setAwake(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setAwake(false), 4000);
+    };
+    window.addEventListener('mousemove', wake);
+    window.addEventListener('keydown', wake);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('mousemove', wake);
+      window.removeEventListener('keydown', wake);
+    };
+  }, []);
+  const index = pages.findIndex((p) => p.id === pageId);
+  const leave = () => {
+    const hs = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    for (const k of ['kiosk', 'cycle', 'refresh']) hs.delete(k);
+    window.location.hash = hs.toString();
+    window.location.reload();
+  };
+  return (
+    <div className={cx('no-print pointer-events-none fixed inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3', !awake && 'cursor-none')}>
+      <div className={cx('pointer-events-auto flex gap-2 transition-opacity', awake ? 'opacity-100' : 'opacity-0')}>
+        <Button size="sm" onClick={() => void document.documentElement.requestFullscreen?.().catch(() => {})}><Maximize size={14} /> {t('kiosk.fullScreen')}</Button>
+        <Button size="sm" onClick={leave}><LogOut size={14} /> {t('kiosk.leave')}</Button>
+      </div>
+      {pages.length > 1 && (
+        <div data-testid="kiosk-page" className="rounded-full bg-surface/90 px-3 py-1 text-sm text-ink-soft shadow">
+          {t('kiosk.page', { page: pages[index]?.title ?? '', n: index + 1, count: pages.length })}
+        </div>
+      )}
     </div>
   );
 }
