@@ -149,8 +149,8 @@ final class BrandThemes {
   }
 
   /** What the PDF takes from a dashboard's theme. */
-  record Pdf( Color accent, boolean serif, byte[] logo, String name ) {
-    static final Pdf DEFAULT = new Pdf( color( BUILT_IN.get( "light" ) ), false, null, "light" );
+  record Pdf( Color accent, boolean serif, byte[] logo, String name, List<Color> chart ) {
+    static final Pdf DEFAULT = new Pdf( color( BUILT_IN.get( "light" ) ), false, null, "light", List.of() );
   }
 
   /** The dashboard's theme for the PDF: a brand theme from the list, a built-in one, or the light theme. */
@@ -159,7 +159,7 @@ final class BrandThemes {
       return Pdf.DEFAULT;
     }
     if ( BUILT_IN.containsKey( id ) ) {
-      return new Pdf( color( BUILT_IN.get( id ) ), false, null, id );
+      return new Pdf( color( BUILT_IN.get( id ) ), false, null, id, List.of() );
     }
     for ( JsonNode t : themes ) {
       if ( id.equals( t.path( "id" ).asText() ) ) {
@@ -172,8 +172,15 @@ final class BrandThemes {
             LOG.warn( "Brand theme " + id + ": " + e.getMessage() );
           }
         }
+        // its chart series colours (CWBA-796), checked again: the file may have been edited by hand
+        List<Color> chart = new ArrayList<>();
+        for ( JsonNode c : t.path( "chart" ) ) {
+          if ( chart.size() < 12 && HEX.matcher( c.asText( "" ) ).matches() ) {
+            chart.add( color( c.asText() ) );
+          }
+        }
         return new Pdf( color( t.path( "colors" ).path( "accent" ).asText( BUILT_IN.get( "light" ) ) ),
-          font.equals( "Georgia" ) || font.equals( "Times New Roman" ), logo, id );
+          font.equals( "Georgia" ) || font.equals( "Times New Roman" ), logo, id, List.copyOf( chart ) );
       }
     }
     return Pdf.DEFAULT; // a theme that was taken away: as the page shows it
