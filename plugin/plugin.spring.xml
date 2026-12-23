@@ -56,6 +56,8 @@
   <bean class="org.pentaho.studio.dashboards.MetricsResource"/>
   <!-- smart alerts (CWBA-158) -->
   <bean class="org.pentaho.studio.dashboards.AlertsResource"/>
+  <!-- CWBA-715: dashboards shown in another site with a short-lived signed token (see EmbedResource) -->
+  <bean class="org.pentaho.studio.dashboards.EmbedResource"/>
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
   <bean id="xboard.backgroundExecution" class="org.pentaho.studio.dashboards.DashboardBackgroundAction" scope="prototype"/>

@@ -118,6 +118,7 @@ import { alertable, useAlertsMe } from './alerts';
 import { widgetsTexts as tw } from '../i18n/widgets';
 import { KioskDialog } from './KioskDialog';
 import { kioskFromHash, useKiosk, type KioskOptions } from './kiosk';
+import { EmbedSitesButton, EmbedSitesIcon } from './EmbedSites';
 import { ChartExtrasDialog } from './ChartExtrasDialog';
 import { TableExtrasDialog } from './TableExtrasDialog';
 import { VersionHistory, versionAuthor, versionDate, versionsKey } from './VersionHistory';
@@ -690,6 +691,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
             <IconButton label={copied ? t('header.linkCopied') : t('header.copyLink')} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
             {assistantStatus.data?.ask && !previewOf && !rolePreview && <IconButton label={t('header.ask')} active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
             {file.path && !previewOf && <IconButton label={t('kiosk.button')} onClick={() => setKioskOpen(true)}><Tv size={16} /></IconButton>}
+            {!previewOf && !rolePreview && <EmbedSitesButton render={(open) => <IconButton label={t('embedSites.button')} onClick={open}><EmbedSitesIcon size={16} /></IconButton>} />}
             <IconButton label={t('header.refreshAll')} onClick={refreshAll}><RefreshCw size={16} /></IconButton>
           </>
         }

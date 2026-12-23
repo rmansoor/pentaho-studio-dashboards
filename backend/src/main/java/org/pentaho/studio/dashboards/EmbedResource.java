@@ -1,0 +1,724 @@
+package org.pentaho.studio.dashboards;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.pentaho.platform.api.engine.IPentahoSession;
+import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
+import org.pentaho.platform.api.repository2.unified.RepositoryFile;
+import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
+import org.pentaho.platform.engine.core.system.PentahoSystem;
+import org.pentaho.platform.engine.security.SecurityHelper;
+import org.pentaho.studio.render.StudioParams;
+import org.pentaho.studio.util.Json;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Paths;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.LongSupplier;
+import java.util.regex.Pattern;
+
+/**
+ * CWBA-715: a dashboard shown in another site, with a short-lived signed token instead of the user's session.
+ *
+ * <ol>
+ * <li>The host site opens {@code embed/authorize?path&origin&nonce} in a popup. The user, signed in, sees which
+ * dashboard and which site, and clicks Allow. The popup posts a launch token (one use, {@link EmbedTokens#LAUNCH_MS})
+ * with the nonce to its opener, only if the opener is that site ({@code postMessage}'s exact target origin).</li>
+ * <li>The host site frames {@code embed/view} and posts the launch token into it. The view takes it only from its
+ * parent frame and exchanges it at {@code embed/session} for a view token, which it renews at {@code embed/refresh}
+ * and uses at {@code embed/dashboard} to get the dashboard as the server renders it for that user.</li>
+ * </ol>
+ *
+ * <p>Only {@code authorize}, {@code status}, {@code revoke} and {@code keys/rotate} need a sign-in. The other six addresses answer
+ * without a session (the platform's embed chain); each checks the token on every request and runs as its user, so a
+ * token never shows more than that user may see. Every check, every time: the feature is on, the host site is still
+ * listed, the token is signed by a key in force, of the right type, not expired and not past the absolute cap, the
+ * user didn't revoke it and is still enabled, the dashboard is the same file and the user can still read it.</p>
+ *
+ * <p>The {@code X-Helix-Embed-Parent} header (the origin of the frame's parent, as the browser gave it to the view's
+ * script) must be the token's site. It's a consistency check, not a security boundary: whoever holds a token can set
+ * it. The protections are the exact target origin of the popup's message, the short single-use launch token, the
+ * site bound into the signed token, and frame-ancestors.</p>
+ */
+@Path( "/studio-dashboards/api/embed" )
+public class EmbedResource {
+  static final Log AUDIT = LogFactory.getLog( "helix.audit.studio-dashboards.embed" );
+  private static final Log LOG = LogFactory.getLog( EmbedResource.class );
+
+  static final String MINUTES_SETTING = "embed-token-minutes";
+  static final String MAX_HOURS_SETTING = "embed-token-max-hours";
+  static final int MAX_MINUTES = 60;
+  static final int DEFAULT_MAX_HOURS = 8;
+  static final int MAX_HOURS = 24;
+  static final String TOKEN_HEADER = "X-Helix-Embed";
+  static final String PARENT_HEADER = "X-Helix-Embed-Parent";
+  static final String REFUSED = "This embedded dashboard has expired or isn't allowed here. Open it again from the site.";
+  private static final Pattern NONCE = Pattern.compile( "[A-Za-z0-9_-]{16,128}" );
+
+  /** What the resource needs from the server; replaceable in tests. */
+  interface Platform {
+    /** The signed-in user, or null. */
+    String user();
+
+    boolean admin();
+
+    /** View token lifetime in minutes; 0 when embedding in other sites is off. */
+    int minutes();
+
+    int maxHours();
+
+    /** The sites an administrator lets embed dashboards (embed-host-origins). */
+    List<String> origins();
+
+    /** This server's own origin, from its fully qualified URL; null when unknown. */
+    String serverOrigin();
+
+    /** The .xboard at this path as the signed-in user reads it: {id, title}, or null. */
+    String[] file( String path );
+
+    /** Whether the user can still read this dashboard and it's still the same file. */
+    boolean canRead( String user, String path, String fileId );
+
+    /** Whether the user exists and is enabled. */
+    boolean enabled( String user );
+
+    /** The dashboard as the server renders it for the user, with its default parameters. */
+    byte[] render( String user, String path, String fileId ) throws Exception;
+
+    /** One of the view's files (app.js, app.css), or null. */
+    String asset( String name );
+  }
+
+  /** A reply: status, content type, body (String or byte[]) and headers. */
+  static final class Reply {
+    final int status;
+    final String type;
+    final Object body;
+    final Map<String, String> headers = new LinkedHashMap<>();
+
+    Reply( int status, String type, Object body ) {
+      this.status = status;
+      this.type = type;
+      this.body = body;
+      headers.put( "Cache-Control", "no-store" );
+      headers.put( "Referrer-Policy", "no-referrer" );
+      headers.put( "X-Content-Type-Options", "nosniff" );
+    }
+
+    Reply header( String name, String value ) {
+      headers.put( name, value );
+      return this;
+    }
+
+    static Reply json( int status, Object value ) {
+      return new Reply( status, MediaType.APPLICATION_JSON, Json.MAPPER.valueToTree( value ).toString() );
+    }
+
+    static Reply error( int status, String message ) {
+      return json( status, Map.of( "error", message ) );
+    }
+
+    String text() {
+      return body instanceof byte[] ? new String( (byte[]) body, StandardCharsets.UTF_8 ) : String.valueOf( body );
+    }
+
+    Response build() {
+      Response.ResponseBuilder b = Response.status( status ).type( type ).entity( body );
+      headers.forEach( b::header );
+      return b.build();
+    }
+  }
+
+  private static volatile EmbedState sharedState;
+  private static volatile EmbedKeys sharedKeys;
+
+  private final Platform p;
+  private final EmbedState state;
+  private final EmbedKeys keys;
+  private final LongSupplier clock;
+
+  public EmbedResource() {
+    this( new ServerPlatform(), shared(), sharedKeys(), System::currentTimeMillis );
+  }
+
+  EmbedResource( Platform p, EmbedState state, EmbedKeys keys, LongSupplier clock ) {
+    this.p = p;
+    this.state = state;
+    this.keys = keys;
+    this.clock = clock;
+  }
+
+  private static EmbedState shared() {
+    if ( sharedState == null ) {
+      synchronized ( EmbedResource.class ) {
+        if ( sharedState == null ) {
+          sharedState = new EmbedState( System::currentTimeMillis, EmbedState.Limits.DEFAULTS,
+            () -> Paths.get( PentahoSystem.getApplicationContext().getSolutionPath( SettingsFile.DIR + "/" + EmbedState.REVOCATIONS ) ) );
+        }
+      }
+    }
+    return sharedState;
+  }
+
+  private static EmbedKeys sharedKeys() {
+    if ( sharedKeys == null ) {
+      synchronized ( EmbedResource.class ) {
+        if ( sharedKeys == null ) {
+          sharedKeys = new EmbedKeys();
+        }
+      }
+    }
+    return sharedKeys;
+  }
+
+  // ======== JAX-RS
+
+  @GET
+  @Path( "/authorize" )
+  public Response authorize( @QueryParam( "path" ) String path, @QueryParam( "origin" ) String origin, @QueryParam( "nonce" ) String nonce ) {
+    return authorizeReply( path, origin, nonce ).build();
+  }
+
+  @POST
+  @Path( "/authorize" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  public Response consent( String body ) {
+    return consentReply( body ).build();
+  }
+
+  @GET
+  @Path( "/view" )
+  public Response view() {
+    return viewReply().build();
+  }
+
+  @GET
+  @Path( "/app.js" )
+  public Response script() {
+    return assetReply( "app.js", "text/javascript; charset=utf-8" ).build();
+  }
+
+  @GET
+  @Path( "/app.css" )
+  public Response style() {
+    return assetReply( "app.css", "text/css; charset=utf-8" ).build();
+  }
+
+  @POST
+  @Path( "/session" )
+  public Response session( @HeaderParam( TOKEN_HEADER ) String token, @HeaderParam( PARENT_HEADER ) String parent,
+                           @HeaderParam( "Origin" ) String origin, @HeaderParam( "Sec-Fetch-Site" ) String site ) {
+    return sessionReply( token, parent, origin, site ).build();
+  }
+
+  @POST
+  @Path( "/refresh" )
+  public Response refresh( @HeaderParam( TOKEN_HEADER ) String token, @HeaderParam( PARENT_HEADER ) String parent,
+                           @HeaderParam( "Origin" ) String origin, @HeaderParam( "Sec-Fetch-Site" ) String site ) {
+    return refreshReply( token, parent, origin, site ).build();
+  }
+
+  @POST
+  @Path( "/dashboard" )
+  public Response dashboard( @HeaderParam( TOKEN_HEADER ) String token, @HeaderParam( PARENT_HEADER ) String parent,
+                             @HeaderParam( "Origin" ) String origin, @HeaderParam( "Sec-Fetch-Site" ) String site ) {
+    return dashboardReply( token, parent, origin, site ).build();
+  }
+
+  @GET
+  @Path( "/status" )
+  public Response status() {
+    return statusReply().build();
+  }
+
+  @POST
+  @Path( "/revoke" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  public Response revoke( String body ) {
+    return revokeReply( body ).build();
+  }
+
+  @POST
+  @Path( "/keys/rotate" )
+  public Response rotate() {
+    return rotateReply().build();
+  }
+
+  // ======== signed in: consent, revoke, rotate
+
+  Reply authorizeReply( String path, String origin, String nonce ) {
+    String user = p.user();
+    if ( user == null ) {
+      return page( 401, "Sign in first", "<p>Sign in to Pentaho, then open this again from the site.</p>", null );
+    }
+    if ( p.minutes() <= 0 ) {
+      return page( 404, "Embedding is off", "<p>This server doesn't let other sites show its dashboards.</p>", null );
+    }
+    String site = allowedOrigin( origin );
+    if ( site == null ) {
+      audit( "refused", user, null, origin, "site not listed" );
+      return page( 403, "Site not allowed", "<p>This site may not show dashboards from this server. An administrator can add it to "
+        + "<code>embed-host-origins</code>.</p>", null );
+    }
+    if ( nonce == null || !NONCE.matcher( nonce ).matches() ) {
+      return page( 400, "Something is missing", "<p>The site didn't send what this page needs. Open it again from the site.</p>", null );
+    }
+    String[] file = path != null && path.toLowerCase( Locale.ROOT ).endsWith( ".xboard" ) ? p.file( path ) : null;
+    if ( file == null ) {
+      return page( 404, "Dashboard not found", "<p>The dashboard doesn't exist or isn't shared with you.</p>", null );
+    }
+    String consent = state.newConsent( new EmbedState.Consent( user, path, file[ 0 ], site, nonce, clock.getAsLong() + EmbedState.CONSENT_MS ) );
+    String scriptNonce = EmbedTokens.newId();
+    int hours = p.maxHours();
+    String body = "<p>The site <strong>" + html( site ) + "</strong> wants to show the dashboard <strong>" + html( file[ 1 ] )
+      + "</strong>.</p><p>It will show what you can see, as you, for up to " + hours + ( hours == 1 ? " hour" : " hours" )
+      + ". It can't change anything. You can stop every site that shows your dashboards from Studio Dashboards at any time.</p>"
+      + "<p class=\"actions\"><button id=\"allow\" type=\"button\">Allow</button> <button id=\"deny\" type=\"button\">Don't allow</button></p>"
+      + "<p id=\"status\" role=\"status\"></p>"
+      + "<script type=\"application/json\" id=\"data\">" + jsonForScript( Json.MAPPER.createObjectNode().put( "consent", consent ) ) + "</script>"
+      + "<script nonce=\"" + scriptNonce + "\">" + CONSENT_SCRIPT + "</script>";
+    return page( 200, "Show this dashboard on another site?", body, scriptNonce );
+  }
+
+  Reply consentReply( String body ) {
+    String user = p.user();
+    if ( user == null ) {
+      return Reply.error( 401, "Sign in first" );
+    }
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Reply.error( 400, "Send {consent, allow}" );
+    }
+    EmbedState.Consent c = state.takeConsent( Json.text( in, "consent", null ), user );
+    if ( c == null ) {
+      return Reply.error( 400, "This page has expired. Open it again from the site." );
+    }
+    if ( !in.path( "allow" ).asBoolean( false ) ) {
+      audit( "declined", user, null, c.origin, null );
+      return Reply.json( 200, Map.of( "denied", true, "nonce", c.nonce, "origin", c.origin ) );
+    }
+    if ( p.minutes() <= 0 || allowedOrigin( c.origin ) == null || !p.canRead( user, c.path, c.fileId ) ) {
+      audit( "refused", user, null, c.origin, "changed since the consent was shown" );
+      return Reply.error( 403, "This can't be allowed any more. Open it again from the site." );
+    }
+    if ( !state.mint( user ) ) {
+      audit( "refused", user, null, c.origin, "too many tokens this hour" );
+      return Reply.error( 429, "You've allowed many embeddings this hour. Try again later." );
+    }
+    EmbedKeys.Ring ring = keys.ring();
+    if ( ring == null ) {
+      return Reply.error( 503, "Embedding isn't available right now. An administrator can see why in the server log." );
+    }
+    long now = clock.getAsLong();
+    String sid = EmbedTokens.newId();
+    if ( !state.live( user, sid, now + EmbedTokens.LAUNCH_MS ) ) {
+      audit( "refused", user, null, c.origin, "too many live embeddings" );
+      return Reply.error( 429, "Too many sites show your dashboards right now. Stop some, or wait for them to end." );
+    }
+    EmbedTokens.Claims claims = new EmbedTokens.Claims( ring.current.kid, EmbedTokens.LAUNCH, user, c.path, c.fileId, c.origin, now,
+      now + EmbedTokens.LAUNCH_MS, EmbedTokens.newId(), sid, now );
+    audit( "issued", user, claims, c.origin, null );
+    return Reply.json( 200, Map.of( "token", EmbedTokens.sign( ring.current, claims ), "nonce", c.nonce, "origin", c.origin ) );
+  }
+
+  /** For the signed-in user: whether other sites may show dashboards, which, and for how long at most. */
+  Reply statusReply() {
+    if ( p.user() == null ) {
+      return Reply.error( 401, "Sign in first" );
+    }
+    List<String> origins = p.origins();
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put( "enabled", p.minutes() > 0 && !origins.isEmpty() );
+    out.put( "origins", p.minutes() > 0 ? origins : List.of() );
+    out.put( "hours", p.maxHours() );
+    return Reply.json( 200, out );
+  }
+
+  Reply revokeReply( String body ) {
+    String user = p.user();
+    if ( user == null ) {
+      return Reply.error( 401, "Sign in first" );
+    }
+    String whose = user;
+    try {
+      String named = body == null || body.isBlank() ? "" : Json.text( Json.parse( body ), "user", "" );
+      if ( !named.isEmpty() && !named.equals( user ) ) {
+        if ( !p.admin() ) {
+          return Reply.error( 403, "Only administrators can stop another user's embeddings" );
+        }
+        whose = named;
+      }
+    } catch ( RuntimeException e ) {
+      return Reply.error( 400, "Send {} or {user}" );
+    }
+    try {
+      state.revokeAll( whose );
+    } catch ( IOException e ) {
+      LOG.error( "Studio Dashboards: embeddings of " + whose + " couldn't be stopped: " + e.getMessage() );
+      return Reply.error( 500, "The embeddings couldn't be stopped. An administrator can see why in the server log." );
+    }
+    AUDIT.info( "embed revoked-all user=" + whose + " by=" + user );
+    return Reply.json( 200, Map.of( "revoked", whose ) );
+  }
+
+  Reply rotateReply() {
+    String user = p.user();
+    if ( user == null || !p.admin() ) {
+      return Reply.error( 403, "Only administrators can rotate the embed signing key" );
+    }
+    EmbedKeys.Ring r = keys.rotate();
+    if ( r == null ) {
+      return Reply.error( 500, "The key couldn't be rotated. The server log says why." );
+    }
+    AUDIT.info( "embed key-rotated kid=" + r.current.kid + " by=" + user );
+    return Reply.json( 200, Map.of( "kid", r.current.kid ) );
+  }
+
+  // ======== no session: the view and its token
+
+  Reply viewReply() {
+    if ( p.minutes() <= 0 ) {
+      return Reply.error( 404, "Not found" );
+    }
+    List<String> origins = p.origins();
+    String ancestors = origins.isEmpty() ? "'none'" : String.join( " ", origins );
+    String html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,"
+      + "initial-scale=1\"><title>Dashboard</title><link rel=\"stylesheet\" href=\"app.css\"></head><body>"
+      + "<main id=\"helix-embed\" aria-busy=\"true\"><p class=\"status\" role=\"status\">Loading…</p></main>"
+      + "<script src=\"app.js\"></script></body></html>";
+    return new Reply( 200, "text/html; charset=utf-8", html )
+      .header( "Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; "
+        + "object-src blob:; frame-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors " + ancestors );
+  }
+
+  Reply assetReply( String name, String type ) {
+    if ( p.minutes() <= 0 ) {
+      return Reply.error( 404, "Not found" );
+    }
+    String text = p.asset( name );
+    return text == null ? Reply.error( 404, "Not found" ) : new Reply( 200, type, text );
+  }
+
+  Reply sessionReply( String token, String parent, String origin, String site ) {
+    EmbedTokens.Claims c;
+    try {
+      c = check( token, EmbedTokens.LAUNCH, parent, origin, site );
+      if ( !state.useLaunch( c.jti, c.exp ) ) {
+        throw new EmbedTokens.Refused( "launch token used again" );
+      }
+    } catch ( EmbedTokens.Refused e ) {
+      return refused( e, token );
+    }
+    return viewToken( c, "exchanged" );
+  }
+
+  Reply refreshReply( String token, String parent, String origin, String site ) {
+    EmbedTokens.Claims c;
+    try {
+      c = check( token, EmbedTokens.VIEW, parent, origin, site );
+    } catch ( EmbedTokens.Refused e ) {
+      return refused( e, token );
+    }
+    return viewToken( c, "refreshed" );
+  }
+
+  Reply dashboardReply( String token, String parent, String origin, String site ) {
+    EmbedTokens.Claims c;
+    try {
+      c = check( token, EmbedTokens.VIEW, parent, origin, site );
+    } catch ( EmbedTokens.Refused e ) {
+      return refused( e, token );
+    }
+    byte[] pdf = state.cached( c.sub, c.sid );
+    if ( pdf == null ) {
+      String busy = state.startRender( c.sub, c.sid );
+      if ( busy != null ) {
+        audit( "throttled", c.sub, c, c.origin, busy );
+        return Reply.error( 429, "The dashboard was just updated. Try again in a minute." ).header( "Retry-After", "60" );
+      }
+      try {
+        pdf = p.render( c.sub, c.path, c.fileId );
+        state.cache( c.sub, c.sid, pdf );
+      } catch ( Exception e ) {
+        LOG.warn( "Studio Dashboards: an embedded dashboard couldn't be rendered: " + e.getClass().getSimpleName() );
+        return Reply.error( 500, "The dashboard couldn't be shown." );
+      } finally {
+        state.done( c.sub );
+      }
+      audit( "rendered", c.sub, c, c.origin, null );
+    }
+    return new Reply( 200, "application/pdf", pdf ).header( "Content-Disposition", "inline; filename=\"dashboard.pdf\"" );
+  }
+
+  private Reply viewToken( EmbedTokens.Claims c, String event ) {
+    EmbedKeys.Ring ring = keys.ring();
+    if ( ring == null ) {
+      return Reply.error( 401, REFUSED );
+    }
+    long now = clock.getAsLong();
+    long exp = Math.min( now + Math.min( p.minutes(), MAX_MINUTES ) * 60_000L, c.auth + cap() );
+    if ( exp - now < EmbedTokens.SKEW_MS ) {
+      audit( "refused", c.sub, c, c.origin, "past the absolute limit" );
+      return Reply.error( 401, REFUSED );
+    }
+    if ( !state.live( c.sub, c.sid, exp ) ) {
+      audit( "refused", c.sub, c, c.origin, "too many live embeddings" );
+      return Reply.error( 429, "Too many sites show this user's dashboards right now." );
+    }
+    EmbedTokens.Claims v = new EmbedTokens.Claims( ring.current.kid, EmbedTokens.VIEW, c.sub, c.path, c.fileId, c.origin, now, exp,
+      EmbedTokens.newId(), c.sid, c.auth );
+    audit( event, c.sub, v, c.origin, null );
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put( "token", EmbedTokens.sign( ring.current, v ) );
+    out.put( "expiresIn", ( exp - now ) / 1000 );
+    out.put( "title", title( c.path ) );
+    out.put( "origin", c.origin );
+    return Reply.json( 200, out );
+  }
+
+  /** Every check of a token-carrying request; the claims, or why not (for the audit log only). */
+  EmbedTokens.Claims check( String token, String typ, String parent, String origin, String site ) throws EmbedTokens.Refused {
+    if ( p.minutes() <= 0 ) {
+      throw new EmbedTokens.Refused( "embedding is off" );
+    }
+    String own = p.serverOrigin();
+    if ( own == null || origin == null || !own.equalsIgnoreCase( origin.trim() ) ) {
+      throw new EmbedTokens.Refused( "not from this server's own embed page" );
+    }
+    if ( site != null && !site.isBlank() && !"same-origin".equalsIgnoreCase( site.trim() ) ) {
+      throw new EmbedTokens.Refused( "not a same-origin request" );
+    }
+    EmbedTokens.Claims c = EmbedTokens.verify( token, typ, keys.ring(), clock.getAsLong(), cap() );
+    if ( parent == null || !c.origin.equals( parent.trim().toLowerCase( Locale.ROOT ) ) ) {
+      throw new EmbedTokens.Refused( "framed by another site" );
+    }
+    if ( !p.origins().contains( c.origin ) ) {
+      throw new EmbedTokens.Refused( "site no longer listed" );
+    }
+    if ( state.revoked( c.sub, c.auth ) ) {
+      throw new EmbedTokens.Refused( "revoked" );
+    }
+    if ( !p.enabled( c.sub ) ) {
+      throw new EmbedTokens.Refused( "user disabled or gone" );
+    }
+    if ( !p.canRead( c.sub, c.path, c.fileId ) ) {
+      throw new EmbedTokens.Refused( "dashboard moved, replaced or no longer shared" );
+    }
+    return c;
+  }
+
+  private Reply refused( EmbedTokens.Refused e, String token ) {
+    AUDIT.info( "embed refused reason=\"" + e.reason + "\"" + ( token == null ? " token=none" : "" ) );
+    return Reply.error( 401, REFUSED );
+  }
+
+  private long cap() {
+    int h = p.maxHours();
+    return Math.max( 1, Math.min( MAX_HOURS, h <= 0 ? DEFAULT_MAX_HOURS : h ) ) * 3_600_000L;
+  }
+
+  private String allowedOrigin( String origin ) {
+    if ( origin == null ) {
+      return null;
+    }
+    List<String> parsed = EmbedHosts.origins( origin );
+    return parsed.size() == 1 && p.origins().contains( parsed.get( 0 ) ) ? parsed.get( 0 ) : null;
+  }
+
+  private static void audit( String event, String user, EmbedTokens.Claims c, String origin, String reason ) {
+    AUDIT.info( "embed " + event + " user=" + user + ( c == null ? "" : " jti=" + c.jtiPrefix() + " path=" + c.path ) + " origin=" + origin
+      + ( reason == null ? "" : " reason=\"" + reason + "\"" ) );
+  }
+
+  private static String title( String path ) {
+    String name = path.substring( path.lastIndexOf( '/' ) + 1 );
+    return name.toLowerCase( Locale.ROOT ).endsWith( ".xboard" ) ? name.substring( 0, name.length() - 7 ) : name;
+  }
+
+  // ======== pages
+
+  static final String CONSENT_SCRIPT = "(function(){var d=JSON.parse(document.getElementById('data').textContent);"
+    + "var s=document.getElementById('status');var bs=[document.getElementById('allow'),document.getElementById('deny')];"
+    + "function answer(allow){bs.forEach(function(b){b.disabled=true;});s.textContent='One moment…';"
+    + "var target=new URL('authorize',location.href).href;"
+    + "fetch('../../../../api/csrf/token?url='+encodeURIComponent(target),{credentials:'same-origin'}).then(function(r){"
+    + "var h={'Content-Type':'application/json'};var n=r.headers.get('X-CSRF-HEADER'),t=r.headers.get('X-CSRF-TOKEN');if(r.ok&&n&&t){h[n]=t;}"
+    + "return fetch('authorize',{method:'POST',credentials:'same-origin',headers:h,body:JSON.stringify({consent:d.consent,allow:allow})});"
+    + "}).then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});}).then(function(x){"
+    + "if(!x.ok){s.textContent=x.j.error||'This could not be allowed.';return;}"
+    + "if(!window.opener){s.textContent='Open this again from the site.';return;}"
+    + "window.opener.postMessage(x.j.denied?{type:'helix-embed-denied',nonce:x.j.nonce}:{type:'helix-embed-launch',token:x.j.token,nonce:x.j.nonce},x.j.origin);"
+    + "s.textContent=x.j.denied?'Not allowed. You can close this window.':'Allowed. You can close this window.';window.close();"
+    + "}).catch(function(){s.textContent='This could not be allowed. Try again.';bs.forEach(function(b){b.disabled=false;});});}"
+    + "bs[0].addEventListener('click',function(){answer(true);});bs[1].addEventListener('click',function(){answer(false);});})();";
+
+  static final String CONSENT_STYLE = "body{font:15px/1.5 system-ui,sans-serif;color:#1f2933;max-width:34rem;margin:2.5rem auto;padding:0 1rem}"
+    + "h1{font-size:1.25rem}code{font-size:.9em}.actions{margin-top:1.5rem}button{font:inherit;padding:.45rem 1rem;border-radius:6px;"
+    + "border:1px solid #8a94a6;background:#fff;cursor:pointer}#allow{background:#1d4ed8;border-color:#1d4ed8;color:#fff}"
+    + "button:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}";
+
+  /** A page of the consent flow: never framed, no other site's resources, scripts only with this page's nonce. */
+  static Reply page( int status, String title, String body, String scriptNonce ) {
+    String styleNonce = EmbedTokens.newId();
+    String html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,"
+      + "initial-scale=1\"><title>" + html( title ) + "</title><style nonce=\"" + styleNonce + "\">" + CONSENT_STYLE + "</style></head><body><h1>"
+      + html( title ) + "</h1>" + body + "</body></html>";
+    return new Reply( status, "text/html; charset=utf-8", html )
+      .header( "Content-Security-Policy", "default-src 'none'; style-src 'nonce-" + styleNonce + "'; script-src "
+        + ( scriptNonce == null ? "'none'" : "'nonce-" + scriptNonce + "'" ) + "; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+        + "frame-ancestors 'none'" )
+      .header( "X-Frame-Options", "DENY" );
+  }
+
+  static String html( String s ) {
+    StringBuilder b = new StringBuilder();
+    for ( char ch : String.valueOf( s ).toCharArray() ) {
+      switch ( ch ) {
+        case '<': b.append( "&lt;" ); break;
+        case '>': b.append( "&gt;" ); break;
+        case '&': b.append( "&amp;" ); break;
+        case '"': b.append( "&quot;" ); break;
+        case '\'': b.append( "&#39;" ); break;
+        default: b.append( ch );
+      }
+    }
+    return b.toString();
+  }
+
+  /** JSON safe inside a script element: no "&lt;/script", no HTML comments. */
+  static String jsonForScript( JsonNode n ) {
+    return n.toString().replace( "<", "\\u003c" ).replace( ">", "\\u003e" ).replace( "&", "\\u0026" );
+  }
+
+  // ======== the server
+
+  static final class ServerPlatform implements Platform {
+    @Override
+    public String user() {
+      IPentahoSession s = PentahoSessionHolder.getSession();
+      return s == null || !s.isAuthenticated() ? null : s.getName();
+    }
+
+    @Override
+    public boolean admin() {
+      return LoadTimeQueries.isAdmin();
+    }
+
+    @Override
+    public int minutes() {
+      long v = QueryResource.longSetting( MINUTES_SETTING, 0 );
+      return (int) Math.max( 0, Math.min( MAX_MINUTES, v ) );
+    }
+
+    @Override
+    public int maxHours() {
+      long v = QueryResource.longSetting( MAX_HOURS_SETTING, DEFAULT_MAX_HOURS );
+      return (int) Math.max( 1, Math.min( MAX_HOURS, v ) );
+    }
+
+    @Override
+    public List<String> origins() {
+      return EmbedHosts.origins( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, EmbedHosts.SETTING, "" ) );
+    }
+
+    @Override
+    public String serverOrigin() {
+      try {
+        URI u = URI.create( PentahoSystem.getApplicationContext().getFullyQualifiedServerURL() );
+        if ( u.getScheme() == null || u.getHost() == null ) {
+          return null;
+        }
+        int port = u.getPort();
+        boolean dflt = port < 0 || ( "https".equals( u.getScheme() ) && port == 443 ) || ( "http".equals( u.getScheme() ) && port == 80 );
+        return ( u.getScheme() + "://" + u.getHost() + ( dflt ? "" : ":" + port ) ).toLowerCase( Locale.ROOT );
+      } catch ( RuntimeException e ) {
+        return null;
+      }
+    }
+
+    @Override
+    public String[] file( String path ) {
+      try {
+        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+        RepositoryFile f = repo.getFile( path );
+        return f == null || f.isFolder() ? null : new String[] { String.valueOf( f.getId() ), title( f.getName() ) };
+      } catch ( RuntimeException e ) {
+        return null;
+      }
+    }
+
+    @Override
+    public boolean canRead( String user, String path, String fileId ) {
+      try {
+        return SecurityHelper.getInstance().runAsUser( user, () -> {
+          String[] f = file( path );
+          return f != null && f[ 0 ].equals( fileId );
+        } );
+      } catch ( Exception e ) {
+        return false;
+      }
+    }
+
+    @Override
+    public boolean enabled( String user ) {
+      try {
+        return SecurityHelper.getInstance().runAsSystem( () -> {
+          org.springframework.security.core.userdetails.UserDetailsService users =
+            PentahoSystem.get( org.springframework.security.core.userdetails.UserDetailsService.class );
+          if ( users == null ) {
+            return false;
+          }
+          org.springframework.security.core.userdetails.UserDetails d = users.loadUserByUsername( user );
+          return d != null && d.isEnabled() && d.isAccountNonLocked() && d.isAccountNonExpired();
+        } );
+      } catch ( Exception e ) {
+        return false;
+      }
+    }
+
+    @Override
+    public byte[] render( String user, String path, String fileId ) throws Exception {
+      return SecurityHelper.getInstance().runAsUser( user, () -> {
+        String[] f = file( path );
+        if ( f == null || !f[ 0 ].equals( fileId ) ) {
+          throw new SecurityException( "not readable" );
+        }
+        JsonNode dash = DashboardRenderer.readRepositoryJson( path );
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        new DashboardRenderer().pdf( dash, StudioParams.none(), out );
+        return out.toByteArray();
+      } );
+    }
+
+    @Override
+    public String asset( String name ) {
+      if ( !"app.js".equals( name ) && !"app.css".equals( name ) ) {
+        return null;
+      }
+      try ( InputStream in = EmbedResource.class.getResourceAsStream( "embed/" + name ) ) {
+        return in == null ? null : new String( in.readAllBytes(), StandardCharsets.UTF_8 );
+      } catch ( IOException e ) {
+        return null;
+      }
+    }
+  }
+}
