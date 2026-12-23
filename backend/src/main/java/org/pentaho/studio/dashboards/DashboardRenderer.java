@@ -406,6 +406,7 @@ public class DashboardRenderer {
             try {
               TableData t = "report".equals( inlineKind ) ? InlineWidgets.table( w, params, reports ) : InlineWidgets.modelChart( w, params, reports );
               t.colors = seriesColors( dash );
+              t.extras = WidgetExtras.chart( w, dash, params );
               drawInline( cell, t, width, height, soft );
             } catch ( InlineWidgets.Refused e ) {
               cell.addElement( PdfText.paragraph( e.getMessage(), soft ) );
@@ -456,8 +457,13 @@ public class DashboardRenderer {
           if ( dataAsOf == null ) {
             dataAsOf = new Date();
           }
-          TableData t = tables.run( file, params );
+          // the widget's data bars and trend column, and its chart's forecast, references and events (CWBA-795)
+          TableData t = tables.run( "analysis".equals( type ) ? WidgetExtras.withBars( file, w ) : file, params );
           t.colors = seriesColors( dash );
+          if ( "analysis".equals( type ) ) {
+            WidgetExtras.trend( t, w );
+            t.extras = WidgetExtras.chart( w, dash, params );
+          }
           if ( notice != null ) {
             cell.addElement( PdfText.paragraph( notice, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, TableRenderer.INK ) ) );
             oldRows.add( name( w, file ) );
