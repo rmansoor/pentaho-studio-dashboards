@@ -15,6 +15,8 @@ JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null || true)}"
 export JAVA_HOME
 
 if [[ "${SKIP_BACKEND:-0}" != "1" ]]; then
+  # The PDF chart kernel (CWBA-165) goes into the backend jar, so it is built first.
+  (cd "$ROOT/frontend" && node scripts/build-chart-kernel.mjs)
   (cd "$ROOT/backend" && mvn -q -B ${MVN_SETTINGS:+-s "$MVN_SETTINGS"} -Dpentaho.lib="$PENTAHO_LIB" \
     -Dpentaho.version="$PENTAHO_VERSION" -Djackson.version="$JACKSON_VERSION" -Dstudio-common.version="$COMMON_VERSION" package)
 fi
@@ -28,7 +30,7 @@ fi
 
 OUT="$ROOT/dist/studio-dashboards"
 rm -rf "$OUT" && mkdir -p "$OUT/lib" "$OUT/resources/web"
-cp "$ROOT/plugin/plugin.xml" "$ROOT/plugin/plugin.spring.xml" "$ROOT/plugin/settings.xml" "$OUT/"
+cp "$ROOT/plugin/plugin.xml" "$ROOT/plugin/plugin.spring.xml" "$ROOT/plugin/settings.xml" "$ROOT/plugin/NOTICE" "$OUT/"
 # The New menu labels (overlay resource bundle: content/studio-dashboards/resources/messages[_<lang>].properties, CWBA-54)
 cp "$ROOT"/plugin/resources/messages*.properties "$OUT/resources/"
 cp "$ROOT/backend/target/studio-dashboards-backend.jar" "$COMMON_JAR" "$OUT/lib/"
