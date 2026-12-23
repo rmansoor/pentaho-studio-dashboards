@@ -4,6 +4,7 @@ import { CONTEXT, getJson, isRefusal, postJson, send } from '@studio/common/lib/
 import { displaySpec, layoutReport, newReport } from '@studio/common/report/reportModel';
 import type { AnalysisSpec, CellSetJson, CubeMeta, CubeRef, DashboardWidget, InlineQuery, MetaModel, MetaQueryResult, ModelRef, ReportColumn, ReportFilter, ReportSpec } from '@studio/common/lib/types';
 import { cubeStarter } from './starter';
+import { withPreview } from './preview';
 import { en, buildersTexts as t } from '../i18n/builders';
 
 /**
@@ -73,13 +74,13 @@ export const builderApi = {
    * Runs a table built in the dashboard (CWBA-300). The server checks the definition against the model as this user
    * reads it, builds the query itself and caps the rows (500 for a preview, 5,000 for a table).
    */
-  table: (body: { query: InlineQuery; filters?: ReportFilter[]; preview?: boolean }, signal?: AbortSignal) => postJson<TableResult>(TABLE, body, signal),
+  table: (body: { query: InlineQuery; filters?: ReportFilter[]; preview?: boolean }, signal?: AbortSignal) => postJson<TableResult>(TABLE, withPreview(body), signal),
   /**
    * Runs one query of a chart or pivot built in the dashboard (CWBA-303). The server checks the definition against
    * the cube as this user reads it, that the MDX reads that cube, and caps the cells (1,000 for a chart, 5,000 for a
    * pivot table).
    */
-  chart: (body: { query: InlineQuery; mdx: string }, signal?: AbortSignal) => postJson<CellSetJson>(CHART, body, signal),
+  chart: (body: { query: InlineQuery; mdx: string }, signal?: AbortSignal) => postJson<CellSetJson>(CHART, withPreview(body), signal),
   saveSettings: async (onlyCertified: boolean) => {
     const res = await send('PUT', SETTINGS, { body: JSON.stringify({ onlyCertified }), headers: { 'Content-Type': 'application/json' } });
     if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? t('errors.savingFailed', { status: res.status }));

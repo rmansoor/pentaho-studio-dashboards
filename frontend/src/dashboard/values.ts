@@ -1,6 +1,8 @@
 import { getJson, metaApi, olapApi, pluginApi } from '@studio/common/lib/api';
 import type { ParamValue, PromptSource } from '@studio/common/lib/types';
 import { narrowedMembersMdx, sameValue, type Narrowing } from './cascade';
+import { levelMembers, previewColumnValues } from './lookups';
+import { previewState } from './preview';
 
 /** Values fetched for a filter at a time; more than this and the list asks the user to search. */
 export const PAGE = 500;
@@ -35,7 +37,7 @@ export async function fetchPromptValues(src: PromptSource, narrowing: Narrowing,
       const rows = (await olapApi.query(src.catalog, mdx, signal)).rows;
       return { values: rows.slice(0, limit).map((r) => ({ u: r[0].u, c: r[0].c })), truncated: rows.length > limit };
     }
-    const r = await olapApi.members(src.catalog, src.cube, src.level, needle || undefined, limit);
+    const r = await levelMembers(src.catalog, src.cube, src.level, needle || undefined, limit, signal);
     return { values: r.members.map((m) => ({ u: m.u, c: m.c })), truncated: r.truncated };
   }
   if (narrowing.kind === 'meta') {
@@ -56,6 +58,11 @@ export async function fetchPromptValues(src: PromptSource, narrowing: Narrowing,
     };
     const rows = (await metaApi.query(body, signal)).rows.filter((r) => r[0] !== null && r[0] !== undefined);
     return { values: rows.slice(0, limit).map((r) => ({ u: String(r[0]), c: String(r[0]) })), truncated: rows.length > limit };
+  }
+  // in a preview as role (CWBA-164) the list is a query run as the role, not the values endpoint (run as you)
+  if (previewState()) {
+    const r = await previewColumnValues(src.domain, src.model, src.column, needle || undefined, limit, signal);
+    return { values: r.values.map((v) => ({ u: String(v), c: String(v) })), truncated: r.truncated };
   }
   // not narrowed: the values endpoint searches on the server (meta/values?search=, on Studio Reporting's main)
   const r = await getJson<{ values: (string | number)[]; truncated: boolean }>(

@@ -11,6 +11,7 @@ import jakarta.ws.rs.core.StreamingOutput;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.util.Json;
 import org.springframework.security.core.context.SecurityContext;
@@ -128,8 +129,18 @@ public class QueryResource {
     } catch ( Json.BadRequest e ) {
       return Json.error( 400, e.getMessage() );
     }
-    IPentahoSession session = PentahoSessionHolder.getSession();
-    SecurityContext security = SecurityContextHolder.getContext();
+    // CWBA-164: an administrator's preview as role runs every query as a stand-in user with only that role
+    Preview.Identity preview;
+    try {
+      JsonNode in = Json.parse( body );
+      preview = Preview.identity( Json.text( in, "previewRole", "" ), Json.text( in, "previewPath", "" ), Preview.PLATFORM );
+    } catch ( Preview.Refused e ) {
+      return Json.error( e.status, e.getMessage() );
+    } catch ( RuntimeException e ) {
+      preview = null; // the batch answers a body it can't read
+    }
+    IPentahoSession session = preview != null ? preview.session : PentahoSessionHolder.getSession();
+    SecurityContext security = preview != null ? preview.security : SecurityContextHolder.getContext();
     ResultCache results = cache();
     StreamingOutput stream = out -> batch.run( pool(), PluginQueries::run, task -> () -> {
       // pool threads are ours: set the caller's context for this task, and clear it after

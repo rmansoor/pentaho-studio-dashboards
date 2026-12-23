@@ -6,6 +6,7 @@ import { buildPivot } from '@studio/common/lib/pivot';
 import { newReport } from '@studio/common/report/reportModel';
 import type { AnalysisSpec, CellSetJson, ModelChartSpec, OlapMember, ReportFilter, ReportSpec } from '@studio/common/lib/types';
 import { isNumeric } from './tableSpec';
+import { withPreview } from './preview';
 
 /**
  * Charts on a metadata model or dataset (CWBA-305). The server builds and runs the grouped query (CWBA-304, with the
@@ -21,7 +22,7 @@ type Measure = ModelChartSpec['measures'][number];
 type Dimension = ModelChartSpec['dimensions'][number];
 
 export const modelChartApi = {
-  run: (body: { query: { kind: 'chart'; spec: ModelChartSpec }; filters?: ReportFilter[] }, signal?: AbortSignal) => postJson<CellSetJson>(MODEL_CHART, body, signal),
+  run: (body: { query: { kind: 'chart'; spec: ModelChartSpec }; filters?: ReportFilter[] }, signal?: AbortSignal) => postJson<CellSetJson>(MODEL_CHART, withPreview(body), signal),
 };
 
 /** A measure's key, as the server names it in the cell set and sorts take it. */
