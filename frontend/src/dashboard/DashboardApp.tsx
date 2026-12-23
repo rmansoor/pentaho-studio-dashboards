@@ -645,7 +645,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
             {/* a hidden title shows greyed with a badge, not as part of the text (CWBA-785, DB2) */}
             <span className={cx(handle, 'flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold', !w.showTitle && 'text-ink-faint', edit && 'cursor-move')}>
               <span className="min-w-0 truncate">{w.showTitle && !edit ? interpolateTitle(w.title, params) : w.title}</span>
-              {!w.showTitle && <span className="shrink-0 rounded bg-sunken px-1.5 py-px text-[11px] font-medium text-ink-soft" title={t('widgetMenu.titleHidden', { title: w.title })}>{t('widgetMenu.hiddenBadge')}</span>}
+              {!w.showTitle && <span className="shrink-0 rounded bg-sunken px-1.5 py-px text-xs font-medium text-ink-soft" title={t('widgetMenu.titleHidden', { title: w.title })}>{t('widgetMenu.hiddenBadge')}</span>}
             </span>
             {DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} />}
             {alertsOn && alertWidgets.has(w.id) && <span role="img" aria-label={tw('alerts.bell', { widget: w.title })} title={tw('alerts.bell', { widget: w.title })} className="text-ink-faint"><Bell size={13} /></span>}
