@@ -93,7 +93,11 @@ test('a keyboard-only edit session moves, resizes and annotates a widget, and it
   await page.keyboard.press('Enter');
   const item = page.getByRole('menuitem', { name: 'Annotations…' });
   await expect(item).toBeVisible();
-  for (let i = 0; i < 20 && !(await item.evaluate((el) => el === document.activeElement || el.contains(document.activeElement))); i++) await page.keyboard.press('ArrowDown');
+  // arrow down to it, giving the menu time to take focus (on a slow machine 20 quick presses could all miss)
+  const focused = () => item.evaluate((el) => el === document.activeElement || el.contains(document.activeElement));
+  await expect
+    .poll(async () => (await focused()) || (await page.keyboard.press('ArrowDown'), false), { timeout: 10_000, intervals: [100] })
+    .toBe(true);
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Annotations: Sales by region' });
   await expect(dialog).toBeVisible();
