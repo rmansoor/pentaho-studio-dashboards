@@ -29,7 +29,6 @@ import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.common.PluginTables;
 import org.pentaho.studio.mdx.CubeModel;
 import org.pentaho.studio.render.AlertRule;
-import org.pentaho.studio.render.ChartImages;
 import org.pentaho.studio.render.RelativeDates;
 import org.pentaho.studio.render.PdfText;
 import org.pentaho.studio.render.StudioParams;
@@ -115,6 +114,8 @@ public class DashboardRenderer {
   java.util.function.Supplier<ArrayNode> brandThemes = () -> BrandThemes.read( BrandThemes.SETTINGS );
   /** This run's theme: the accent of titles and tiles, the heading font and the logo (CWBA-166). */
   private BrandThemes.Pdf theme = BrandThemes.Pdf.DEFAULT;
+  /** Where the charts are drawn (as templates the cells place), once the PDF has started. */
+  private com.lowagie.text.pdf.PdfContentByte canvas;
   /** The day periods count back from when the dashboard has no "as of" date; replaceable in tests. */
   LocalDate today = LocalDate.now();
   /** The widgets whose rows may not match the screen, by title, once the PDF is made (CWBA-446). */
@@ -142,19 +143,26 @@ public class DashboardRenderer {
     this.cubes = once( cubes );
   }
 
-  /** A built table or model chart in the PDF: a chart image where the view draws one, else the table's first rows. */
-  private void drawInline( PdfPCell cell, TableData t, float width, float height, Font soft ) throws Exception {
-    if ( t.labelColumns > 0 && ChartImages.supports( t.view ) ) {
-      byte[] png = ChartImages.png( t, Math.round( width ), Math.round( height ) );
-      if ( png != null ) {
-        Image img = Image.getInstance( png );
-        img.scaleToFit( width, height );
+  /** A built table or model chart in the PDF: the chart as the browser draws it (CWBA-165), else the table's first rows. */
+  private void drawInline( PdfPCell cell, JsonNode w, TableData t, float width, float height, Font soft ) throws Exception {
+    if ( t.labelColumns > 0 && PdfCharts.draws( t.view ) ) {
+      if ( !hasData( t ) ) {
+        cell.addElement( PdfText.paragraph( "No data.", soft ) );
+        return;
+      }
+      JsonNode spec = w.path( "query" ).path( "spec" );
+      JsonNode measures = spec.path( "measures" );
+      Image img = PdfCharts.image( canvas, t, spec.path( "options" ), null, spec,
+        c -> { // a model chart's measure may be added up when it's a sum or a count (aggAdds in modelChart.ts)
+          String agg = Json.text( measures.path( c - t.labelColumns ), "agg", "SUM" );
+          return "SUM".equals( agg ) || "COUNT".equals( agg );
+        }, width, height );
+      if ( img != null ) {
         img.setAlignment( Element.ALIGN_CENTER );
         cell.addElement( img );
         return;
       }
-      cell.addElement( PdfText.paragraph( "No data.", soft ) );
-      return;
+      cell.addElement( PdfText.paragraph( TABLE_INSTEAD, soft ) );
     }
     // a built table keeps its formats, colour rules and data bars (CWBA-351)
     cell.addElement( t instanceof InlineTableData inline ? InlineTablePdf.table( inline, MAX_TABLE_ROWS, 7 ) : TableRenderer.table( t, MAX_TABLE_ROWS, 7 ) );
@@ -249,6 +257,7 @@ public class DashboardRenderer {
     doc.addTitle( title );
     doc.addCreator( "Pentaho Analytics Studio" );
     doc.open();
+    canvas = writer.getDirectContent();
     String themeId = Json.text( dash, "theme", "light" );
     // the administrator's list is read only for a dashboard that uses a brand theme
     theme = BrandThemes.forPdf( themeId, BrandThemes.BUILT_IN.containsKey( themeId ) ? Json.MAPPER.createArrayNode() : brandThemes.get() );
@@ -405,13 +414,13 @@ public class DashboardRenderer {
             }
             try {
               TableData t = "report".equals( inlineKind ) ? InlineWidgets.table( w, params, reports ) : InlineWidgets.modelChart( w, params, reports );
-              if ( "chart".equals( inlineKind ) && t.labelColumns > 0 && !ChartImages.supports( t.view ) && ModelTablePivot.wanted( w ) ) {
+              if ( "chart".equals( inlineKind ) && t.labelColumns > 0 && !PdfCharts.draws( t.view ) && ModelTablePivot.wanted( w ) ) {
                 // a model chart shown as a table, with the widget's trend and data bars: laid out as on screen (CWBA-798)
                 t.pivot = ModelTablePivot.layout( t, w.path( "query" ).path( "spec" ), w );
               }
               t.colors = seriesColors( dash );
               t.extras = WidgetExtras.chart( w, dash, params );
-              drawInline( cell, t, width, height, soft );
+              drawInline( cell, w, t, width, height, soft );
             } catch ( InlineWidgets.Refused e ) {
               cell.addElement( PdfText.paragraph( e.getMessage(), soft ) );
             }
@@ -473,7 +482,7 @@ public class DashboardRenderer {
             oldRows.add( name( w, file ) );
           }
           // a number or a chart shows neither the table's totals nor its layout
-          if ( t.notice != null && "analysis".equals( type ) && !ChartImages.supports( override( w, t ) ) ) {
+          if ( t.notice != null && "analysis".equals( type ) && !PdfCharts.draws( override( w, t ) ) ) {
             cell.addElement( PdfText.paragraph( t.notice, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, TableRenderer.INK ) ) );
             incomplete.add( name( w, file ) );
           }
@@ -504,7 +513,7 @@ public class DashboardRenderer {
               k.put( "compare", "previous" ).put( "compareLabel", period.compareLabel() );
               kpi = k;
             } else if ( olap ) {
-              boolean chart = "analysis".equals( type ) && ChartImages.supports( override( w, t ) );
+              boolean chart = "analysis".equals( type ) && PdfCharts.draws( override( w, t ) );
               t = PeriodRun.merge( t, was, period.compareShort(), snap.path( "period" ).path( "onRows" ).asBoolean( false ), !chart );
             } else {
               totals = PeriodRun.reportTotals( source, t, was, period.compareShort() );
@@ -514,26 +523,35 @@ public class DashboardRenderer {
           if ( override != null ) {
             t.view = override;
           }
-          t.view = chartView( t );
           if ( kpiTile ) {
             cell.addElement( KpiTile.render( t, kpi, width ) );
           } else if ( "kpi".equals( type ) ) {
             cell.addElement( kpiTiles( t, addsRows( t ) ? additiveColumns( file ) : Set.of() ) );
-          } else if ( "analysis".equals( type ) && ChartImages.supports( t.view ) ) {
-            byte[] png = ChartImages.png( t, Math.round( width ), Math.round( height ) );
-            if ( png != null ) {
-              Image img = Image.getInstance( png );
-              img.scaleToFit( width, height );
-              img.setAlignment( Element.ALIGN_CENTER );
-              cell.addElement( img );
-            } else {
-              cell.addElement( PdfText.paragraph( "No data.", soft ) );
-            }
           } else {
-            if ( "analysis".equals( type ) && !"table".equals( t.view ) ) {
-              cell.addElement( PdfText.paragraph( "This chart type is shown as a table in PDFs.", soft ) );
+            boolean drawn = false;
+            if ( "analysis".equals( type ) && PdfCharts.draws( t.view ) ) {
+              if ( !hasData( t ) ) {
+                cell.addElement( PdfText.paragraph( "No data.", soft ) );
+                drawn = true;
+              } else {
+                // the charts that add values up need to know which measures may be (CWBA-417): ask the cube only for them
+                Set<String> additive = SUMS.contains( t.view ) ? additiveColumns( file ) : null;
+                TableData shown = t;
+                Image img = PdfCharts.image( canvas, t, file.path( "options" ), file.path( "measures" ), null,
+                  additive == null ? null : c -> additive.contains( columnKey( shown, c ) ), width, height );
+                if ( img != null ) {
+                  img.setAlignment( Element.ALIGN_CENTER );
+                  cell.addElement( img );
+                  drawn = true;
+                }
+              }
             }
-            cell.addElement( TableRenderer.table( t, MAX_TABLE_ROWS, 7, width ) );
+            if ( !drawn ) {
+              if ( "analysis".equals( type ) && !"table".equals( t.view ) ) {
+                cell.addElement( PdfText.paragraph( TABLE_INSTEAD, soft ) );
+              }
+              cell.addElement( TableRenderer.table( t, MAX_TABLE_ROWS, 7, width ) );
+            }
           }
           if ( !totals.isEmpty() ) {
             Paragraph p = PdfText.paragraph( String.join( "  ·  ", totals ), soft );
@@ -629,19 +647,13 @@ public class DashboardRenderer {
     }
   }
 
-  /**
-   * The chart type a PDF draws. A line or area through a single point draws nothing on the server's chart (the browser
-   * shows a dot), which is common under a short dashboard period ("quarter to date" by quarter), so it becomes columns.
-   */
-  static String chartView( TableData t ) {
-    if ( !List.of( "line", "area", "stackedArea" ).contains( String.valueOf( t.view ) ) ) {
-      return t.view;
-    }
-    int points = 0;
-    for ( TableData.Row r : t.rows ) {
-      points += r.kind == TableData.RowKind.DATA ? 1 : 0;
-    }
-    return points < 2 ? "column" : t.view;
+  /** A chart that can't be drawn says so above its table. */
+  static final String TABLE_INSTEAD = "This chart is shown as a table in this PDF.";
+  /** The chart types that add a measure's values up (needsSums in chart.ts). */
+  private static final Set<String> SUMS = Set.of( "pctColumn", "pctBar", "waterfall" );
+
+  private static boolean hasData( TableData t ) {
+    return t.rows.stream().anyMatch( r -> r.kind == TableData.RowKind.DATA );
   }
 
   /** The chart type the widget shows: its own override, else the document's. */

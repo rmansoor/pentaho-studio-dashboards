@@ -6,7 +6,6 @@ import com.lowagie.text.pdf.PdfDictionary;
 import com.lowagie.text.pdf.PdfName;
 import com.lowagie.text.pdf.PdfReader;
 import org.junit.jupiter.api.Test;
-import org.pentaho.studio.render.ChartImages;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.render.TableData;
 import org.pentaho.studio.util.Json;
@@ -162,7 +161,7 @@ class BrandThemesTest {
     assertEquals( 2, drawn.size() );
     assertEquals( brand, drawn.get( 0 ).colors );
     // the chart is drawn in them
-    assertEquals( brand.get( 0 ), ChartImages.chart( drawn.get( 0 ) ).getCategoryPlot().getRenderer().getSeriesPaint( 0 ) );
+    assertEquals( PdfCharts.hex( brand.get( 0 ) ), PdfCharts.input( drawn.get( 0 ), null, null, null, null, 400, 240 ).path( "options" ).path( "colors" ).get( 0 ).asText() );
     // a palette the dashboard picks wins: Okabe–Ito
     assertEquals( new Color( 0x0072B2 ), drawn.get( 1 ).colors.get( 0 ) );
   }
