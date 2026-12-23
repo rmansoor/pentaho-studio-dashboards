@@ -11,6 +11,7 @@ import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, MetaQuery
 import type { PivotHeaderCell } from '@studio/common/lib/pivot';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
+import { cachedAtOf } from './batch';
 import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, valueText, type ParamState } from './params';
 import { MAX_SELECTED, selectionValue, toggleValue } from './select';
 import { applyDrill, cellDetails, drillCrumbs, nextLevel, reportAggregates, reportDetailSpec, type DrillStep } from './drill';
@@ -190,7 +191,7 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   const pointer = useRef({ x: 0, y: 0 });
   useRefetchOn(refreshKey, res.refetch);
   useRefetchOn(refreshKey, compareExtra ? cmp.refetch : noop);
-  useReportFreshness(widget.id, res.updatedAt);
+  useReportFreshness(widget.id, res.updatedAt, (res as { cachedAt?: number }).cachedAt);
   // kept stable, so a re-render doesn't redraw the chart (and drop a brushed area)
   const fileOptions = file.data?.options;
   const options = useMemo(() => (fileOptions ? { ...fileOptions, legend: fileOptions.legend === 'right' ? ('bottom' as const) : fileOptions.legend } : undefined), [fileOptions]);
@@ -334,7 +335,7 @@ export function KpiWidget({ widget, params, refreshKey, time, compareParams }: W
   });
   useRefetchOn(refreshKey, q.refetch);
   useRefetchOn(refreshKey, builtCmp?.mdx ? cq.refetch : noop);
-  useReportFreshness(widget.id, q.dataUpdatedAt);
+  useReportFreshness(widget.id, q.dataUpdatedAt, cachedAtOf(q.data));
   const result = useMemo(() => {
     if (!q.data) return null;
     if (!timed || !time?.compare || kpi.compare === 'target') return kpiResult(rowsFromCellSet(q.data), kpi);
@@ -407,7 +408,7 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [details, setDetails] = useState<{ spec: ReportSpec; title: string; note?: string } | null>(null);
   useRefetchOn(refreshKey, res.refetch);
-  useReportFreshness(widget.id, res.updatedAt);
+  useReportFreshness(widget.id, res.updatedAt, cachedAtOf(res.data));
   if (!hasData(widget)) return <Centered>{t('widget.chooseReport')}</Centered>;
   if (inline && res.error && isNoAccess(res.error)) return <Centered>{noAccessText(res.error)}</Centered>;
   // a .prpt changed in Designer has no table to show here (CWBA-706)

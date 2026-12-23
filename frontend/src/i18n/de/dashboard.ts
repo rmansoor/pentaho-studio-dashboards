@@ -222,6 +222,8 @@ export const dashboard: Shape<typeof en> = {
     title: 'Daten abgerufen {time}',
     titleLoaded: 'Daten abgerufen {time}; Quelle geladen {loaded}',
     stale: 'Veraltet · {label}',
+    cached: '{label} · Cache',
+    cachedTitle: 'Aus dem Ergebnis-Cache des Servers; aktualisieren Sie das Widget, um die Abfrage erneut auszuführen',
     staleByLoad: '{title}: Die Quelle wurde vor {age} geladen, mehr als das Limit des Dashboards von {limit} min. Aktualisieren hilft erst, wenn die Quelle neu geladen wurde.',
     staleByFetch: '{title}: {age} alt, mehr als das Limit des Dashboards von {limit} min. Aktualisieren Sie das Widget für aktuelle Daten.',
   },

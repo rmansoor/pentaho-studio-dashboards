@@ -225,6 +225,8 @@ export const en = {
     title: 'Data fetched {time}',
     titleLoaded: 'Data fetched {time}; source loaded {loaded}',
     stale: 'Stale · {label}',
+    cached: '{label} · cached',
+    cachedTitle: "Served from the server's result cache; refresh the widget to run its query again",
     staleByLoad: '{title}: the source was loaded {age} ago, more than the dashboard’s {limit} min limit. Refreshing won’t help until the source is loaded again.',
     staleByFetch: '{title}: {age} old, more than the dashboard’s {limit} min limit. Refresh the widget for current data.',
   },
