@@ -39,6 +39,8 @@ import { useRefetchOn } from './refresh';
 import { hasData, inlineChartRunner, isNoAccess, useInlineTable, noAccessText } from './builder';
 import { CHART_POINTS, drawingSpec, orderedDimensions, useModelChart } from './modelChart';
 import { DatasetBadge } from './DatasetBadge';
+import { MetricBadge } from './MetricBadge';
+import { MetricUnavailable, metricIds, resolveMetrics, useMetrics } from './metrics';
 import { reportToXlsx } from '@studio/common/lib/xlsx';
 import { currentLocale } from '@studio/common/lib/i18n';
 import { widgetsTexts as t } from '../i18n/widgets';
@@ -86,9 +88,31 @@ function linkToggle(w: DashboardWidget, params: ParamState, setParam: WidgetProp
   setParam(w.linkParameter, cur.length === 1 && sameValue(cur[0], v) ? [] : [v], w.id);
 }
 
+/**
+ * The analysis with its metric measures' current formulas (CWBA-160). While the catalog loads there is no spec yet; a
+ * metric that's gone or that the reader can't see is an error ("metric not available"), never an old copy.
+ */
+function useResolvedMetrics<R extends { data?: AnalysisSpec; error: unknown; isLoading: boolean }>(read: R): R {
+  const needs = metricIds(read.data).length > 0;
+  const metrics = useMetrics(read.data?.catalog, read.data?.cube, needs);
+  return useMemo(() => {
+    if (!needs || !read.data) return read;
+    if (metrics.error) return { ...read, data: undefined, error: metrics.error };
+    if (!metrics.data) return { ...read, data: undefined, isLoading: true };
+    try {
+      return { ...read, data: resolveMetrics(read.data, metrics.data.metrics) };
+    } catch (e) {
+      return { ...read, data: undefined, error: e instanceof MetricUnavailable ? new Error(t('metrics.unavailable')) : e };
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needs, read.data, read.error, read.isLoading, metrics.data, metrics.error]);
+}
+
 /** The analysis file, its cube, and the dashboard filters that apply to the widget (ready once time-level members are in). */
 function useOlapWidget(own: DashboardWidget, params: ParamState, time?: DashboardTime, compareParams?: ParamState) {
-  const loaded = useWidgetSpec<AnalysisSpec>(own);
+  const read = useWidgetSpec<AnalysisSpec>(own);
+  // certified metrics (CWBA-160): each metric measure gets the catalog's current formula, as the reader sees it
+  const loaded = useResolvedMetrics(read);
   // what-if sliders (CWBA-148): their values go into the formulas that use them
   const scenario = scenarioKey(loaded.data, params);
   const data = useMemo(() => (loaded.data && scenario ? withScenario(loaded.data, params) : loaded.data), [loaded.data, scenario]);
@@ -298,7 +322,8 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   // what a screen reader is told about the drawing (CWBA-167)
   const summary = chartSummary(view, widget.title, model);
   return (
-    <div className="flex h-full flex-col" onMouseDownCapture={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}>
+    <div className="relative flex h-full flex-col" onMouseDownCapture={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}>
+      <MetricBadge spec={file.data} />
       {crumbs.length > 0 && (
         <nav aria-label={t('widget.drillPath')} className="flex shrink-0 flex-wrap items-center gap-0.5 px-1 pb-1 text-xs">
           {crumbs.map((c, i) => (
@@ -399,13 +424,13 @@ export function KpiWidget({ widget, params, refreshKey, time, compareParams }: W
   if (built && 'problem' in built) return <Centered>{built.problem}</Centered>;
   if (q.error || cq.error) return <ErrorBox error={q.error ?? cq.error} />;
   if (!result) return <Centered><Spinner label={t('loading')} /></Centered>;
-  return <KpiTile kpi={kpi} result={result} caption={kpi.label || meta.data?.measures.find((m) => m.uniqueName === kpi.measure)?.caption || ''} dim={q.isFetching || cq.isFetching} />;
+  return <KpiTile kpi={kpi} result={result} caption={kpi.label || meta.data?.measures.find((m) => m.uniqueName === kpi.measure)?.caption || ''} dim={q.isFetching || cq.isFetching} badge={<MetricBadge spec={file.data} />} />;
 }
 
 const STATUS_CLS = { good: 'text-ok', warn: 'text-[var(--hx-warning-fg,#b45309)]', bad: 'text-danger' } as const;
 const STATUS_BAR = { good: 'bg-ok', warn: 'bg-[var(--hx-warning-fg,#b45309)]', bad: 'bg-danger' } as const;
 
-export function KpiTile({ kpi, result: r, caption, dim }: { kpi: KpiConfig; result: KpiResult; caption: string; dim?: boolean }) {
+export function KpiTile({ kpi, result: r, caption, dim, badge }: { kpi: KpiConfig; result: KpiResult; caption: string; dim?: boolean; badge?: React.ReactNode }) {
   const up = (r.delta ?? 0) > 0;
   const arrow = r.delta === null || r.delta === 0 ? '■' : up ? '▲' : '▼';
   const pct = r.deltaPct === null ? '' : new Intl.NumberFormat(currentLocale(), { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(r.deltaPct / 100);
@@ -414,6 +439,7 @@ export function KpiTile({ kpi, result: r, caption, dim }: { kpi: KpiConfig; resu
   return (
     <div className={cx('relative flex h-full flex-col justify-center gap-1 overflow-hidden px-3 py-2', dim && 'opacity-60')} data-kpi-status={r.status ?? ''}>
       {r.status && <span className={cx('absolute inset-y-2 left-0 w-1 rounded-r', STATUS_BAR[r.status])} aria-hidden />}
+      {badge}
       <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{caption}{r.period ? <span className="font-normal normal-case"> · {r.period}</span> : null}</div>
       <div className="text-3xl font-semibold tabular-nums text-ink" data-kpi-value>{r.formatted}</div>
       {r.compare && (
