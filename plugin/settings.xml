@@ -81,4 +81,17 @@
   <pdf-chart-timeout-seconds>10</pdf-chart-timeout-seconds>
   <pdf-chart-max-instructions>2000000000</pdf-chart-max-instructions>
   <pdf-chart-max-cells>50000</pdf-chart-max-cells>
+  <!--
+    Where a metric is used (CWBA-803): a background scan, with system rights, of /public and /home for dashboards
+    and the analyses their widgets show; it keeps only metric ids and file ids. Each user sees only the dashboards
+    they can open; certifiers and administrators also see how many more there are, never which.
+      metrics-usage-refresh-minutes      the index is built again, when asked for, once it is this old
+      metrics-usage-max-files            a scan stops after this many dashboards (the index is then partial)
+      metrics-usage-max-seconds          a scan stops after this long (the index is then partial)
+      metrics-usage-checks-per-request   dashboards one request checks as the caller (at least 200)
+  -->
+  <metrics-usage-refresh-minutes>5</metrics-usage-refresh-minutes>
+  <metrics-usage-max-files>20000</metrics-usage-max-files>
+  <metrics-usage-max-seconds>60</metrics-usage-max-seconds>
+  <metrics-usage-checks-per-request>1000</metrics-usage-checks-per-request>
 </settings>

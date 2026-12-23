@@ -368,4 +368,11 @@ class ModelMetricsTest {
     assertEquals( 503, r.status );
     assertNull( body( r ).get( "cells" ) );
   }
+
+  @Test
+  void whereAModelMetricIsUsedCountsModelCharts() {
+    java.util.Set<String> metrics = new java.util.HashSet<>();
+    MetricUsage.boardRefs( Json.parse( "{\"widgets\":[" + chart( "m-1", "" ) + "]}" ), metrics, new java.util.HashSet<>() );
+    assertEquals( Set.of( "m-1" ), metrics );
+  }
 }
