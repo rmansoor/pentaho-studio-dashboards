@@ -3,6 +3,7 @@ package org.pentaho.studio.dashboards;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.mdx.InvalidSpec;
 import org.pentaho.studio.util.Json;
 
@@ -21,6 +22,12 @@ import java.util.Set;
  * security is part of the SQL it generates: a restricted user gets the aggregates of their own rows, never the
  * totals of rows they can't see. Sort and limit are in the query too, so a top-N is the real top N. The cap is
  * {@link #POINTS} points (groups × measures), decided here.</p>
+ *
+ * <p>A measure may be a certified metric on the model (CWBA-804), resolved first by
+ * {@link MetricCatalog#resolveModel}: its inputs become extra aggregated columns of the same query (checked against
+ * the model as the user reads it, like any measure, so a column the user can't see can't be an input), and its
+ * formula is worked out per row by Studio Reporting ({@link Formulas}). {@link #measured} keeps only the dimensions
+ * and the chart's own measures: the inputs never leave the server.</p>
  */
 final class InlineModelCharts {
   private InlineModelCharts() {
@@ -50,11 +57,56 @@ final class InlineModelCharts {
     return new String[] { domain, model };
   }
 
+  /** Works out a metric's formula on rows of its input values (Studio Reporting's {@code xtable.formula}). */
+  interface Formulas {
+    List<Double> evaluate( String formula, List<String> inputs, List<List<Object>> rows ) throws PluginQueries.Failure;
+  }
+
+  /** The reporting plugin's formula bean, in the caller's session (it reads no data; the values are given). */
+  static final Formulas PLUGIN_FORMULAS = ( formula, inputs, rows ) -> {
+    ObjectNode req = Json.MAPPER.createObjectNode();
+    ObjectNode e = req.putObject( "evaluate" ).put( "formula", formula );
+    ArrayNode in = e.putArray( "inputs" );
+    inputs.forEach( in::add );
+    ArrayNode rs = e.putArray( "rows" );
+    for ( List<Object> r : rows ) {
+      ArrayNode a = rs.addArray();
+      r.forEach( v -> {
+        if ( v instanceof Number ) {
+          a.add( ( (Number) v ).doubleValue() );
+        } else {
+          a.addNull();
+        }
+      } );
+    }
+    JsonNode out = Json.parse( PluginQueries.run( "xtable.formula", req.toString() ) );
+    List<Double> values = new ArrayList<>();
+    out.path( "values" ).forEach( v -> values.add( v.isNumber() ? v.asDouble() : null ) );
+    return values;
+  };
+
+  /** A metric measure's formula and where its inputs are in the query's result. */
+  static final class MetricPlan {
+    final String id;
+    final String formula;
+    final List<String> names = new ArrayList<>();
+    final List<Integer> at = new ArrayList<>();
+
+    MetricPlan( String id, String formula ) {
+      this.id = id;
+      this.formula = formula;
+    }
+  }
+
   /** What the query returns, in order: the dimensions, then the measures. */
   static final class Plan {
     final ObjectNode body;
     final List<String> dimensions = new ArrayList<>();
-    final List<String[]> measures = new ArrayList<>(); // {column, aggregation, caption}
+    final List<String[]> measures = new ArrayList<>(); // {column, aggregation, caption}; a metric: {metric:<id>, METRIC, caption}
+    /** Per measure: where its value is in a result row, or -1 for a metric (see {@link #metrics}). */
+    final List<Integer> at = new ArrayList<>();
+    /** Per measure: its metric, or null. */
+    final List<MetricPlan> metrics = new ArrayList<>();
     final int rows;
 
     Plan( ObjectNode body, int rows ) {
@@ -92,7 +144,13 @@ final class InlineModelCharts {
       plan.dimensions.add( column );
       cols.addObject().put( "column", column ).put( "aggregation", "NONE" );
     }
+    // the query's columns after the dimensions: the chart's own measures, then the inputs of its metrics (an input
+    // that is also one of the chart's measures is read once)
+    Map<String, Integer> at = new java.util.HashMap<>();
     for ( JsonNode m : measures ) {
+      if ( !Json.text( m, "metric", "" ).isEmpty() ) {
+        continue;
+      }
       String column = InlineTables.field( m, model, "measure" );
       String agg = Json.text( m, "agg", "" );
       if ( !MEASURE_AGGREGATIONS.contains( agg ) ) {
@@ -101,8 +159,48 @@ final class InlineModelCharts {
       if ( !fields.add( column + "|" + agg ) ) {
         throw new InvalidSpec( "The measure " + column + " (" + agg + ") is listed twice." );
       }
-      plan.measures.add( new String[] { column, agg, Json.text( m, "caption", column ) } );
+      at.put( column + "|" + agg, cols.size() );
       cols.addObject().put( "column", column ).put( "aggregation", agg );
+    }
+    Set<String> metricIds = new java.util.HashSet<>();
+    for ( JsonNode m : measures ) {
+      String id = Json.text( m, "metric", "" );
+      if ( id.isEmpty() ) {
+        String key = InlineTables.field( m, model, "measure" ) + "|" + Json.text( m, "agg", "" );
+        plan.measures.add( new String[] { key.substring( 0, key.lastIndexOf( '|' ) ), Json.text( m, "agg", "" ), Json.text( m, "caption", key.substring( 0, key.lastIndexOf( '|' ) ) ) } );
+        plan.at.add( at.get( key ) );
+        plan.metrics.add( null );
+        continue;
+      }
+      if ( !metricIds.add( id ) ) {
+        throw new InvalidSpec( "The metric " + Json.text( m, "caption", id ) + " is listed twice." );
+      }
+      String formula = Json.text( m, "formula", "" );
+      JsonNode inputs = m.path( "inputs" );
+      if ( formula.isEmpty() || !inputs.isArray() || inputs.isEmpty() ) {
+        // not resolved from the catalog: never run a copy the widget carries
+        throw new InvalidSpec( "A metric this widget uses isn't available." );
+      }
+      MetricPlan mp = new MetricPlan( id, formula );
+      for ( JsonNode i : inputs ) {
+        // as any measure: a column the user can't see in the model isn't there for them
+        String column = InlineTables.field( i, model, "measure" );
+        String agg = Json.text( i, "agg", "" );
+        if ( !MEASURE_AGGREGATIONS.contains( agg ) ) {
+          throw new InvalidSpec( "A metric's input needs an aggregation." );
+        }
+        Integer pos = at.get( column + "|" + agg );
+        if ( pos == null ) {
+          pos = cols.size();
+          at.put( column + "|" + agg, pos );
+          cols.addObject().put( "column", column ).put( "aggregation", agg );
+        }
+        mp.names.add( Json.text( i, "name", "" ) );
+        mp.at.add( pos );
+      }
+      plan.measures.add( new String[] { "metric:" + id, "METRIC", Json.text( m, "caption", id ) } );
+      plan.at.add( -1 );
+      plan.metrics.add( mp );
     }
     ArrayNode filters = body.putArray( "filters" );
     int count = 0;
@@ -138,6 +236,9 @@ final class InlineModelCharts {
           if ( m == null ) {
             throw new InvalidSpec( "Sort by one of the chart's own dimensions or measures." );
           }
+          if ( "METRIC".equals( m[1] ) ) {
+            throw new InvalidSpec( "A chart can't be sorted by a metric yet: sort it by a dimension or another measure." );
+          }
           agg = m[1];
           sorts.addObject().put( "column", m[0] ).put( "aggregation", agg ).put( "dir", s.path( "descending" ).asBoolean( false ) ? "DESC" : "ASC" );
           continue;
@@ -151,7 +252,58 @@ final class InlineModelCharts {
   }
 
   /**
-   * The reporting plugin's rows as a chart's cell set: rows are the groups (one member per dimension, the value as
+   * The reporting plugin's answer with each row cut to the dimensions and the chart's measures, in order, metrics
+   * worked out: what {@link #cellSet} and a PDF read. The metrics' inputs are dropped here, so nothing that leaves the
+   * server (a cell set, a PDF, an export) carries them.
+   */
+  static ObjectNode measured( JsonNode result, Plan plan, Formulas formulas ) throws PluginQueries.Failure {
+    JsonNode in = result.path( "rows" );
+    int dims = plan.dimensions.size();
+    List<List<Double>> metricValues = new ArrayList<>();
+    for ( MetricPlan mp : plan.metrics ) {
+      if ( mp == null ) {
+        metricValues.add( null );
+        continue;
+      }
+      List<List<Object>> rows = new ArrayList<>( in.size() );
+      for ( JsonNode r : in ) {
+        List<Object> row = new ArrayList<>( mp.at.size() );
+        for ( int pos : mp.at ) {
+          JsonNode v = r.path( pos );
+          row.add( v.isNumber() ? (Object) v.asDouble() : null );
+        }
+        rows.add( row );
+      }
+      metricValues.add( rows.isEmpty() ? List.of() : formulas.evaluate( mp.formula, mp.names, rows ) );
+    }
+    ObjectNode out = Json.MAPPER.createObjectNode();
+    ArrayNode rows = out.putArray( "rows" );
+    for ( int i = 0; i < in.size(); i++ ) {
+      JsonNode r = in.get( i );
+      ArrayNode row = rows.addArray();
+      for ( int d = 0; d < dims; d++ ) {
+        row.add( r.path( d ).deepCopy() );
+      }
+      for ( int m = 0; m < plan.measures.size(); m++ ) {
+        if ( plan.metrics.get( m ) == null ) {
+          row.add( r.path( plan.at.get( m ) ).deepCopy() );
+        } else {
+          List<Double> vs = metricValues.get( m );
+          Double v = i < vs.size() ? vs.get( i ) : null;
+          if ( v == null ) {
+            row.addNull();
+          } else {
+            row.add( v );
+          }
+        }
+      }
+    }
+    out.put( "truncated", result.path( "truncated" ).asBoolean( false ) );
+    return out;
+  }
+
+  /**
+   * The reporting plugin's rows ({@link #measured}) as a chart's cell set: rows are the groups (one member per dimension, the value as
    * both key and caption), columns the measures, cells the aggregated values. Cut to the plan's rows, with
    * {@code truncated} and {@code cap}.
    */
