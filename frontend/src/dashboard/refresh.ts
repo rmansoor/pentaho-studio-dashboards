@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DashboardSpec, DashboardWidget } from '@studio/common/lib/types';
 import { dashboardTexts as t } from '../i18n/dashboard';
+import { wantFresh } from './batch';
 
 /** Widgets whose content comes from a query or another page, so refreshing them means something. */
 const REFRESHABLE = new Set<DashboardWidget['type']>(['analysis', 'kpi', 'report', 'embed', 'prompt']);
@@ -99,7 +100,10 @@ export function useDashboardRefresh(spec: Pick<DashboardSpec, 'widgets' | 'refre
   return { keyFor, refreshAll, refreshWidget: (id: string) => refreshWidgets([id]), plan };
 }
 
-/** Calls refetch whenever the key changes after the first render (the first render fetches anyway). */
+/**
+ * Calls refetch whenever the key changes after the first render (the first render fetches anyway). A refresh wants
+ * new data, so its queries skip the server's result cache (CWBA-161).
+ */
 export function useRefetchOn(key: number, refetch: () => unknown) {
   const last = useRef(key);
   const fn = useRef(refetch);
@@ -107,6 +111,7 @@ export function useRefetchOn(key: number, refetch: () => unknown) {
   useEffect(() => {
     if (last.current === key) return;
     last.current = key;
+    wantFresh();
     void fn.current();
   }, [key]);
 }

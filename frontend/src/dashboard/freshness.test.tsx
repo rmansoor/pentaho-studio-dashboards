@@ -146,6 +146,35 @@ describe('FreshnessBadge', () => {
     expect(screen.getByLabelText(/the source was loaded 8 h ago, more than the dashboard’s 60 min limit/)).toBeTruthy();
   });
 
+  it('says when data came from the server cache, with the time it was computed (CWBA-161)', () => {
+    const store = createFreshnessStore();
+    function Cached({ cachedAt }: { cachedAt?: number }) {
+      useReportFreshness('w1', T, cachedAt);
+      return null;
+    }
+    const { rerender } = render(
+      <FreshnessContext.Provider value={store}>
+        <Cached cachedAt={T - 20 * MIN} />
+        <FreshnessBadge widgetId="w1" staleAfterMinutes={15} />
+      </FreshnessContext.Provider>,
+    );
+    const badge = () => document.querySelector('[data-freshness]') as HTMLElement;
+    expect(store.get('w1')).toBe(T - 20 * MIN);
+    expect(badge().dataset.cached).toBe('true');
+    expect(badge().dataset.freshness).toBe('stale');
+    expect(badge().textContent).toMatch(/^Stale · as of .* · cached$/);
+    expect(badge().title).toMatch(/result cache/);
+    // a refresh brings data the server just ran
+    rerender(
+      <FreshnessContext.Provider value={store}>
+        <Cached />
+        <FreshnessBadge widgetId="w1" staleAfterMinutes={15} />
+      </FreshnessContext.Provider>,
+    );
+    expect(badge().dataset.cached).toBeUndefined();
+    expect(badge().textContent).toMatch(/^as of [^·]*$/);
+  });
+
   it('shows nothing before data arrives, or outside a dashboard', () => {
     render(<FreshnessContext.Provider value={createFreshnessStore()}><FreshnessBadge widgetId="none" /></FreshnessContext.Provider>);
     render(<FreshnessBadge widgetId="w1" />);

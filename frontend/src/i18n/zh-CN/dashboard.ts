@@ -222,6 +222,8 @@ export const dashboard: Shape<typeof en> = {
     title: '数据获取于 {time}',
     titleLoaded: '数据获取于 {time}；数据源加载于 {loaded}',
     stale: '已过时 · {label}',
+    cached: '{label} · 缓存',
+    cachedTitle: '来自服务器的结果缓存；刷新组件可重新运行其查询',
     staleByLoad: '{title}：数据源在 {age}前加载，超过仪表板 {limit} 分钟的限制。在数据源重新加载之前，刷新无济于事。',
     staleByFetch: '{title}：数据已有 {age}，超过仪表板 {limit} 分钟的限制。请刷新组件以获取最新数据。',
   },
