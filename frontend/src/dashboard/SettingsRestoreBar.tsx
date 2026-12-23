@@ -93,7 +93,7 @@ function PreviewOf({ p }: { p: Preview }) {
         {p.queries.map((q, i) => (
           <li key={i} className="text-xs">
             <div><span className="font-medium">{q.name || t('restore.noName')}</span> <span className="text-ink-soft">{t('restore.on', { connection: q.connection || t('restore.noConnection') })}</span></div>
-            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-sunken p-2 font-mono text-[11px]">{q.sql}</pre>
+            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-sunken p-2 font-mono text-xs">{q.sql}</pre>
           </li>
         ))}
       </ul>

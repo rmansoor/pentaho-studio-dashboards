@@ -80,7 +80,7 @@ export function FieldsPanel({ open, onClose, spec }: { open: boolean; onClose: (
         {!source && <p className="p-2 text-xs text-ink-soft">{t('fields.chooseData')}</p>}
         {groups.map((g) => (
           <section key={g}>
-            <h3 className="px-1 pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{g}</h3>
+            <h3 className="px-1 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">{g}</h3>
             <ul>
               {shown.filter((i) => i.group === g).map((i) => {
                 const I = Icon[i.icon];

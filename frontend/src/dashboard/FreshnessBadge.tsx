@@ -29,7 +29,7 @@ export function FreshnessBadge({ widgetId, staleAfterMinutes, load, floating }: 
       title={fullTitle}
       aria-label={fullTitle}
       className={cx(
-        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-[11px] leading-5 tabular-nums',
+        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-xs leading-5 tabular-nums',
         f.stale ? 'bg-[var(--hx-warning-bg,#fef3c7)] font-medium text-[var(--hx-warning-fg,#b45309)]' : 'text-ink-faint',
         floating && 'pointer-events-auto absolute bottom-1 right-1.5 z-10 bg-surface/90',
       )}

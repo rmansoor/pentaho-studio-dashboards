@@ -224,7 +224,7 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
         />
       </div>
       <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
-      {res.truncated && <p className="px-2 pb-1 text-[11px] text-ink-soft">{t('widget.chartPoints', { count: CHART_POINTS })}</p>}
+      {res.truncated && <p className="px-2 pb-1 text-xs text-ink-soft">{t('widget.chartPoints', { count: CHART_POINTS })}</p>}
       {linked$.panel}
     </div>
   );
@@ -386,9 +386,9 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
           onSelect={onSelect}
           selecting={!!link && linked.length > 0 && sourceOf?.(link) === widget.id}
         />
-        {selected && <span className="absolute left-1 top-1 max-w-[70%] truncate rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-white" title={selected}>{selected}</span>}
+        {selected && <span className="absolute left-1 top-1 max-w-[70%] truncate rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-white" title={selected}>{selected}</span>}
       </div>
-      {totalsNote && <p role="status" className="shrink-0 px-1 pt-1 text-[11px] text-ink-soft">{totalsNote}</p>}
+      {totalsNote && <p role="status" className="shrink-0 px-1 pt-1 text-xs text-ink-soft">{totalsNote}</p>}
       {widget.insight?.show && res.effective && <InsightCaption widget={widget} spec={res.effective} meta={meta.data} cellSet={res.cellSet} />}
       <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
       <DetailDrawer source={details?.source ?? null} title={details?.title ?? ''} note={details?.note} onClose={() => setDetails(null)} />
@@ -471,7 +471,7 @@ export function KpiTile({ kpi, result: r, caption, dim, badge }: { kpi: KpiConfi
     <div className={cx('relative flex h-full flex-col justify-center gap-1 overflow-hidden px-3 py-2', dim && 'opacity-60')} data-kpi-status={r.status ?? ''}>
       {r.status && <span className={cx('absolute inset-y-2 left-0 w-1 rounded-r', STATUS_BAR[r.status])} aria-hidden />}
       {badge}
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{caption}{r.period ? <span className="font-normal normal-case"> · {r.period}</span> : null}</div>
+      <div className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{caption}{r.period ? <span className="font-normal normal-case"> · {r.period}</span> : null}</div>
       <div className="text-3xl font-semibold tabular-nums text-ink" data-kpi-value>{r.formatted}</div>
       {r.compare && (
         <div className={cx('text-xs tabular-nums', tone)} data-kpi-delta>
@@ -704,8 +704,8 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
   const searchBox = searchable && (
     <div className="px-2 pt-2">
       <input className={inputCls} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('widget.search')} aria-label={t('widget.searchIn', { title: widget.title })} />
-      {(hidden > 0 || values.data?.truncated) && <p className="mt-1 text-[11px] text-ink-faint">{values.data?.truncated ? t('widget.showingMore', { shown: list.length }) : t('widget.showingOf', { shown: list.length, total: list.length + hidden })}</p>}
-      {!!needle && !results.length && <p className="mt-1 text-[11px] text-ink-faint">{t('widget.noValues', { needle })}</p>}
+      {(hidden > 0 || values.data?.truncated) && <p className="mt-1 text-xs text-ink-faint">{values.data?.truncated ? t('widget.showingMore', { shown: list.length }) : t('widget.showingOf', { shown: list.length, total: list.length + hidden })}</p>}
+      {!!needle && !results.length && <p className="mt-1 text-xs text-ink-faint">{t('widget.noValues', { needle })}</p>}
     </div>
   );
   const body = ((): React.ReactNode => { switch (p.control) {

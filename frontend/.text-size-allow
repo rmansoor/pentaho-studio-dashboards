@@ -1,0 +1,4 @@
+# CWBA-831: files allowed to keep text under 12 px.
+# Temporary: CWBA-830 (shared picker, PR #115) is rewriting these two; change their small text after it merges.
+src/dashboard/DataPicker.tsx
+src/dashboard/DashboardApp.tsx

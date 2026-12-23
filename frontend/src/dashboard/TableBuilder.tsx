@@ -133,7 +133,7 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
             {model.error && <p className="p-2 text-xs text-ink-soft">{isNoAccess(model.error) ? noAccessText(model.error) : String((model.error as Error).message)}</p>}
             {byCategory.map((cat) => (
               <section key={cat}>
-                <h3 className="px-2 pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{cat}</h3>
+                <h3 className="px-2 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">{cat}</h3>
                 <ul>
                   {shown.filter((f) => f.categoryName === cat).map((f) => (
                     <li key={f.id} className="group flex items-center gap-1 rounded px-2 py-0.5 hover:bg-sunken">
@@ -190,7 +190,7 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
         ) : (
         <aside className="min-h-0 min-w-0 space-y-4 overflow-auto pr-1 text-sm" aria-label={t('table.tableSettings')}>
           <section>
-            <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('table.columns')}</h3>
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('table.columns')}</h3>
             {!spec.columns.length && <p className="text-xs text-ink-soft">{t('table.clickToAdd')}</p>}
             <ul className="space-y-1.5">
               {spec.columns.map((c, i) => (
@@ -224,7 +224,7 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
           </section>
 
           <section>
-            <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('table.groupBy')}</h3>
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('table.groupBy')}</h3>
             <ul className="space-y-1">
               {spec.groups.map((g) => (
                 <li key={g.id} className="flex items-center gap-1">
@@ -243,7 +243,7 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
           </section>
 
           <section>
-            <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('table.filters')}</h3>
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('table.filters')}</h3>
             <ul className="space-y-1.5">
               {spec.filters.map((f) => (
                 <li key={f.id} className="rounded-md border border-line p-1.5">
@@ -266,7 +266,7 @@ export function TableBuilder({ open, onClose, initial, editing, onSave }: {
           </section>
 
           <section className="space-y-1">
-            <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('table.rows')}</h3>
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('table.rows')}</h3>
             <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               <span>{t('table.showAtMost')}</span>
               <span className="w-24"><input type="number" min={1} max={TABLE_CAP} className={cx(inputCls, 'h-7 text-xs')} value={spec.options.rowLimit} aria-label={t('table.rowLimit')} onChange={(e) => setSpec(setRowLimit(spec, Number(e.target.value)))} /></span>

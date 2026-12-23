@@ -16,11 +16,11 @@ export function DatasetBadge({ widget, inline }: { widget: DashboardWidget; /** 
   return (
     <span className={inline ? 'flex shrink-0 gap-1' : 'pointer-events-auto absolute bottom-1 right-1 z-10 flex gap-1'} data-dataset-badge>
       {d.certification ? (
-        <span className="inline-flex items-center gap-0.5 rounded-full bg-ok/10 px-1.5 py-0.5 text-[10px] text-ok" title={d.certification.note ? t('dataset.certifiedByNote', { name: d.name, by: d.certification.by, note: d.certification.note }) : t('dataset.certifiedBy', { name: d.name, by: d.certification.by })}><BadgeCheck size={10} /> {t('dataset.certified')}</span>
+        <span className="inline-flex items-center gap-0.5 rounded-full bg-ok/10 px-1.5 py-0.5 text-xs text-ok" title={d.certification.note ? t('dataset.certifiedByNote', { name: d.name, by: d.certification.by, note: d.certification.note }) : t('dataset.certifiedBy', { name: d.name, by: d.certification.by })}><BadgeCheck size={10} /> {t('dataset.certified')}</span>
       ) : (
-        <span className="rounded-full border border-line bg-surface px-1.5 py-0.5 text-[10px] text-ink-soft" title={t('dataset.notCertifiedBy', { name: d.name })}>{t('dataset.notCertified')}</span>
+        <span className="rounded-full border border-line bg-surface px-1.5 py-0.5 text-xs text-ink-soft" title={t('dataset.notCertifiedBy', { name: d.name })}>{t('dataset.notCertified')}</span>
       )}
-      {d.warning && <span className="inline-flex items-center gap-0.5 rounded-full bg-danger/10 px-1.5 py-0.5 text-[10px] text-danger" title={d.warning.message ?? t('dataset.refreshFailedHint')}><AlertTriangle size={10} /> {t('dataset.refreshFailed')}</span>}
+      {d.warning && <span className="inline-flex items-center gap-0.5 rounded-full bg-danger/10 px-1.5 py-0.5 text-xs text-danger" title={d.warning.message ?? t('dataset.refreshFailedHint')}><AlertTriangle size={10} /> {t('dataset.refreshFailed')}</span>}
     </span>
   );
 }

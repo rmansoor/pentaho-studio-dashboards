@@ -136,7 +136,7 @@ export function AskPanel({ open, onClose, spec, params, onCreated }: {
           />
           <Button variant="primary" disabled={!cube || !question.trim() || !!busy} onClick={() => void ask()}>{t('ask.ask')}</Button>
         </div>
-        <p className="mt-1 text-[11px] text-ink-faint">{t('ask.footer')}</p>
+        <p className="mt-1 text-xs text-ink-faint">{t('ask.footer')}</p>
       </div>
     </div>,
     document.body,
@@ -209,7 +209,7 @@ function AnswerCard({ answer, onAdd }: { answer: Answer; onAdd: (q: RanQuery) =>
           {q.mdx && (
             <details className="mt-1">
               <summary className="cursor-pointer text-ink-soft">MDX</summary>
-              <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[10px]">{q.mdx}</pre>
+              <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-xs">{q.mdx}</pre>
             </details>
           )}
         </div>

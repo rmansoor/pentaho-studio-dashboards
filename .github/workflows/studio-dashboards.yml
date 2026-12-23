@@ -168,6 +168,11 @@ jobs:
         working-directory: pentaho-studio-dashboards/frontend
         run: npx vitest run --passWithNoTests
 
+      # CWBA-831: no UI text under 12 px (content drawn to scale is listed in .text-size-allow)
+      - name: Text size
+        working-directory: pentaho-studio-dashboards/frontend
+        run: npm run -s check:text-size
+
       # Browser tests on the built app with a pretend server (CWBA-163): no Pentaho needed. The runner's Chrome.
       - name: Browser tests (mocked server)
         working-directory: pentaho-studio-dashboards/frontend

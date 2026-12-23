@@ -49,7 +49,7 @@ export function ChartSettings({ chart, setChart, fields }: { chart: ModelChartSp
   return (
     <>
       <section className="space-y-2" aria-label={t('chart.encoding')}>
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('common.chart')}</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('common.chart')}</h3>
         <label className="block text-xs">{t('chart.xAxis')}
           <select className={sel} aria-label={t('chart.xAxis')} value={chart.encoding.x ?? ''} onChange={(e) => setChart(setEncoding(chart, 'x', byId(e.target.value)))}>
             <option value="" disabled>{t('chart.chooseField')}</option>
@@ -89,7 +89,7 @@ export function ChartSettings({ chart, setChart, fields }: { chart: ModelChartSp
         )}
       </section>
       <section className="space-y-2" aria-label={t('chart.look')}>
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('chart.look')}</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('chart.look')}</h3>
         <SuggestedViews shape={modelShape(chart)} current={chart.view} onPick={(view) => setChart({ ...chart, view })} />
         <label className="block text-xs">{t('chart.chartType')}
           <ChartTypeSelect<ChartType> className={sel} value={chart.view} measures={modelChartMeasures(chart)} onChange={(view) => setChart({ ...chart, view })} />
@@ -109,7 +109,7 @@ export function ChartSettings({ chart, setChart, fields }: { chart: ModelChartSp
       </section>
       {chart.filters.length > 0 && (
         <section className="space-y-1" aria-label={t('table.filters')}>
-          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('table.filters')}</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('table.filters')}</h3>
           {chart.filters.map((f) => (
             <div key={f.id} className="flex items-center gap-1 text-xs">
               <span className="min-w-0 flex-1 truncate">{f.caption}: {f.values.join(', ') || textOr(`common.op.${f.op}`, f.op.toLowerCase())}</span>
