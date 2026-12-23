@@ -414,6 +414,10 @@ public class DashboardRenderer {
             }
             try {
               TableData t = "report".equals( inlineKind ) ? InlineWidgets.table( w, params, reports ) : InlineWidgets.modelChart( w, params, reports );
+              if ( "chart".equals( inlineKind ) && t.labelColumns > 0 && !ChartImages.supports( t.view ) && ModelTablePivot.wanted( w ) ) {
+                // a model chart shown as a table, with the widget's trend and data bars: laid out as on screen (CWBA-798)
+                t.pivot = ModelTablePivot.layout( t, w.path( "query" ).path( "spec" ), w );
+              }
               t.colors = seriesColors( dash );
               t.extras = WidgetExtras.chart( w, dash, params );
               drawInline( cell, w, t, width, height, soft );
