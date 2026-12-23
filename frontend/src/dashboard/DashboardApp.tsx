@@ -396,7 +396,17 @@ function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: Da
   // desktop keeps every change (as before); tablet and phone are stored only once the designer moves something, so
   // the automatic arrangement isn't saved by merely looking at it
   // only edits are stored: viewing (with folded sections, say) never rewrites the layout
-  const onLayoutChange = (l: Layout) => edit && bp === 'lg' && store(l);
+  // a keyboard move (CWBA-167) waits for the grid to show it: a layout the grid reports before then is an older one
+  const keyed = useRef<{ i: string; x: number; w: number; h: number; at: number } | null>(null);
+  const onLayoutChange = (l: Layout) => {
+    const k = keyed.current;
+    if (k && Date.now() - k.at < 2000) {
+      const it = l.find((x) => x.i === k.i);
+      if (!it || it.x !== k.x || it.w !== k.w || it.h !== k.h) return;
+      keyed.current = null;
+    }
+    if (edit && bp === 'lg') store(l);
+  };
   const onArranged = (l: Layout) => bp !== 'lg' && edit && store(l);
   /** A field dropped from the Fields panel: read its source as the user, start a widget where it landed (CWBA-306). */
   const dropField = async (item: { x: number; y: number } | undefined, e: Event) => {
@@ -501,8 +511,10 @@ function Board({ file, spec, initialMode, previewOf }: { file: FileDoc; spec: Da
       setAnnounced(t('a11y.edge', { title: w.title }));
       return;
     }
+    const moved = next.find((it) => it.i === w.id)!;
+    keyed.current = { ...moved, at: Date.now() };
     set((s) => setLayout(s, pageId, bp, next));
-    setAnnounced(placeText(w.title, next.find((it) => it.i === w.id)!, e.shiftKey));
+    setAnnounced(placeText(w.title, moved, e.shiftKey));
   };
   /** The drag handle: a button on the page's grid, so the keyboard can move the widget too; inside a container, drag only. */
   const grip = (w: DashboardWidget, handle: string, inner: boolean) =>
