@@ -1,11 +1,11 @@
 Studio Dashboards
 Copyright 2026 the Helix contributors
 
-The server draws the charts in dashboard PDFs (CWBA-165) with a script built from the same chart code and the same
-ECharts the browser uses: lib/studio-dashboards-backend.jar, org/pentaho/studio/dashboards/kernel/chart-kernel.js,
-whose chart-kernel.json names the ECharts version. The build takes both from one copy of ECharts (the one
-@studio/common resolves), so the PDF and the screen always run the same version. That script and the map data beside
-it include the following third-party software and data.
+The server draws the charts in dashboard PDFs (CWBA-165) with studio-common's chart kernel (CWBA-805), a script built
+from the same chart code and the same ECharts the browser uses: lib/studio-common-<version>.jar,
+org/pentaho/studio/render/kernel/chart-kernel.js, whose chart-kernel.json names the ECharts version and the script's
+SHA-256. The same NOTICE is in that jar beside the kernel. The script and the map data beside it include the following
+third-party software and data.
 
 ------------------------------------------------------------------------------------------------------------------
 Apache ECharts (Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0)

@@ -15,8 +15,6 @@ JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null || true)}"
 export JAVA_HOME
 
 if [[ "${SKIP_BACKEND:-0}" != "1" ]]; then
-  # The PDF chart kernel (CWBA-165) goes into the backend jar, so it is built first.
-  (cd "$ROOT/frontend" && node scripts/build-chart-kernel.mjs)
   (cd "$ROOT/backend" && mvn -q -B ${MVN_SETTINGS:+-s "$MVN_SETTINGS"} -Dpentaho.lib="$PENTAHO_LIB" \
     -Dpentaho.version="$PENTAHO_VERSION" -Djackson.version="$JACKSON_VERSION" -Dstudio-common.version="$COMMON_VERSION" package)
 fi

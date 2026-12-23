@@ -161,7 +161,7 @@ class BrandThemesTest {
     assertEquals( 2, drawn.size() );
     assertEquals( brand, drawn.get( 0 ).colors );
     // the chart is drawn in them
-    assertEquals( PdfCharts.hex( brand.get( 0 ) ), PdfCharts.input( drawn.get( 0 ), null, null, null, null, 400, 240 ).path( "options" ).path( "colors" ).get( 0 ).asText() );
+    assertEquals( org.pentaho.studio.render.PdfCharts.hex( brand.get( 0 ) ), org.pentaho.studio.render.PdfCharts.input( drawn.get( 0 ), null, null, null, null, 400, 240 ).path( "options" ).path( "colors" ).get( 0 ).asText() );
     // a palette the dashboard picks wins: Okabe–Ito
     assertEquals( new Color( 0x0072B2 ), drawn.get( 1 ).colors.get( 0 ) );
   }
