@@ -47,6 +47,7 @@ import {
   Maximize,
   LogOut,
   History,
+  TrendingUp,
   MessageSquareText,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -108,6 +109,7 @@ import { BUILT_IN_THEMES, resolveTheme, themesApi } from './themes';
 import { BrandThemesDialog } from './BrandThemesDialog';
 import { KioskDialog } from './KioskDialog';
 import { kioskFromHash, useKiosk, type KioskOptions } from './kiosk';
+import { ChartExtrasDialog } from './ChartExtrasDialog';
 import { VersionHistory, versionAuthor, versionDate, versionsKey } from './VersionHistory';
 import type { SavedVersion } from './versions';
 import { AnnotationLayer, AnnotationsDialog } from './Annotations';
@@ -352,6 +354,8 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
     });
   // a chip's source widget is outlined for a moment
   const [flash, setFlash] = useState<string | null>(null);
+  // the chart widget whose forecast, targets and events are being edited (CWBA-168)
+  const [extrasFor, setExtrasFor] = useState<string | null>(null);
   // accessibility (CWBA-167): the widget whose annotations are being edited, and what a keyboard move announced
   const [annotating, setAnnotating] = useState<string | null>(null);
   const [announced, setAnnounced] = useState('');
@@ -516,6 +520,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
     ...(edit
       ? [
           ...(w.type !== 'container' ? [{ label: t('widgetMenu.duplicate'), icon: <Copy size={14} />, onSelect: () => set((s) => duplicateWidget(s, w.id)) }] : []),
+          ...(w.type === 'analysis' ? [{ label: t('extras.menu'), icon: <TrendingUp size={14} />, onSelect: () => setExtrasFor(w.id) }] : []),
           ...(w.type !== 'container' && w.type !== 'section' ? [{ label: t('annotate.menu'), icon: <MessageSquareText size={14} />, onSelect: () => setAnnotating(w.id) }] : []),
           ...moveItems(w),
           { separator: true },
@@ -1013,6 +1018,13 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title={t('files.open')} initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <SourceLoadDialog open={sourceLoadOpen} onClose={() => setSourceLoadOpen(false)} freshness={spec.freshness} onSave={(freshness) => set((s) => ({ ...s, freshness }))} />
       {kiosk && <KioskControls pages={spec.pages} pageId={pageId} />}
+      <ChartExtrasDialog
+        widget={extrasFor ? byId.get(extrasFor) ?? null : null}
+        spec={spec}
+        onClose={() => setExtrasFor(null)}
+        onChange={(chartExtras) => set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === extrasFor ? { ...x, chartExtras } : x)) }))}
+        onEvents={(events) => set((s) => ({ ...s, events }))}
+      />
       {file.path && <KioskDialog open={kioskOpen} onClose={() => setKioskOpen(false)} path={file.path} pages={spec.pages.length} refreshSeconds={spec.refresh?.seconds} />}
       {brand.data?.admin && (
         <BrandThemesDialog open={brandOpen} onClose={() => setBrandOpen(false)} themes={brand.data.themes} onSaved={(themes) => qc.setQueryData(['brand-themes'], { ...brand.data, themes })} />
