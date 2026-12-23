@@ -185,7 +185,7 @@ class PeriodRunTest {
     // the browser draws a line through one point as a dot, and so does the PDF since CWBA-165 (JFreeChart drew nothing)
     TableData one = table( "Quarter", new Object[][] { { "2005 QTR2", 300d } } );
     one.view = "line";
-    assertEquals( "line", PdfCharts.input( one, null, null, null, null, 400, 240 ).path( "view" ).asText() );
+    assertEquals( "line", org.pentaho.studio.render.PdfCharts.input( one, null, null, null, null, 400, 240 ).path( "view" ).asText() );
   }
 
   @Test

@@ -47,6 +47,12 @@ class MetricsTest {
   }
 
   static MetricsResource resource( MetricCatalog cat, World w ) {
+    return resource( cat, w, () -> {
+      throw new AssertionError( "no usage index here" );
+    }, id -> null );
+  }
+
+  static MetricsResource resource( MetricCatalog cat, World w, java.util.function.Supplier<MetricUsage> usage, MetricsResource.Dashboards dashboards ) {
     LoadTimeQueries.Store store = new LoadTimeQueries.Store() {
       @Override
       public String read() {
@@ -88,7 +94,7 @@ class MetricsTest {
       public Set<String> roles() {
         return roles;
       }
-    }, () -> w.admin, () -> w.create, cubes );
+    }, () -> w.admin, () -> w.create, cubes, usage, dashboards );
   }
 
   static String metric( String name, String cube ) {

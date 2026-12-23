@@ -115,8 +115,19 @@ test('a keyboard-only edit session moves, resizes and annotates a widget, and it
   await page.keyboard.press('Enter');
   const safe = page.getByRole('menuitemcheckbox', { name: 'Chart colours: Colour-blind safe' }).or(page.getByRole('menuitem', { name: 'Chart colours: Colour-blind safe' }));
   await expect(safe).toBeVisible();
-  for (let i = 0; i < 20 && !(await safe.evaluate((el) => el === document.activeElement || el.contains(document.activeElement))); i++) await page.keyboard.press('ArrowDown');
+  // arrow down to it, waiting for the menu to take focus; fails here, not at the save, if focus never gets there
+  const onSafe = () => safe.evaluate((el) => el === document.activeElement || el.contains(document.activeElement));
+  await expect
+    .poll(async () => (await onSafe()) || (await page.keyboard.press('ArrowDown'), false), { timeout: 10_000, intervals: [100], message: 'focus never reached the colour-blind item' })
+    .toBe(true);
   await page.keyboard.press('Enter');
+  await expect(safe).toBeHidden();
+  // the choice took: the item is ticked when the menu opens again (opened with the mouse: this only checks)
+  await page.getByRole('button', { name: 'Theme' }).click();
+  await expect(safe).toBeVisible();
+  await expect(safe.locator('svg.lucide-check')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(safe).toBeHidden();
 
   // save with the keyboard
   await page.keyboard.press('Control+s');
@@ -129,4 +140,20 @@ test('a keyboard-only edit session moves, resizes and annotates a widget, and it
   await page.reload();
   await expect(page.locator('[data-callout]')).toHaveText('NA leads');
   expect(errors).toEqual([]);
+});
+
+test('a save straight after a menu pick, in the same moment, keeps the pick (CWBA-813)', async ({ page }) => {
+  const saved = await serve(page);
+  await page.goto(dashboardUrl(PATH, 'edit'));
+  await expect(page.locator('[data-chart-summary]')).toBeVisible();
+  await page.getByRole('button', { name: 'Theme' }).click();
+  const safe = page.getByRole('menuitem', { name: 'Chart colours: Colour-blind safe' });
+  await expect(safe).toBeVisible();
+  // pick the item and press Ctrl+S in one task, with no time for the page to catch up in between
+  await safe.evaluate((el) => {
+    (el as HTMLElement).click();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+  await expect.poll(() => saved.length).toBe(2);
+  expect(JSON.parse(saved[1]).palette).toBe('colorblind');
 });

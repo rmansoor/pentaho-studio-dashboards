@@ -1,7 +1,5 @@
 node_modules/
 frontend/dist/
-frontend/dist-kernel/
-frontend/dist-kernel-parity/
 backend/target/
 dist/
 .DS_Store

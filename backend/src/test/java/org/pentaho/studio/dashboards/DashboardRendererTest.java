@@ -137,25 +137,25 @@ class DashboardRendererTest {
   @Test
   void chartInput() throws Exception {
     TableData t = table();
-    for ( String v : PdfCharts.TYPES ) {
+    for ( String v : org.pentaho.studio.render.PdfCharts.TYPES ) {
       t.view = v;
-      com.fasterxml.jackson.databind.node.ObjectNode in = PdfCharts.input( t, null, null, null, null, 400, 240 );
-      if ( List.of( "geomap", "usmap", "pointmap" ).contains( v ) && ChartKernel.class.getResource( ChartKernel.MAPS + "world.json" ) == null ) {
+      com.fasterxml.jackson.databind.node.ObjectNode in = org.pentaho.studio.render.PdfCharts.input( t, null, null, null, null, 400, 240 );
+      if ( List.of( "geomap", "usmap", "pointmap" ).contains( v ) && org.pentaho.studio.render.ChartKernel.mapTopology( "world", null ) == null ) {
         continue; // the maps come with the built kernel
       }
       assertNotNull( in, v );
       assertEquals( v, in.path( "view" ).asText() );
     }
     t.view = "column";
-    JsonNode model = PdfCharts.input( t, null, null, null, null, 400, 240 ).path( "model" );
+    JsonNode model = org.pentaho.studio.render.PdfCharts.input( t, null, null, null, null, 400, 240 ).path( "model" );
     assertEquals( "Territory", model.path( "rowLevels" ).get( 0 ).path( "caption" ).asText() );
     assertEquals( "Sales", model.path( "columns" ).get( 0 ).path( "measure" ).path( "caption" ).asText() );
     assertEquals( List.of( "data", "data", "total" ), model.path( "rows" ).findValuesAsText( "kind" ) );
     assertEquals( 12000d, model.path( "rows" ).get( 1 ).path( "values" ).get( 0 ).asDouble() );
     t.view = "treemap";
-    assertNotNull( PdfCharts.input( t, null, null, null, null, 400, 240 ) );
+    assertNotNull( org.pentaho.studio.render.PdfCharts.input( t, null, null, null, null, 400, 240 ) );
     t.view = "table";
-    assertNull( PdfCharts.image( null, t, null, null, null, null, 400, 240 ) );
+    assertNull( org.pentaho.studio.render.PdfCharts.image( null, t, null, null, null, null, 400, 240 ) );
   }
 
   static TableData table() {

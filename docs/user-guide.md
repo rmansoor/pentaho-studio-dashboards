@@ -386,6 +386,17 @@ until you choose **Back to automatic**.
 
 ![Data freshness settings](images/dashboard-freshness.jpg)
 
+### Where a metric is used
+
+In the **Metrics catalog**, each metric has **Where it’s used**. Open it to see the dashboards that use the metric,
+either in a widget built on the dashboard or in a saved analysis a widget shows. Each one is a link that opens the
+dashboard. Saved analyses that use the metric are listed after them. Only files you can open are listed and counted.
+Certifiers and administrators also see how many more use it that they can’t open, but never which ones.
+
+The list comes from an index the server builds in the background and refreshes every few minutes (the
+`metrics-usage-*` settings in the plugin's `settings.xml`), so a dashboard saved in the last few minutes may be
+missing. The list says when the index was made.
+
 ## Start from a cube or model
 
 **Add widget → Start from a cube or model…** builds a first dashboard for you.

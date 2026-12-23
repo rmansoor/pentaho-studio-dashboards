@@ -21,12 +21,6 @@
     "paths": {
       "@studio/common/*": [
         "./node_modules/@studio/common/src/*"
-      ],
-      "echarts": [
-        "./node_modules/@studio/common/node_modules/echarts"
-      ],
-      "topojson-client": [
-        "./node_modules/@studio/common/node_modules/@types/topojson-client"
       ]
     }
   },

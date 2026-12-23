@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BadgeCheck, BarChart3, ChevronDown, ChevronRight, LayoutDashboard, Pencil, Plus, Trash2 } from 'lucide-react';
 import { olapApi } from '@studio/common/lib/api';
+import { studioUrl } from '@studio/common/lib/route';
 import { Button, Field, IconButton, Modal, Select, cx, inputCls, toast } from '@studio/common/components/ui';
-import { metricsApi, sortedMetrics, useMetrics, type Metric, type MetricInput } from './metrics';
+import { metricsApi, sortedMetrics, useMetrics, type Metric, type MetricInput, type MetricUsage } from './metrics';
 import { widgetsTexts as t } from '../i18n/widgets';
 
 type FormatCategory = 'default' | 'number' | 'currency' | 'percent';
@@ -133,6 +134,7 @@ export function MetricsDialog({ open, onClose, defaultCube }: { open: boolean; o
                   </div>
                   <code className="whitespace-pre-wrap break-all text-xs text-ink-soft">{m.formula}</code>
                   {m.description && <p className="text-xs text-ink-soft">{m.description}</p>}
+                  <UsageLine metric={m} />
                   <p className="text-[11px] text-ink-faint">{t('metrics.ownerLine', { owner: m.owner, by: m.updatedBy, at: m.updatedAt.slice(0, 10) })}{m.certification?.note ? ` · ${m.certification.note}` : ''}</p>
                 </li>
               ))}
@@ -164,6 +166,72 @@ export function MetricsDialog({ open, onClose, defaultCube }: { open: boolean; o
         )}
       </div>
     </Modal>
+  );
+}
+
+/**
+ * Where a metric is used (CWBA-803), asked for only when opened: the dashboards the reader can open, as links;
+ * certifiers and administrators also see how many more there are. The server's index may be a few minutes old.
+ */
+function UsageLine({ metric }: { metric: Metric }) {
+  const [open, setOpen] = useState(false);
+  const usage = useQuery({
+    queryKey: ['metric-usage', metric.id],
+    queryFn: () => metricsApi.usage(metric.id),
+    enabled: open,
+    staleTime: 60_000,
+    retry: false,
+    refetchInterval: (q) => (q.state.data?.indexing ? 3000 : false),
+  });
+  return (
+    <div className="text-xs" data-metric-usage>
+      <button type="button" className="inline-flex items-center gap-1 text-accent hover:underline" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />} {open ? t('metrics.usage.hide') : t('metrics.usage.show')}
+      </button>
+      {open && <div className="mt-1 flex flex-col gap-1 pl-4" aria-live="polite">
+        {usage.isPending && <p className="text-ink-soft">{t('metrics.usage.indexing')}</p>}
+        {usage.error && <p role="alert" className="text-danger">{(usage.error as Error).message}</p>}
+        {usage.data && <UsageBody u={usage.data} />}
+      </div>}
+    </div>
+  );
+}
+
+/** Exported for tests. */
+export function UsageBody({ u }: { u: MetricUsage }) {
+  if (u.indexing) return <p className="text-ink-soft">{t('metrics.usage.indexing')}</p>;
+  const count = u.count ?? 0;
+  const analyses = u.analysisCount ?? 0;
+  return (
+    <>
+      <UsageGroup heading={count ? t('metrics.usage.count', { count }) : t('metrics.usage.none')} kind="dashboards" count={count} listed={u.dashboards ?? []} more={u.more} unchecked={u.unchecked} />
+      {(analyses > 0 || !!u.analysisMore) && (
+        <UsageGroup heading={t('metrics.usage.analysisCount', { count: analyses })} kind="analyses" count={analyses} listed={u.analyses ?? []} more={u.analysisMore} unchecked={u.analysisUnchecked} />
+      )}
+      {u.partial && <p className="text-warn">{t('metrics.usage.partial')}</p>}
+      {u.asOf && <p className="text-ink-faint">{t('metrics.usage.asOf', { time: new Date(u.asOf).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</p>}
+    </>
+  );
+}
+
+function UsageGroup({ heading, kind, count, listed, more, unchecked }: { heading: string; kind: 'dashboards' | 'analyses'; count: number; listed: { path: string; title: string }[]; more?: number; unchecked?: number }) {
+  const Icon = kind === 'dashboards' ? LayoutDashboard : BarChart3;
+  return (
+    <div className="flex flex-col gap-0.5" data-usage-group={kind}>
+      <p className="text-ink">{heading}</p>
+      {listed.length > 0 && <ul className="flex flex-col gap-0.5">
+        {listed.map((d) => (
+          <li key={d.path}>
+            <a className="inline-flex items-center gap-1 text-accent hover:underline" href={studioUrl(null, d.path, 'view')} target="_blank" rel="noreferrer" title={d.path}>
+              <Icon size={12} /> {d.title}
+            </a>
+          </li>
+        ))}
+      </ul>}
+      {count > listed.length && <p className="text-ink-soft">{t('metrics.usage.firstListed', { listed: listed.length })}</p>}
+      {!!more && <p className="text-ink-soft" data-usage-more>{t('metrics.usage.more', { count: more })}</p>}
+      {!!unchecked && <p className="text-ink-soft">{t('metrics.usage.unchecked', { count: unchecked })}</p>}
+    </div>
   );
 }
 

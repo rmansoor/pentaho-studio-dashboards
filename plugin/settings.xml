@@ -104,4 +104,18 @@
   <comments-emails-per-user-day>20</comments-emails-per-user-day>
   <comments-per-dashboard>1000</comments-per-dashboard>
   <comments-anchor-checks-per-request>200</comments-anchor-checks-per-request>
+
+  <!--
+    Where a metric is used (CWBA-803, CWBA-814): a background scan, with system rights, of /public and /home for
+    dashboards and saved analyses; it keeps only metric ids and file ids. Each user sees only the dashboards
+    they can open; certifiers and administrators also see how many more there are, never which.
+      metrics-usage-refresh-minutes      the index is built again, when asked for, once it is this old
+      metrics-usage-max-files            a scan stops after this many dashboards and analyses (the index is then partial)
+      metrics-usage-max-seconds          a scan stops after this long (the index is then partial)
+      metrics-usage-checks-per-request   files one request checks as the caller, for dashboards and analyses each (at least 200)
+  -->
+  <metrics-usage-refresh-minutes>5</metrics-usage-refresh-minutes>
+  <metrics-usage-max-files>20000</metrics-usage-max-files>
+  <metrics-usage-max-seconds>60</metrics-usage-max-seconds>
+  <metrics-usage-checks-per-request>1000</metrics-usage-checks-per-request>
 </settings>
