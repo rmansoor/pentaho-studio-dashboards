@@ -121,21 +121,27 @@ export function useSourceLoad(src: SourceLoadRef | undefined, staleFrom: 'fetche
 
 /** Where widgets report their fetch times: one store per dashboard view. */
 export interface FreshnessStore {
-  set(id: string, updatedAt: number): void;
+  /** `cached`: the data came from the server's result cache, computed at `updatedAt` (CWBA-161). */
+  set(id: string, updatedAt: number, cached?: boolean): void;
   get(id: string): number | undefined;
+  cached(id: string): boolean;
   subscribe(fn: () => void): () => void;
 }
 
 export function createFreshnessStore(): FreshnessStore {
   const times = new Map<string, number>();
+  const fromCache = new Set<string>();
   const subs = new Set<() => void>();
   return {
-    set(id, updatedAt) {
-      if (!updatedAt || times.get(id) === updatedAt) return;
+    set(id, updatedAt, cached = false) {
+      if (!updatedAt || (times.get(id) === updatedAt && fromCache.has(id) === cached)) return;
       times.set(id, updatedAt);
+      if (cached) fromCache.add(id);
+      else fromCache.delete(id);
       subs.forEach((f) => f());
     },
     get: (id) => times.get(id),
+    cached: (id) => fromCache.has(id),
     subscribe(fn) {
       subs.add(fn);
       return () => subs.delete(fn);
@@ -145,12 +151,21 @@ export function createFreshnessStore(): FreshnessStore {
 
 export const FreshnessContext = createContext<FreshnessStore | null>(null);
 
-/** A widget reports the time its shown data was fetched (TanStack Query's dataUpdatedAt). */
-export function useReportFreshness(id: string, updatedAt: number | undefined) {
+/**
+ * A widget reports the time its shown data was fetched (TanStack Query's dataUpdatedAt), or, for data the server
+ * answered from its result cache, when that data was computed (`cachedAt`, CWBA-161).
+ */
+export function useReportFreshness(id: string, updatedAt: number | undefined, cachedAt?: number) {
   const store = useContext(FreshnessContext);
   useEffect(() => {
-    if (store && updatedAt) store.set(id, updatedAt);
-  }, [store, id, updatedAt]);
+    if (store && (cachedAt || updatedAt)) store.set(id, cachedAt || updatedAt!, !!cachedAt);
+  }, [store, id, updatedAt, cachedAt]);
+}
+
+/** Whether a widget's shown data came from the server's result cache. */
+export function useFromCache(id: string): boolean {
+  const store = useContext(FreshnessContext);
+  return useSyncExternalStore(store?.subscribe ?? (() => () => {}), () => store?.cached(id) ?? false);
 }
 
 /** A card reads its widget's fetch time. */

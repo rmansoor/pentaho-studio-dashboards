@@ -17,7 +17,7 @@ vi.mock('@studio/common/lib/api', () => ({
   send: vi.fn(),
 }));
 
-const { createBatcher, BATCH_URL } = await import('./batch');
+const { createBatcher, BATCH_URL, cachedAtOf, wantFresh, FRESH_WINDOW_MS } = await import('./batch');
 
 /** A streamed NDJSON response, delivered in the given chunks (which may split lines). */
 function ndjson(chunks: string[], status = 200) {
@@ -152,5 +152,28 @@ describe('createBatcher', () => {
     const sent = JSON.parse((post.mock.calls[0] as unknown as [string, { body: string }])[1].body);
     expect(sent.queries.map((q: { request: { mdx: string } }) => q.request.mdx)).toEqual(['B', 'C']);
     expect(off).toHaveBeenCalledWith('abort', expect.any(Function));
+  });
+
+  it('marks queries queued by a refresh as fresh, and only those (CWBA-161)', async () => {
+    const post = vi.fn(async (_u: string, init: { body: string }) =>
+      ndjson(JSON.parse(init.body).queries.map((q: { id: string }) => `{"id":"${q.id}","status":200,"result":{}}\n`)),
+    );
+    const b = createBatcher({ post });
+    wantFresh();
+    await Promise.all([b.olap!('C', 'A'), b.olap!('C', 'B')]);
+    wantFresh(Date.now() - FRESH_WINDOW_MS - 1);
+    await Promise.all([b.olap!('C', 'A'), b.olap!('C', 'B')]);
+    const bodies = post.mock.calls.map((c) => JSON.parse((c as unknown as [string, { body: string }])[1].body));
+    expect(bodies[0].queries.map((q: { fresh?: boolean }) => q.fresh)).toEqual([true, true]);
+    expect(bodies[1].queries.map((q: { fresh?: boolean }) => q.fresh)).toEqual([undefined, undefined]);
+  });
+
+  it("keeps the time a cached result was computed on the result, for the freshness badge (CWBA-161)", async () => {
+    const post = vi.fn(async () => ndjson(['{"id":"q1","status":200,"cachedAt":1700000000000,"result":{"rows":[]}}\n{"id":"q2","status":200,"result":{"rows":[]}}\n']));
+    const b = createBatcher({ post });
+    const [cached, ran] = await Promise.all([b.meta!({ domain: 'd' }), b.meta!({ domain: 'e' })]);
+    expect(cachedAtOf(cached)).toBe(1700000000000);
+    expect(cachedAtOf(ran)).toBeUndefined();
+    expect(cachedAtOf(null)).toBeUndefined();
   });
 });
