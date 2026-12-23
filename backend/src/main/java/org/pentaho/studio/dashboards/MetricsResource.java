@@ -46,7 +46,8 @@ import java.util.function.Supplier;
 /**
  * The certified metrics catalog (CWBA-160), see {@link MetricCatalog}.
  * <ul>
- *   <li>GET api/metrics[?catalog&amp;cube]: the metrics on cubes the caller can read, with what the caller may do</li>
+ *   <li>GET api/metrics[?catalog&amp;cube | ?domain&amp;model]: the metrics on cubes and report models the caller can read
+ *   (CWBA-804), with what the caller may do</li>
  *   <li>POST api/metrics: a new draft (Create Content); its formula is tried on the cube as the caller</li>
  *   <li>PUT api/metrics/{id}: the owner changes a draft, a certifier any metric; names the {@code version} read</li>
  *   <li>PUT / DELETE api/metrics/{id}/certification: certifiers only</li>
@@ -80,6 +81,23 @@ public class MetricsResource {
     void check( String catalog, String cube, String formula, int seconds ) throws CheckFailed, TimeoutException;
   }
 
+  /**
+   * The report models (CWBA-804), through the reporting plugin in the caller's session: whether the caller can read a
+   * model, its columns as they see them, a metric's formula checked, and its inputs queried and worked out once.
+   */
+  interface Models {
+    boolean readable( String domain, String model );
+
+    /** The model's columns as the caller sees them, by id. */
+    Map<String, JsonNode> columns( String domain, String model ) throws PluginQueries.Failure;
+
+    /** Why the formula can't be used over these input names, or null. */
+    String formulaProblem( String formula, List<String> inputs ) throws PluginQueries.Failure;
+
+    /** Queries the inputs (a few rows) and works the formula out on them as the caller; throws with the reason. */
+    void check( String domain, String model, JsonNode inputs, String formula, int seconds ) throws CheckFailed, TimeoutException;
+  }
+
   /** A dashboard or saved analysis as the caller sees it, by file id: {path, title}; null when the caller can't open it or it's gone. */
   interface Dashboards {
     String[] open( String fileId );
@@ -97,21 +115,34 @@ public class MetricsResource {
   private final BooleanSupplier admin;
   private final BooleanSupplier canCreate;
   private final Cubes cubes;
+  private final Models models;
   private final Supplier<MetricUsage> usage;
   private final Dashboards dashboards;
 
   public MetricsResource() {
-    this( MetricCatalog.server(), SETTINGS, MetricsResource::sessionIdentity, LoadTimeQueries::isAdmin, MetricsResource::mayCreate, new PluginCubes() );
+    this( MetricCatalog.server(), SETTINGS, MetricsResource::sessionIdentity, LoadTimeQueries::isAdmin, MetricsResource::mayCreate, new PluginCubes(),
+      MetricUsage::server, MetricsResource::openAsCaller, new PluginModels() );
   }
 
   MetricsResource( MetricCatalog catalog, LoadTimeQueries.Store settings, Supplier<Identity> identity, BooleanSupplier admin, BooleanSupplier canCreate, Cubes cubes ) {
-    this( catalog, settings, identity, admin, canCreate, cubes, MetricUsage::server, MetricsResource::openAsCaller );
+    this( catalog, settings, identity, admin, canCreate, cubes, MetricUsage::server, MetricsResource::openAsCaller, new PluginModels() );
+  }
+
+  MetricsResource( MetricCatalog catalog, LoadTimeQueries.Store settings, Supplier<Identity> identity, BooleanSupplier admin, BooleanSupplier canCreate, Cubes cubes,
+                   Models models ) {
+    this( catalog, settings, identity, admin, canCreate, cubes, MetricUsage::server, MetricsResource::openAsCaller, models );
   }
 
   MetricsResource( MetricCatalog catalog, LoadTimeQueries.Store settings, Supplier<Identity> identity, BooleanSupplier admin, BooleanSupplier canCreate, Cubes cubes,
                    Supplier<MetricUsage> usage, Dashboards dashboards ) {
+    this( catalog, settings, identity, admin, canCreate, cubes, usage, dashboards, new PluginModels() );
+  }
+
+  MetricsResource( MetricCatalog catalog, LoadTimeQueries.Store settings, Supplier<Identity> identity, BooleanSupplier admin, BooleanSupplier canCreate, Cubes cubes,
+                   Supplier<MetricUsage> usage, Dashboards dashboards, Models models ) {
     this.usage = usage;
     this.dashboards = dashboards;
+    this.models = models;
     this.catalog = catalog;
     this.settings = settings;
     this.identity = identity;
@@ -218,11 +249,20 @@ public class MetricsResource {
 
   @GET
   @Produces( MediaType.APPLICATION_JSON )
-  public Response list( @QueryParam( "catalog" ) String cat, @QueryParam( "cube" ) String cube ) {
-    return listReply( cat, cube ).response();
+  public Response list( @QueryParam( "catalog" ) String cat, @QueryParam( "cube" ) String cube, @QueryParam( "domain" ) String domain,
+                        @QueryParam( "model" ) String model ) {
+    return listReply( cat, cube, domain, model ).response();
   }
 
   LoadTimeQueryResource.Reply listReply( String cat, String cube ) {
+    return listReply( cat, cube, null, null );
+  }
+
+  private static boolean given( String s ) {
+    return s != null && !s.isEmpty();
+  }
+
+  LoadTimeQueryResource.Reply listReply( String cat, String cube, String domain, String model ) {
     MetricCatalog.Caller c = caller();
     if ( c == null ) {
       return LoadTimeQueryResource.Reply.error( 401, "Sign in first" );
@@ -236,14 +276,18 @@ public class MetricsResource {
     }
     ArrayNode out = Json.MAPPER.createArrayNode();
     Map<String, Boolean> seen = new LinkedHashMap<>();
+    boolean cubeAsked = given( cat ) || given( cube );
+    boolean modelAsked = given( domain ) || given( model );
     for ( ObjectNode m : all ) {
-      String mc = Json.text( m, "catalog", "" );
-      String mq = Json.text( m, "cube", "" );
-      if ( ( cat != null && !cat.isEmpty() && !cat.equals( mc ) ) || ( cube != null && !cube.isEmpty() && !cube.equals( mq ) ) ) {
+      boolean onModel = MetricCatalog.onModel( m );
+      String first = Json.text( m, onModel ? "domain" : "catalog", "" );
+      String second = Json.text( m, onModel ? "model" : "cube", "" );
+      if ( onModel ? cubeAsked || ( given( domain ) && !domain.equals( first ) ) || ( given( model ) && !model.equals( second ) )
+        : modelAsked || ( given( cat ) && !cat.equals( first ) ) || ( given( cube ) && !cube.equals( second ) ) ) {
         continue;
       }
-      // only metrics on cubes the caller can read: their names and cube names stay hidden from everyone else
-      if ( seen.computeIfAbsent( mc + "\n" + mq, k -> cubes.readable( mc, mq ) ) ) {
+      // only metrics on sources the caller can read: their names and source names stay hidden from everyone else
+      if ( seen.computeIfAbsent( MetricCatalog.sourceKey( m ), k -> readable( m ) ) ) {
         out.add( MetricCatalog.view( c, m ) );
       }
     }
@@ -272,12 +316,10 @@ public class MetricsResource {
       }
       JsonNode in = parse( body );
       MetricCatalog.precheck( in );
-      String cat = Json.text( in, "catalog", "" );
-      String cube = Json.text( in, "cube", "" );
-      if ( !cubes.readable( cat, cube ) ) {
-        throw new MetricCatalog.Refused( 403, "You don't have access to this cube." );
+      if ( !readable( in ) ) {
+        throw new MetricCatalog.Refused( 403, MetricCatalog.onModel( in ) ? "You don't have access to this model." : "You don't have access to this cube." );
       }
-      String verified = check( cat, cube, Json.text( in, "formula", "" ) );
+      String verified = check( in, in );
       ObjectNode m = catalog.create( c, in );
       LOG.info( "Metrics catalog: " + c.name + " added the draft " + Json.text( m, "id", "" ) );
       return reply( c, m, verified );
@@ -308,11 +350,11 @@ public class MetricsResource {
         throw new MetricCatalog.Refused( 403, MetricCatalog.certified( old ) ? "Only people who certify metrics can change a certified metric." : "Only the metric's owner can change this draft." );
       }
       JsonNode in = parse( body );
-      MetricCatalog.precheck( in );
+      MetricCatalog.precheck( in, MetricCatalog.onModel( old ) );
       if ( in.path( "version" ).asInt( -1 ) != old.path( "version" ).asInt( 0 ) ) {
         throw new MetricCatalog.Refused( 409, "Someone changed this metric since you opened it. Reload it and try again." );
       }
-      String verified = check( Json.text( old, "catalog", "" ), Json.text( old, "cube", "" ), Json.text( in, "formula", "" ) );
+      String verified = check( old, in );
       ObjectNode m = catalog.update( c, id, in );
       if ( MetricCatalog.certified( m ) ) {
         Preview.AUDIT.warn( "Metrics catalog: " + c.name + " changed the certified metric " + id + " (" + Json.text( m, "name", "" ) + ")" );
@@ -534,7 +576,7 @@ public class MetricsResource {
   /** The metric, when the caller can read its cube; otherwise it's answered as if it didn't exist. */
   private ObjectNode visible( String id ) throws Exception {
     ObjectNode m = catalog.find( id );
-    if ( m == null || !cubes.readable( Json.text( m, "catalog", "" ), Json.text( m, "cube", "" ) ) ) {
+    if ( m == null || !readable( m ) ) {
       throw new MetricCatalog.Refused( 404, "There is no such metric." );
     }
     return m;
@@ -559,6 +601,54 @@ public class MetricsResource {
    * Tries the formula on the cube as the caller: a formula that fails is refused. A check that runs out of time
    * doesn't stop the save; the answer says the formula couldn't be verified ("unverified"), otherwise "ok".
    */
+  /** Whether the caller can read a metric's source: its cube, or its report model. */
+  private boolean readable( JsonNode m ) {
+    return MetricCatalog.onModel( m ) ? models.readable( Json.text( m, "domain", "" ), Json.text( m, "model", "" ) )
+      : cubes.readable( Json.text( m, "catalog", "" ), Json.text( m, "cube", "" ) );
+  }
+
+  /** Checks {@code in}'s formula (and inputs) on {@code source}'s cube or model, as the caller. */
+  private String check( JsonNode source, JsonNode in ) throws MetricCatalog.Refused {
+    if ( !MetricCatalog.onModel( source ) ) {
+      return check( Json.text( source, "catalog", "" ), Json.text( source, "cube", "" ), Json.text( in, "formula", "" ) );
+    }
+    String domain = Json.text( source, "domain", "" );
+    String model = Json.text( source, "model", "" );
+    String formula = Json.text( in, "formula", "" ).trim();
+    JsonNode inputs = MetricCatalog.inputs( in );
+    List<String> names = new java.util.ArrayList<>();
+    try {
+      // each input a column the caller can see in the model; a sum, average, minimum or maximum of a number
+      Map<String, JsonNode> columns = models.columns( domain, model );
+      for ( JsonNode i : inputs ) {
+        JsonNode col = columns.get( Json.text( i, "column", "" ) );
+        if ( col == null ) {
+          throw new MetricCatalog.Refused( 400, "The input " + Json.text( i, "name", "" ) + ": " + InlineTables.NO_FIELD );
+        }
+        String agg = Json.text( i, "agg", "" );
+        if ( !"COUNT".equals( agg ) && !"COUNT_DISTINCT".equals( agg ) && !"NUMERIC".equalsIgnoreCase( Json.text( col, "dataType", "NUMERIC" ) ) ) {
+          throw new MetricCatalog.Refused( 400, "The input " + Json.text( i, "name", "" ) + " adds up a column that isn't a number; count it instead." );
+        }
+        names.add( Json.text( i, "name", "" ) );
+      }
+      String problem = models.formulaProblem( formula, names );
+      if ( problem != null ) {
+        throw new MetricCatalog.Refused( 400, "The formula can't be used: " + problem );
+      }
+    } catch ( PluginQueries.Failure e ) {
+      throw new MetricCatalog.Refused( e.status == 501 ? 503 : e.status == 403 ? 403 : 502,
+        e.status == 501 ? "Metrics on models need Studio Reporting." : e.status == 403 ? "You don't have access to this model." : "The model couldn't be read." );
+    }
+    try {
+      models.check( domain, model, inputs, formula, checkSeconds() );
+      return "ok";
+    } catch ( TimeoutException e ) {
+      return "unverified";
+    } catch ( CheckFailed e ) {
+      throw new MetricCatalog.Refused( 400, "The metric didn't run on the model: " + e.getMessage() );
+    }
+  }
+
   private String check( String cat, String cube, String formula ) throws MetricCatalog.Refused {
     try {
       cubes.check( cat, cube, formula.trim(), checkSeconds() );
@@ -660,6 +750,108 @@ public class MetricsResource {
           return null;
         } catch ( PluginQueries.Failure e ) {
           return e.getMessage() == null || e.getMessage().isBlank() ? "the cube refused it" : e.getMessage();
+        } finally {
+          PentahoSessionHolder.removeSession();
+          SecurityContextHolder.clearContext();
+        }
+      } );
+      String failed;
+      try {
+        failed = f.get( seconds, TimeUnit.SECONDS );
+      } catch ( TimeoutException e ) {
+        f.cancel( true );
+        throw e;
+      } catch ( InterruptedException e ) {
+        Thread.currentThread().interrupt();
+        throw new TimeoutException();
+      } catch ( Exception e ) {
+        throw new CheckFailed( "the check couldn't run" );
+      }
+      if ( failed != null ) {
+        throw new CheckFailed( failed.length() > 300 ? failed.substring( 0, 300 ) : failed );
+      }
+    }
+  }
+
+  /** Report models, through the reporting plugin in the caller's session (CWBA-804). */
+  static final class PluginModels implements Models {
+    private static final long KEEP_MS = 60_000;
+    private static final ExecutorService CHECKS = Executors.newFixedThreadPool( 2, r -> {
+      Thread t = new Thread( r, "studio-dashboards-model-metric-check" );
+      t.setDaemon( true );
+      return t;
+    } );
+    /** Whether a user could read a model, for a minute: user, roles, domain, model to (time, answer). */
+    private final Map<String, long[]> readable = new ConcurrentHashMap<>();
+
+    @Override
+    public boolean readable( String domain, String model ) {
+      Identity id = sessionIdentity();
+      if ( id == null || domain == null || model == null || domain.isEmpty() || model.isEmpty() ) {
+        return false;
+      }
+      String key = id.name() + "\n" + id.roles().hashCode() + "\n" + domain + "\n" + model;
+      long now = System.currentTimeMillis();
+      long[] hit = readable.get( key );
+      if ( hit != null && now - hit[0] < KEEP_MS ) {
+        return hit[1] == 1;
+      }
+      boolean ok;
+      try {
+        BuilderResource.PLUGIN.describe( domain, model );
+        ok = true;
+      } catch ( PluginQueries.Failure e ) {
+        ok = false;
+      }
+      if ( readable.size() > 10_000 ) {
+        readable.clear();
+      }
+      readable.put( key, new long[] { now, ok ? 1 : 0 } );
+      return ok;
+    }
+
+    @Override
+    public Map<String, JsonNode> columns( String domain, String model ) throws PluginQueries.Failure {
+      return InlineTables.columns( BuilderResource.PLUGIN.describe( domain, model ) );
+    }
+
+    @Override
+    public String formulaProblem( String formula, List<String> inputs ) throws PluginQueries.Failure {
+      ObjectNode req = Json.MAPPER.createObjectNode();
+      ObjectNode c = req.putObject( "check" ).put( "formula", formula );
+      inputs.forEach( c.putArray( "inputs" )::add );
+      JsonNode out = Json.parse( PluginQueries.run( "xtable.formula", req.toString() ) );
+      return out.path( "ok" ).asBoolean( false ) ? null : Json.text( out, "message", "it isn't a valid formula" );
+    }
+
+    @Override
+    public void check( String domain, String model, JsonNode inputs, String formula, int seconds ) throws CheckFailed, TimeoutException {
+      ObjectNode body = Json.MAPPER.createObjectNode().put( "domain", domain ).put( "model", model ).put( "distinct", false ).put( "limit", 5 );
+      ArrayNode cols = body.putArray( "columns" );
+      List<String> names = new java.util.ArrayList<>();
+      for ( JsonNode i : inputs ) {
+        cols.addObject().put( "column", Json.text( i, "column", "" ) ).put( "aggregation", Json.text( i, "agg", "" ) );
+        names.add( Json.text( i, "name", "" ) );
+      }
+      body.putArray( "filters" );
+      body.putArray( "sorts" );
+      IPentahoSession session = PentahoSessionHolder.getSession();
+      SecurityContext security = SecurityContextHolder.getContext();
+      Future<String> f = CHECKS.submit( () -> {
+        PentahoSessionHolder.setSession( session );
+        SecurityContextHolder.setContext( security );
+        try {
+          JsonNode res = BuilderResource.PLUGIN.run( body );
+          List<List<Object>> rows = new java.util.ArrayList<>();
+          for ( JsonNode r : res.path( "rows" ) ) {
+            List<Object> row = new java.util.ArrayList<>();
+            r.forEach( v -> row.add( v.isNumber() ? (Object) v.asDouble() : null ) );
+            rows.add( row );
+          }
+          InlineModelCharts.PLUGIN_FORMULAS.evaluate( formula, names, rows );
+          return null;
+        } catch ( PluginQueries.Failure e ) {
+          return e.getMessage() == null || e.getMessage().isBlank() ? "the model refused it" : e.getMessage();
         } finally {
           PentahoSessionHolder.removeSession();
           SecurityContextHolder.clearContext();

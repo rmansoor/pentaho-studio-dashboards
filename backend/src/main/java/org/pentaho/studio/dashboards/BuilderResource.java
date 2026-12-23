@@ -52,6 +52,9 @@ public class BuilderResource {
   private final Supplier<String> user;
   private final Reports reports;
   private final Cubes cubes;
+  /** Certified metrics (CWBA-160, CWBA-804) and the formula of a metric on a model; replaceable in tests. */
+  Supplier<MetricCatalog> metrics = MetricCatalog::server;
+  InlineModelCharts.Formulas formulas = InlineModelCharts.PLUGIN_FORMULAS;
 
   /** The analytics plugin, in the caller's session: describe a cube, run MDX. */
   interface Cubes {
@@ -330,6 +333,8 @@ public class BuilderResource {
     String[] src;
     try {
       src = InlineModelCharts.source( query );
+      // metrics on the model (CWBA-804): their current definition from the catalog, never one the request carries
+      query = InlineWidgets.withModelMetrics( query, metrics );
     } catch ( InvalidSpec e ) {
       return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
     }
@@ -346,12 +351,15 @@ public class BuilderResource {
       return LoadTimeQueryResource.Reply.error( 400, e.getMessage() );
     }
     try {
-      return new LoadTimeQueryResource.Reply( 200, InlineModelCharts.cellSet( reports.run( plan.body ), plan ) );
+      return new LoadTimeQueryResource.Reply( 200, InlineModelCharts.cellSet( InlineModelCharts.measured( reports.run( plan.body ), plan, formulas ), plan ) );
     } catch ( PluginQueries.Failure e ) {
       LOG.info( "Dashboard builder: a model chart for " + user.get() + " on " + src[0] + " / " + src[1] + " failed (" + e.status + ")" );
       LOG.debug( "Dashboard builder: the reporting plugin answered", e );
       if ( e.status == 403 ) {
         return LoadTimeQueryResource.Reply.error( 403, InlineWidgets.noAccess( e ) );
+      }
+      if ( e.status == 501 ) {
+        return LoadTimeQueryResource.Reply.error( 503, InlineWidgets.NO_FORMULAS );
       }
       return LoadTimeQueryResource.Reply.error( 502, "The chart couldn't be run" + ( admin.getAsBoolean() ? ": " + e.getMessage() : ". Try again, or ask an administrator." ) );
     }

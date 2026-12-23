@@ -1,6 +1,6 @@
 import { BadgeCheck } from 'lucide-react';
-import type { AnalysisSpec } from '@studio/common/lib/types';
-import { metricIds, useMetrics } from './metrics';
+import type { AnalysisSpec, ModelChartSpec } from '@studio/common/lib/types';
+import { chartMetricIds, metricIds, useMetrics, useModelMetrics, type Metric } from './metrics';
 import { widgetsTexts as t } from '../i18n/widgets';
 
 /**
@@ -12,6 +12,19 @@ export function MetricBadge({ spec }: { spec: Pick<AnalysisSpec, 'catalog' | 'cu
   const list = useMetrics(spec?.catalog, spec?.cube, ids.length > 0);
   const used = ids.flatMap((id) => list.data?.metrics.filter((m) => m.id === id) ?? []);
   if (!ids.length || used.length !== ids.length) return null;
+  return <Badge used={used} />;
+}
+
+/** As {@link MetricBadge}, for a chart on a report model (CWBA-804). */
+export function ModelMetricBadge({ chart }: { chart: Pick<ModelChartSpec, 'source' | 'measures'> | null | undefined }) {
+  const ids = chartMetricIds(chart);
+  const list = useModelMetrics(chart?.source.domain, chart?.source.model, ids.length > 0);
+  const used = ids.flatMap((id) => list.data?.metrics.filter((m) => m.id === id) ?? []);
+  if (!ids.length || used.length !== ids.length) return null;
+  return <Badge used={used} />;
+}
+
+function Badge({ used }: { used: readonly Metric[] }) {
   const draft = used.some((m) => m.state !== 'certified');
   const title = used
     .map((m) => (m.certification ? t('metrics.certifiedBy', { name: m.name, by: m.certification.by, at: m.certification.at.slice(0, 10) }) : t('metrics.draftOf', { name: m.name, owner: m.owner })))

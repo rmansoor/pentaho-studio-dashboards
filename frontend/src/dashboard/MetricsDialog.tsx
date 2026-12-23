@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, BarChart3, ChevronDown, ChevronRight, LayoutDashboard, Pencil, Plus, Trash2 } from 'lucide-react';
-import { olapApi } from '@studio/common/lib/api';
+import { metaApi, olapApi } from '@studio/common/lib/api';
 import { studioUrl } from '@studio/common/lib/route';
 import { Button, Field, IconButton, Modal, Select, cx, inputCls, toast } from '@studio/common/components/ui';
-import { metricsApi, sortedMetrics, useMetrics, type Metric, type MetricInput, type MetricUsage } from './metrics';
+import { metricSource, metricsApi, sortedMetrics, useMetrics, type Metric, type MetricInput, type MetricInputColumn, type MetricUsage } from './metrics';
+import { fieldsOf, isNumeric } from './tableSpec';
+import { AGGS } from './modelChart';
 import { widgetsTexts as t } from '../i18n/widgets';
 
 type FormatCategory = 'default' | 'number' | 'currency' | 'percent';
@@ -12,8 +14,13 @@ type FormatCategory = 'default' | 'number' | 'currency' | 'percent';
 interface Draft {
   id?: string;
   version?: number;
+  /** On a cube (MDX), or on a report model (CWBA-804: a formula over named inputs). */
+  kind: 'cube' | 'model';
   catalog: string;
   cube: string;
+  domain: string;
+  model: string;
+  inputs: MetricInputColumn[];
   name: string;
   formula: string;
   description: string;
@@ -22,13 +29,17 @@ interface Draft {
   currencySymbol: string;
 }
 
-const EMPTY: Draft = { catalog: '', cube: '', name: '', formula: '', description: '', category: 'default', decimals: '0', currencySymbol: '' };
+const EMPTY: Draft = { kind: 'cube', catalog: '', cube: '', domain: '', model: '', inputs: [], name: '', formula: '', description: '', category: 'default', decimals: '0', currencySymbol: '' };
 
 const toDraft = (m: Metric): Draft => ({
   id: m.id,
   version: m.version,
-  catalog: m.catalog,
-  cube: m.cube,
+  kind: m.kind === 'model' ? 'model' : 'cube',
+  catalog: m.catalog ?? '',
+  cube: m.cube ?? '',
+  domain: m.domain ?? '',
+  model: m.model ?? '',
+  inputs: m.inputs ?? [],
   name: m.name,
   formula: m.formula,
   description: m.description,
@@ -41,8 +52,10 @@ const toDraft = (m: Metric): Draft => ({
 export function metricInput(d: Draft): MetricInput {
   const decimals = Math.max(0, Math.min(10, Number.parseInt(d.decimals, 10) || 0));
   const format = d.category === 'default' && decimals === 0 ? undefined : { category: d.category, decimals, ...(d.category === 'currency' && d.currencySymbol ? { currencySymbol: d.currencySymbol } : {}) };
+  const onModel = d.kind === 'model';
   return {
-    ...(d.id ? { version: d.version } : { catalog: d.catalog, cube: d.cube }),
+    ...(d.id ? { version: d.version } : onModel ? { kind: 'model' as const, domain: d.domain, model: d.model } : { catalog: d.catalog, cube: d.cube }),
+    ...(onModel ? { inputs: d.inputs.map((i) => ({ ...i, name: i.name.trim() })) } : {}),
     name: d.name.trim(),
     formula: d.formula.trim(),
     description: d.description.trim(),
@@ -51,7 +64,8 @@ export function metricInput(d: Draft): MetricInput {
 }
 
 /**
- * The metrics catalog (CWBA-160): every metric on a cube the user can read, grouped by cube, certified first. Anyone
+ * The metrics catalog (CWBA-160): every metric on a cube or report model (CWBA-804) the user can read, grouped by
+ * source, certified first. Anyone
  * with Create Content adds drafts; the owner changes their drafts; administrators and the certifying role certify,
  * change and delete certified metrics. Texts are shown as plain text.
  */
@@ -66,7 +80,7 @@ export function MetricsDialog({ open, onClose, defaultCube }: { open: boolean; o
   const groups = useMemo(() => {
     const by = new Map<string, Metric[]>();
     for (const m of list.data?.metrics ?? []) {
-      const k = `${m.catalog} · ${m.cube}`;
+      const k = metricSource(m);
       by.set(k, [...(by.get(k) ?? []), m]);
     }
     return [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, ms]) => [k, sortedMetrics(ms)] as const);
@@ -235,14 +249,48 @@ function UsageGroup({ heading, kind, count, listed, more, unchecked }: { heading
   );
 }
 
+/** An input name the formula can use as [name]: a letter or _, then letters, digits or _. */
+const INPUT_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
+
+/** Whether a model metric's inputs can be sent: 1 to 10, named once each, every one with a column. Exported for tests. */
+export function inputsValid(inputs: readonly MetricInputColumn[]): boolean {
+  const names = inputs.map((i) => i.name.trim());
+  return inputs.length > 0 && inputs.length <= 10 && names.every((n) => INPUT_NAME.test(n)) && new Set(names).size === names.length && inputs.every((i) => !!i.column);
+}
+
 function MetricForm({ draft, setDraft, busy, onCancel, onSave }: { draft: Draft; setDraft: (d: Draft) => void; busy: boolean; onCancel: () => void; onSave: () => void }) {
-  const cubes = useQuery({ queryKey: ['olap-cubes'], queryFn: olapApi.cubes, enabled: !draft.id, staleTime: 300_000, retry: false });
+  const onModel = draft.kind === 'model';
+  const cubes = useQuery({ queryKey: ['olap-cubes'], queryFn: olapApi.cubes, enabled: !draft.id && !onModel, staleTime: 300_000, retry: false });
+  const models = useQuery({ queryKey: ['meta-models'], queryFn: metaApi.models, enabled: !draft.id && onModel, staleTime: 300_000, retry: false });
+  const model = useQuery({ queryKey: ['metaModel', draft.domain, draft.model], queryFn: () => metaApi.model(draft.domain, draft.model), enabled: onModel && !!draft.domain && !!draft.model, staleTime: 600_000, retry: false });
+  const fields = useMemo(() => (model.data ? fieldsOf(model.data) : []), [model.data]);
   const set = (p: Partial<Draft>) => setDraft({ ...draft, ...p });
   const cubeKey = draft.catalog && draft.cube ? `${draft.catalog}\n${draft.cube}` : '';
-  const valid = draft.name.trim() && draft.formula.trim() && draft.catalog && draft.cube;
+  const modelKey = draft.domain && draft.model ? `${draft.domain}\n${draft.model}` : '';
+  const setInput = (i: number, p: Partial<MetricInputColumn>) => set({ inputs: draft.inputs.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+  const valid = draft.name.trim() && draft.formula.trim() && (onModel ? draft.domain && draft.model && inputsValid(draft.inputs) : draft.catalog && draft.cube);
   return (
     <form className="rounded-md border border-line p-3" aria-label={draft.id ? t('metrics.editTitle') : t('metrics.new')} onSubmit={(e) => { e.preventDefault(); if (valid) onSave(); }} data-metric-form>
+      {!draft.id && (
+        <div className="mb-2 flex gap-3 text-sm" role="radiogroup" aria-label={t('metrics.sourceKind')}>
+          {(['cube', 'model'] as const).map((k) => (
+            <label key={k} className="flex items-center gap-1">
+              <input type="radio" name="metric-kind" checked={draft.kind === k} onChange={() => set({ kind: k })} /> {t(k === 'cube' ? 'metrics.onCube' : 'metrics.onModel')}
+            </label>
+          ))}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
+        {onModel ? (
+        <Field label={t('metrics.model')}>
+          {draft.id ? (
+            <input className={cx(inputCls, 'opacity-70')} disabled value={`${draft.domain} · ${draft.model}`} />
+          ) : (
+            <Select value={modelKey} onChange={(v) => { const [domain, m] = v.split('\n'); set({ domain: domain ?? '', model: m ?? '', inputs: [] }); }}
+              options={[{ value: '', label: t('metrics.pickModel') }, ...(models.data ?? []).map((m) => ({ value: `${m.domain}\n${m.model}`, label: m.name || m.model })), ...(modelKey && !(models.data ?? []).some((m) => m.domain === draft.domain && m.model === draft.model) ? [{ value: modelKey, label: `${draft.domain} · ${draft.model}` }] : [])]} />
+          )}
+        </Field>
+        ) : (
         <Field label={t('metrics.cube')}>
           {draft.id ? (
             <input className={cx(inputCls, 'opacity-70')} disabled value={`${draft.catalog} · ${draft.cube}`} />
@@ -251,12 +299,41 @@ function MetricForm({ draft, setDraft, busy, onCancel, onSave }: { draft: Draft;
               options={[{ value: '', label: t('metrics.pickCube') }, ...(cubes.data ?? []).map((c) => ({ value: `${c.catalog}\n${c.cube}`, label: `${c.catalog} · ${c.cube}` })), ...(cubeKey && !(cubes.data ?? []).some((c) => c.catalog === draft.catalog && c.cube === draft.cube) ? [{ value: cubeKey, label: `${draft.catalog} · ${draft.cube}` }] : [])]} />
           )}
         </Field>
+        )}
         <Field label={t('metrics.name')}>
           <input className={inputCls} maxLength={80} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
         </Field>
       </div>
-      <Field label={t('metrics.formula')} hint={t('metrics.formulaHint')}>
-        <textarea className={cx(inputCls, 'h-20 font-mono text-xs')} maxLength={4000} value={draft.formula} onChange={(e) => set({ formula: e.target.value })} />
+      {onModel && (
+        <fieldset className="mb-2" aria-label={t('metrics.inputs')} data-metric-inputs>
+          <legend className="text-xs font-medium text-ink">{t('metrics.inputs')}</legend>
+          <p className="text-[11px] text-ink-soft">{t('metrics.inputsHint')}</p>
+          <ul className="mt-1 space-y-1">
+            {draft.inputs.map((inp, i) => {
+              const f = fields.find((x) => x.id === inp.column);
+              return (
+                <li key={i} className="flex items-center gap-1">
+                  <input className={cx(inputCls, 'h-7 w-32 font-mono text-xs')} aria-label={t('metrics.inputName')} maxLength={40} value={inp.name} onChange={(e) => setInput(i, { name: e.target.value })} />
+                  <select className={cx(inputCls, 'h-7 flex-1 text-xs')} aria-label={t('metrics.inputColumn')} value={inp.column} onChange={(e) => { const c = fields.find((x) => x.id === e.target.value); setInput(i, { column: e.target.value, agg: c && isNumeric(c.dataType) ? inp.agg : 'COUNT' }); }}>
+                    <option value="">{t('metrics.pickColumn')}</option>
+                    {fields.map((c) => <option key={c.id} value={c.id}>{c.categoryName} › {c.name}</option>)}
+                    {inp.column && !f && <option value={inp.column}>{inp.column}</option>}
+                  </select>
+                  <select className={cx(inputCls, 'h-7 w-32 text-xs')} aria-label={t('metrics.inputAgg')} value={inp.agg} onChange={(e) => setInput(i, { agg: e.target.value as MetricInputColumn['agg'] })}>
+                    {AGGS.filter((a) => !f || isNumeric(f.dataType) || a.startsWith('COUNT')).map((a) => <option key={a} value={a}>{t(`metrics.aggs.${a}`)}</option>)}
+                  </select>
+                  <IconButton label={t('metrics.removeInput', { name: inp.name || String(i + 1) })} onClick={() => set({ inputs: draft.inputs.filter((_, j) => j !== i) })}><Trash2 size={14} /></IconButton>
+                </li>
+              );
+            })}
+          </ul>
+          {draft.inputs.length < 10 && (
+            <Button size="sm" type="button" disabled={!modelKey} onClick={() => set({ inputs: [...draft.inputs, { name: `v${draft.inputs.length + 1}`, column: '', agg: 'SUM' }] })}><Plus size={14} /> {t('metrics.addInput')}</Button>
+          )}
+        </fieldset>
+      )}
+      <Field label={onModel ? t('metrics.modelFormula') : t('metrics.formula')} hint={onModel ? t('metrics.modelFormulaHint') : t('metrics.formulaHint')}>
+        <textarea className={cx(inputCls, 'h-20 font-mono text-xs')} maxLength={onModel ? 1000 : 4000} value={draft.formula} onChange={(e) => set({ formula: e.target.value })} />
       </Field>
       <div className="grid grid-cols-3 gap-3">
         <Field label={t('metrics.format')}>

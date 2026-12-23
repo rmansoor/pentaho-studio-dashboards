@@ -17,7 +17,7 @@ import { SuggestedViews } from './SuggestedViews';
 import { buildersTexts as t, textOr } from '../i18n/builders';
 import { MapCountrySelect } from './MapCountrySelect';
 import { MetricPicker } from './MetricPicker';
-import { MetricUnavailable, metricMeasure, resolveMetrics, useMetrics, withoutMetricFormulas } from './metrics';
+import { MetricUnavailable, metricIds, metricMeasure, resolveMetrics, useMetrics, withoutMetricFormulas } from './metrics';
 import { widgetsTexts as tw } from '../i18n/widgets';
 
 const sel = cx(inputCls, 'h-8 text-sm');
@@ -135,7 +135,7 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
             {meta.isLoading && <Spinner label={t('chart.readingCube')} />}
             {meta.data && <FieldList meta={meta.data} spec={spec} onAdd={(item, zone) => drop(item, zone)} />}
             {metrics.data && metrics.data.metrics.length > 0 && (
-              <MetricPicker metrics={metrics.data.metrics} used={spec.measures} onAdd={(m) => set((s) => ({ ...s, measures: [...s.measures, metricMeasure(m, s.measures)] }))} />
+              <MetricPicker metrics={metrics.data.metrics} inUse={metricIds(spec)} onAdd={(m) => set((s) => ({ ...s, measures: [...s.measures, metricMeasure(m, s.measures)] }))} />
             )}
           </aside>
           <section className="flex min-h-0 min-w-0 flex-col rounded-md border border-line" aria-label={t('common.preview')}>

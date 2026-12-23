@@ -377,11 +377,13 @@ final class MetricUsage {
     }
   }
 
-  /** The metric ids of a dashboard's inline analyses, and the paths of the analyses its widgets show. */
+  /** The metric ids of a dashboard's inline analyses and model charts, and the paths of the analyses its widgets show. */
   static void boardRefs( JsonNode dash, Set<String> metrics, Set<String> views ) {
     for ( JsonNode w : dash.path( "widgets" ) ) {
       JsonNode q = w.path( "query" );
-      if ( "analysis".equals( Json.text( q, "kind", "" ) ) ) {
+      String kind = Json.text( q, "kind", "" );
+      // inline analyses, and charts on report models with model metrics (CWBA-804)
+      if ( "analysis".equals( kind ) || ( "chart".equals( kind ) && "modelChart".equals( Json.text( q.path( "spec" ), "kind", "" ) ) ) ) {
         specMetrics( q.path( "spec" ), metrics );
       }
       String path = Json.text( w, "path", "" );
