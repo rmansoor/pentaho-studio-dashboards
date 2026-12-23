@@ -75,7 +75,7 @@ export function canonical(v: unknown): string {
 const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
 /** What a widget's settings are called in the change list; anything else is "other settings". */
-const SETTING_KEYS = ['type', 'title', 'showTitle', 'path', 'query', 'viewOverride', 'text', 'url', 'prompt', 'kpi', 'insight', 'bindings', 'linkParameter', 'contentParams', 'hideContentPrompts', 'clickOpen', 'refreshSeconds', 'container', 'collapsed'] as const;
+const SETTING_KEYS = ['type', 'title', 'showTitle', 'path', 'query', 'viewOverride', 'text', 'url', 'prompt', 'kpi', 'insight', 'bindings', 'linkParameter', 'contentParams', 'hideContentPrompts', 'clickOpen', 'refreshSeconds', 'container', 'collapsed', 'annotations'] as const;
 function widgetSettings(a: DashboardWidget, b: DashboardWidget): string[] {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   keys.delete('id');
@@ -106,7 +106,7 @@ const BUILT_IN_THEMES = ['light', 'dark', 'slate', 'ocean'] as const;
 const themeName = (id: string) => ((BUILT_IN_THEMES as readonly string[]).includes(id) ? t(`header.themes.${id as (typeof BUILT_IN_THEMES)[number]}`) : id);
 
 /** Dashboard-wide settings, besides title, theme, pages, widgets and parameters. */
-const DASHBOARD_SETTINGS = ['description', 'rowHeight', 'applyFilters', 'time', 'refresh', 'freshness'] as const;
+const DASHBOARD_SETTINGS = ['description', 'rowHeight', 'applyFilters', 'time', 'refresh', 'freshness', 'palette'] as const;
 
 /**
  * What changed from `before` to `after`, in reading order: title and theme, pages, widgets added and removed, then
