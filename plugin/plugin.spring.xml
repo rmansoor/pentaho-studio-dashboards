@@ -44,6 +44,8 @@
   <bean class="org.pentaho.studio.dashboards.WidgetAssistantResource"/>
   <!-- The dashboard builder's settings (CWBA-299) -->
   <bean class="org.pentaho.studio.dashboards.BuilderResource"/>
+  <!-- brand themes (CWBA-166) -->
+  <bean class="org.pentaho.studio.dashboards.BrandThemesResource"/>
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
   <bean id="xboard.backgroundExecution" class="org.pentaho.studio.dashboards.DashboardBackgroundAction" scope="prototype"/>
