@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { metaApi } from '@studio/common/lib/api';
 import type { DashboardSpec, ModelLoadRef, SourceLoadRef } from '@studio/common/lib/types';
 import { loadQueriesApi } from './loadQueries';
+import { widgetLoaded } from './usage';
 import { currentLocale } from '@studio/common/lib/i18n';
 import { dashboardTexts as t } from '../i18n/dashboard';
 
@@ -160,6 +161,14 @@ export function useReportFreshness(id: string, updatedAt: number | undefined, ca
   useEffect(() => {
     if (store && (cachedAt || updatedAt)) store.set(id, cachedAt || updatedAt!, !!cachedAt);
   }, [store, id, updatedAt, cachedAt]);
+  // usage (CWBA-164): the widget's load time, from showing it to its first data
+  const shownAt = useRef(Date.now());
+  const loaded = useRef(false);
+  useEffect(() => {
+    if (loaded.current || !updatedAt) return;
+    loaded.current = true;
+    widgetLoaded(id, shownAt.current);
+  }, [id, updatedAt]);
 }
 
 /** Whether a widget's shown data came from the server's result cache. */

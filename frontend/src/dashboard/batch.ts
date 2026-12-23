@@ -1,6 +1,7 @@
 import { ApiError, CONTEXT, directQuery, send, type QueryTransport } from '@studio/common/lib/api';
 import type { CellSetJson, MetaQueryResult } from '@studio/common/lib/types';
 import { dashboardTexts as t } from '../i18n/dashboard';
+import { previewFields, previewState } from './preview';
 
 /**
  * Batched widget queries (CWBA-140). Queries issued within a few milliseconds of each other (one dashboard refresh,
@@ -9,7 +10,8 @@ import { dashboardTexts as t } from '../i18n/dashboard';
  * render as their data arrives.
  *
  * Falls back to one request per query for a lone query, for a kind no installed plugin batches (501), and for good
- * when the server has no batch endpoint (an older studio-dashboards).
+ * when the server has no batch endpoint (an older studio-dashboards). Never in a preview as role (CWBA-164): the
+ * direct endpoints would run as the administrator, so a query that can't be batched fails instead.
  */
 export const BATCH_URL = `${CONTEXT}/plugin/studio-dashboards/api/query`;
 /** How long the batcher waits for more queries before sending. */
@@ -33,6 +35,8 @@ export function cachedAtOf(result: unknown): number | undefined {
   return typeof at === 'number' && at > 0 ? at : undefined;
 }
 
+const previewKey = (p?: { role: string; path?: string }) => (p ? JSON.stringify([p.role, p.path ?? null]) : '');
+
 type Kind = 'olap' | 'meta';
 interface Pending {
   kind: Kind;
@@ -50,6 +54,8 @@ interface Pending {
   onAbort?: () => void;
   /** Removes the abort listener once the query has settled. */
   cleanup?: () => void;
+  /** The preview as role it was queued in (CWBA-164). */
+  preview?: { role: string; path?: string };
 }
 
 export interface BatcherOptions {
@@ -77,13 +83,26 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
   };
   const runDirect = (p: Pending) => {
     p.handedOff = true;
+    if (p.preview) {
+      settle(p, false, new ApiError(501, t('preview.unavailable')));
+      return Promise.resolve();
+    }
     return p.direct().then((v) => settle(p, true, v), (e) => settle(p, false, e));
   };
 
   async function send_(batch: Pending[]) {
     const live = batch.filter((p) => !p.settled);
     if (!live.length) return;
-    if (unsupported || live.length === 1) {
+    // a preview's queries are always batched: the batch endpoint is the one that runs them as the role
+    const preview = live[0].preview;
+    const group = previewKey(preview);
+    if (live.some((p) => previewKey(p.preview) !== group)) {
+      // the preview changed while these were queued: send each group on its own
+      void send_(live.filter((p) => previewKey(p.preview) === group));
+      void send_(live.filter((p) => previewKey(p.preview) !== group));
+      return;
+    }
+    if (unsupported || (live.length === 1 && !preview)) {
       live.forEach(runDirect);
       return;
     }
@@ -99,7 +118,10 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
     let res: Response;
     try {
       res = await post(BATCH_URL, {
-        body: JSON.stringify({ queries: [...byId].map(([id, p]) => ({ id, kind: p.kind, request: p.request, ...(p.fresh ? { fresh: true } : {}) })) }),
+        body: JSON.stringify({
+          queries: [...byId].map(([id, p]) => ({ id, kind: p.kind, request: p.request, ...(p.fresh ? { fresh: true } : {}) })),
+          ...(preview ? { previewRole: preview.role, ...(preview.path ? { previewPath: preview.path } : {}) } : {}),
+        }),
         headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
         signal: ctl.signal,
       });
@@ -178,7 +200,9 @@ export function createBatcher(opts: BatcherOptions = {}): QueryTransport & { flu
   function enqueue<T>(kind: Kind, request: unknown, direct: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     if (signal?.aborted) return Promise.reject(abortError());
     return new Promise<T>((resolve, reject) => {
+      const pv = previewFields();
       const p: Pending = { kind, request, fresh: Date.now() < freshUntil, signal, resolve: resolve as (v: unknown) => void, reject, settled: false, direct };
+      if (previewState() && pv.previewRole) p.preview = { role: pv.previewRole, ...(pv.previewPath ? { path: pv.previewPath } : {}) };
       if (signal) {
         // listen from the moment it is queued: a query cancelled while waiting for the batch is never sent
         const onAbort = () => {

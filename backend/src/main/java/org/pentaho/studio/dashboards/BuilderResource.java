@@ -174,12 +174,29 @@ public class BuilderResource {
     return settings( true );
   }
 
+  /**
+   * CWBA-164: with {@code previewRole} in the body, an administrator's preview as role: the run happens as a stand-in
+   * user with only that role ({@link Preview}); anyone else asking is refused.
+   */
+  static LoadTimeQueryResource.Reply previewed( String body, java.util.function.Supplier<LoadTimeQueryResource.Reply> run ) {
+    Preview.Identity preview;
+    try {
+      JsonNode in = body == null || body.length() > MAX_BODY ? null : Json.parse( body );
+      preview = in == null ? null : Preview.identity( Json.text( in, "previewRole", "" ), Json.text( in, "previewPath", "" ), Preview.PLATFORM );
+    } catch ( Preview.Refused e ) {
+      return LoadTimeQueryResource.Reply.error( e.status, e.getMessage() );
+    } catch ( RuntimeException e ) {
+      preview = null; // the run itself answers a body it can't read
+    }
+    return preview == null ? run.get() : preview.run( run );
+  }
+
   @POST
   @Path( "/table" )
   @Consumes( MediaType.APPLICATION_JSON )
   @Produces( MediaType.APPLICATION_JSON )
   public Response table( String body ) {
-    return runTable( body ).response();
+    return previewed( body, () -> runTable( body ) ).response();
   }
 
   /**
@@ -236,7 +253,7 @@ public class BuilderResource {
   @Consumes( MediaType.APPLICATION_JSON )
   @Produces( MediaType.APPLICATION_JSON )
   public Response chart( String body ) {
-    return runChart( body ).response();
+    return previewed( body, () -> runChart( body ) ).response();
   }
 
   /**
@@ -291,7 +308,7 @@ public class BuilderResource {
   @Consumes( MediaType.APPLICATION_JSON )
   @Produces( MediaType.APPLICATION_JSON )
   public Response modelChart( String body ) {
-    return runModelChart( body ).response();
+    return previewed( body, () -> runModelChart( body ) ).response();
   }
 
   /**
