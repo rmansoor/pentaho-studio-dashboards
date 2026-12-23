@@ -28,6 +28,14 @@ class EmbedHostsTest {
   }
 
   @Test
+  void aDefaultPortIsDroppedSinceBrowsersNeverSendIt() {
+    // CWBA-821: an entry with :443 would otherwise never match the Origin a browser sends
+    assertEquals( List.of( "https://portal.example.com", "http://localhost" ),
+      EmbedHosts.origins( "https://portal.example.com:443, http://localhost:80, https://portal.example.com" ) );
+    assertEquals( List.of( "https://portal.example.com:4430" ), EmbedHosts.origins( "https://portal.example.com:4430" ) );
+  }
+
+  @Test
   void anythingButAnExactOriginIsIgnored() {
     // wildcards, every site, paths, plain http elsewhere, other schemes, and attempts to add policy directives
     String bad = "*, https://*.example.com, https://example.com/portal, http://portal.example.com, ftp://example.com, "

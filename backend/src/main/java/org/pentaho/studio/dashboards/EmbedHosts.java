@@ -47,6 +47,12 @@ final class EmbedHosts {
           + " (no wildcards, paths or plain http except localhost), so it is ignored." );
         continue;
       }
+      // browsers never send a default port in Origin, so an entry with one would never match (CWBA-821)
+      if ( o.startsWith( "https://" ) && o.endsWith( ":443" ) ) {
+        o = o.substring( 0, o.length() - 4 );
+      } else if ( o.startsWith( "http://" ) && o.endsWith( ":80" ) ) {
+        o = o.substring( 0, o.length() - 3 );
+      }
       if ( !out.contains( o ) ) {
         out.add( o );
       }

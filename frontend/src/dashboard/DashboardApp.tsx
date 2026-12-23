@@ -268,7 +268,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   const [kioskOpen, setKioskOpen] = useState(false);
   // version history (CWBA-163): the list, an old version being looked at, and a restore waiting to be saved
   const [historyOpen, setHistoryOpen] = useState(false);
-  const embedStatus = useEmbedStatus();
+  const embedStatus = useEmbedStatus(file.path);
   const [embedOpen, setEmbedOpen] = useState(false);
   // comments on points (CWBA-162): on a saved dashboard, not on an old version's preview
   const commentsOn = !!file.path && !previewOf;
@@ -714,7 +714,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
               ]}
               trigger={<IconButton label={t('header.more')}><MoreHorizontal size={16} /></IconButton>}
             />
-            {embedStatus.data && <EmbedSitesDialog open={embedOpen} onClose={() => setEmbedOpen(false)} status={embedStatus.data} />}
+            {embedStatus.data && <EmbedSitesDialog open={embedOpen} onClose={() => setEmbedOpen(false)} status={embedStatus.data} path={file.path} />}
           </>
         }
       >

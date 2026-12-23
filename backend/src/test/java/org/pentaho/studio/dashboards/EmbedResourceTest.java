@@ -64,6 +64,7 @@ class EmbedResourceTest {
       return ( "%PDF for " + u ).getBytes( StandardCharsets.UTF_8 );
     }
     @Override public String asset( String name ) { return "app.js".equals( name ) ? "/* js */" : null; }
+    @Override public String pathOf( String id ) { return fileId.equals( id ) ? PATH : null; }
   }
 
   final AtomicLong now = new AtomicLong( 1_800_000_000_000L );
