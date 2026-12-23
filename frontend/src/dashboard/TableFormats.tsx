@@ -84,6 +84,20 @@ export function ColumnFormat({ spec, column: c, onChange }: { spec: ReportSpec; 
           {(Object.keys(BAR_COLORS) as (keyof typeof BAR_COLORS)[]).map((k) => <option key={k} value={k}>{t(`formats.colors.${BAR_NAME[k]}`)}</option>)}
         </select>
       </div>
+      {/* a small chart of the group's values in its total rows (CWBA-99 in reports, here for tables: CWBA-793) */}
+      <select
+        className={cx(sel, 'w-auto')}
+        aria-label={t('formats.sparkline')}
+        value={c.sparkline?.type ?? ''}
+        onChange={(e) => {
+          const type = e.target.value as '' | 'line' | 'bar';
+          onChange({ ...spec, columns: spec.columns.map((x) => (x.id === c.id ? { ...x, sparkline: type ? { ...x.sparkline, type } : undefined } : x)) });
+        }}
+      >
+        <option value="">{t('formats.sparkNone')}</option>
+        <option value="line">{t('formats.sparkLine')}</option>
+        <option value="bar">{t('formats.sparkBar')}</option>
+      </select>
     </div>
   );
 }

@@ -305,6 +305,10 @@ export const widgets: Shape<typeof en> = {
     openHere: 'Ouvrir ici',
   },
   formats: {
+    sparkline: 'Petit graphique dans les totaux',
+    sparkNone: 'Pas de petit graphique',
+    sparkLine: 'Ligne',
+    sparkBar: 'Barres',
     numbersOnly: 'Les formats s’appliquent aux colonnes numériques.',
     of: 'Formats de {column}',
     numberFormat: 'Format de nombre',

@@ -305,6 +305,10 @@ export const widgets: Shape<typeof en> = {
     openHere: '在此打开',
   },
   formats: {
+    sparkline: '合计中的小图表',
+    sparkNone: '无小图表',
+    sparkLine: '折线',
+    sparkBar: '柱形',
     numbersOnly: '格式仅适用于数字列。',
     of: '{column} 的格式',
     numberFormat: '数字格式',

@@ -63,3 +63,12 @@ describe('table formats (CWBA-307)', () => {
     expect(q.kind === 'report' && q.spec.columns.find((c) => c.id === amount)!.rules).toEqual([{ id: 'y', kind: 'bar', bar: { color: '#a1d99b' } }]);
   });
 });
+
+describe('table sparklines and trends (CWBA-793)', () => {
+  it('keeps a column’s small chart only as a line or bars', () => {
+    const cols = (sparkline: unknown) => cleanFormats({ ...table, columns: table.columns.map((c) => (c.id === amount ? { ...c, sparkline } : c)) }).columns.find((c) => c.id === amount)!.sparkline;
+    expect(cols({ type: 'bar', by: 'MONTH' })).toEqual({ type: 'bar', by: 'MONTH' });
+    expect(cols({ type: 'line', by: '<script>' })).toEqual({ type: 'line' });
+    expect(cols({ type: 'pie' })).toBeUndefined();
+  });
+});

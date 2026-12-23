@@ -305,6 +305,10 @@ export const en = {
     openHere: 'Open here',
   },
   formats: {
+    sparkline: 'Small chart in totals',
+    sparkNone: 'No small chart',
+    sparkLine: 'Line',
+    sparkBar: 'Bars',
     numbersOnly: 'Formats apply to number columns.',
     of: 'Formats of {column}',
     numberFormat: 'Number format',

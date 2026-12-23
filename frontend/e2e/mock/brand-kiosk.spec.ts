@@ -46,7 +46,7 @@ test('a brand theme colours the dashboard and shows its logo; an administrator a
   await expect.poll(() => addWidget.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe('rgb(14, 116, 144)');
   expect(await root.evaluate((e) => getComputedStyle(e).fontFamily)).toContain('Georgia');
 
-  await page.getByRole('button', { name: 'Theme' }).click();
+  await page.getByRole('button', { name: 'Theme', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Acme' })).toBeVisible();
   await page.getByRole('menuitem', { name: 'Brand themes…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Brand themes' });
@@ -59,8 +59,9 @@ test('a brand theme colours the dashboard and shows its logo; an administrator a
   expect(a.logo).toBe(LOGO);
   expect(b).toMatchObject({ id: 'brand-theme-2', name: 'Night shift', dark: true });
 
-  // the new theme is on the menu at once; picking it applies it
-  await page.getByRole('button', { name: 'Theme' }).click();
+  // the new theme is on the menu at once; picking it applies it (once the dialog has closed)
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Theme', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Night shift' }).click();
   await expect(page.getByRole('img', { name: 'Acme logo' })).toHaveCount(0);
   await expect(root).toHaveClass(/theme-dark/);
