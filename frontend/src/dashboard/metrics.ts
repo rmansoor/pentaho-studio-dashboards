@@ -67,7 +67,29 @@ const q = (catalog?: string, cube?: string) => {
   return s ? `${url}?${s}` : url;
 };
 
+/**
+ * Where a metric is used (CWBA-803, CWBA-814): the dashboards and saved analyses using it that the reader can open, from an index the server
+ * builds in the background. {@code more} (how many the reader can't open) comes only to certifiers and
+ * administrators; {@code indexing} while the first index is being built.
+ */
+export interface MetricUsage {
+  metric: string;
+  indexing?: boolean;
+  asOf?: number;
+  partial?: boolean;
+  count?: number;
+  dashboards?: { path: string; title: string }[];
+  more?: number;
+  unchecked?: number;
+  /** Saved analyses using it (CWBA-814), under the same rules. */
+  analysisCount?: number;
+  analyses?: { path: string; title: string }[];
+  analysisMore?: number;
+  analysisUnchecked?: number;
+}
+
 export const metricsApi = {
+  usage: (id: string) => getJson<MetricUsage>(`${url}/${encodeURIComponent(id)}/usage`),
   list: (catalog?: string, cube?: string) => getJson<MetricList>(q(catalog, cube)),
   create: (m: MetricInput) => write<Metric>('POST', url, m),
   update: (id: string, m: MetricInput) => write<Metric>('PUT', `${url}/${encodeURIComponent(id)}`, m),
