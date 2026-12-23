@@ -387,7 +387,18 @@ public class DashboardRenderer {
       }
       try {
         TableData t = "report".equals( inlineKind ) ? InlineWidgets.table( w, params, reports ) : InlineWidgets.modelChart( w, params, reports );
-        t.extras = null;
+        t.colors = seriesColors( dash );
+        t.extras = WidgetExtras.chart( w, dash, params );
+        if ( "chart".equals( inlineKind ) && t.labelColumns > 0 && PdfCharts.draws( t.view ) && hasData( t ) ) {
+          // the chart as drawInline draws it, from these rows with the browser's chart code (CWBA-837)
+          JsonNode spec = w.path( "query" ).path( "spec" );
+          JsonNode measures = spec.path( "measures" );
+          TableData shown = t;
+          t.chartSvg = PdfCharts.svg( t, spec.path( "options" ), null, spec, c -> {
+            String agg = Json.text( measures.path( c - shown.labelColumns ), "agg", "SUM" );
+            return "SUM".equals( agg ) || "COUNT".equals( agg );
+          }, EMBED_CHART_WIDTH, EMBED_CHART_HEIGHT );
+        }
         return t;
       } catch ( InlineWidgets.Refused e ) {
         throw new NotShown( e.getMessage() );
@@ -450,8 +461,23 @@ public class DashboardRenderer {
     if ( override != null ) {
       t.view = override;
     }
+    t.colors = seriesColors( dash );
+    if ( "analysis".equals( type ) ) {
+      t.extras = WidgetExtras.chart( w, dash, params );
+      if ( PdfCharts.draws( t.view ) && hasData( t ) ) {
+        // the chart as the PDF draws it, from these rows with the browser's chart code (CWBA-837)
+        Set<String> additive = SUMS.contains( t.view ) ? additiveColumns( file ) : null;
+        TableData shown = t;
+        t.chartSvg = PdfCharts.svg( t, file.path( "options" ), file.path( "measures" ), null,
+          additive == null ? null : c -> additive.contains( columnKey( shown, c ) ), EMBED_CHART_WIDTH, EMBED_CHART_HEIGHT );
+      }
+    }
     return t;
   }
+
+  /** The size the interactive embedded view draws a widget's chart at, in points (CWBA-837). */
+  static final float EMBED_CHART_WIDTH = 480;
+  static final float EMBED_CHART_HEIGHT = 280;
 
   private static List<DashboardLayout.Placed> withoutPrompts( List<DashboardLayout.Placed> placed ) {
     List<DashboardLayout.Placed> out = new ArrayList<>();

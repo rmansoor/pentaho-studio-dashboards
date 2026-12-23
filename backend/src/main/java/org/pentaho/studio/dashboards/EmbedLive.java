@@ -69,6 +69,14 @@ final class EmbedLive {
       ObjectNode o = params.addObject().put( "name", Json.text( p, "name", "" ) ).put( "label", Json.text( p, "label", "" ) ).put( "type", type );
       o.set( "defaults", values( p.path( "defaults" ) ) );
       o.put( "fixed", fixed( p ) );
+      ArrayNode deps = o.putArray( "dependsOn" );
+      for ( String d : parents( p ) ) {
+        deps.add( d );
+      }
+      JsonNode range = prompt( Json.text( p, "name", "" ) ).path( "range" );
+      if ( range.path( "min" ).isNumber() && range.path( "max" ).isNumber() ) {
+        o.putObject( "range" ).put( "min", range.path( "min" ).asDouble() ).put( "max", range.path( "max" ).asDouble() );
+      }
     }
     ArrayNode pages = out.putArray( "pages" );
     for ( DashboardLayout.Page page : DashboardLayout.pages( dash ) ) {
@@ -117,6 +125,16 @@ final class EmbedLive {
 
   /** The values a list parameter offers, as the user sees them; at most {@link #LIST_LIMIT}, filtered in memory. */
   List<StudioParams.Value> values( String name, String search ) throws Refused {
+    return values( name, search, null );
+  }
+
+  /**
+   * CWBA-837: the values a list parameter offers, narrowed by the values of the parameters it depends on (cascading
+   * filters), as the browser narrows them (cascade.ts): a parent narrows a child only when both read the same cube
+   * (another level) or the same model (another column). Each parent value is checked on the parent's own source
+   * first, as for a widget; a parent the parameter doesn't depend on is refused.
+   */
+  List<StudioParams.Value> values( String name, String search, JsonNode parentValues ) throws Refused {
     JsonNode p = parameter( name );
     if ( p == null || !"members".equals( Json.text( p, "type", "members" ) ) ) {
       throw new Refused( "values: not a list parameter of the dashboard" );
@@ -125,7 +143,7 @@ final class EmbedLive {
     if ( src == null ) {
       throw new Refused( "values: the parameter has no source" );
     }
-    List<StudioParams.Value> all = src.list( LIST_LIMIT, null );
+    List<StudioParams.Value> all = src.list( LIST_LIMIT, null, narrowing( p, src, parentValues ) );
     if ( search == null || search.isBlank() ) {
       return all;
     }
@@ -225,6 +243,11 @@ final class EmbedLive {
           if ( !Double.isFinite( d ) || Math.abs( d ) > 1e15 || !digits.matches( "-?[0-9]+(\\.[0-9]+)?" ) ) {
             throw new Refused( "params: a number out of range" );
           }
+          JsonNode range = prompt( name ).path( "range" );
+          if ( range.path( "min" ).isNumber() && d < range.path( "min" ).asDouble()
+            || range.path( "max" ).isNumber() && d > range.path( "max" ).asDouble() ) {
+            throw new Refused( "params: a number outside the filter's range" );
+          }
           out.addObject().put( "u", raw ).put( "c", digits );
         }
         return out;
@@ -251,15 +274,120 @@ final class EmbedLive {
     return null;
   }
 
-  /** Where a list parameter's values come from: its first binding to a cube level or a model column. */
+  /** A cascading filter's narrowing: members of parent hierarchies (a cube), or IN filters on parent columns (a model). */
+  static final class Narrow {
+    final Map<String, List<String>> members = new LinkedHashMap<>();
+    final Map<String, List<String>> columns = new LinkedHashMap<>();
+
+    boolean none() {
+      return members.isEmpty() && columns.isEmpty();
+    }
+
+    /** A canonical text, for cache keys. */
+    String key() {
+      return members + "|" + columns;
+    }
+  }
+
+  /** The parameters this one depends on, declared on the dashboard and not itself. */
+  List<String> parents( JsonNode p ) {
+    List<String> out = new ArrayList<>();
+    String name = Json.text( p, "name", "" );
+    for ( JsonNode d : p.path( "dependsOn" ) ) {
+      String n = d.asText( "" );
+      if ( !n.equals( name ) && parameter( n ) != null && !out.contains( n ) ) {
+        out.add( n );
+      }
+    }
+    return out;
+  }
+
+  /** The narrowing the parents' values give; each value is checked on its parent's source as the user. */
+  Narrow narrowing( JsonNode p, Source child, JsonNode parentValues ) throws Refused {
+    Narrow n = new Narrow();
+    if ( parentValues == null || parentValues.isMissingNode() || parentValues.isNull() ) {
+      return n;
+    }
+    if ( !parentValues.isObject() ) {
+      throw new Refused( "values: parents not an object" );
+    }
+    List<String> allowed = parents( p );
+    for ( java.util.Iterator<Map.Entry<String, JsonNode>> it = parentValues.fields(); it.hasNext(); ) {
+      Map.Entry<String, JsonNode> e = it.next();
+      if ( !allowed.contains( e.getKey() ) ) {
+        throw new Refused( "values: not a parent of the parameter" );
+      }
+      JsonNode vals = e.getValue();
+      if ( !vals.isArray() || vals.size() > MAX_VALUES ) {
+        throw new Refused( "values: not a list of at most " + MAX_VALUES + " values" );
+      }
+      if ( vals.size() == 0 ) {
+        continue; // "All": no narrowing from this parent
+      }
+      ArrayNode ok = check( parameter( e.getKey() ), vals ); // every value asked is checked, whether it narrows or not
+      Source parent = source( e.getKey() );
+      if ( parent == null || !parent.kind().equals( child.kind() ) || "static".equals( child.kind() ) || !parent.where().equals( child.where() )
+        || parent.field().equals( child.field() ) ) {
+        continue; // a pairing that can't narrow (narrowingProblem in cascade.ts): ignored, as in the browser
+      }
+      List<String> picked = new ArrayList<>();
+      for ( JsonNode v : ok ) {
+        picked.add( "olap".equals( parent.kind() ) ? Json.text( v, "u", "" ) : Json.text( v, "c", "" ) );
+      }
+      if ( "olap".equals( parent.kind() ) ) {
+        n.members.computeIfAbsent( parent.hierarchy(), k -> new ArrayList<>() ).addAll( picked );
+      } else {
+        n.columns.computeIfAbsent( parent.field(), k -> new ArrayList<>() ).addAll( picked );
+      }
+    }
+    return n;
+  }
+
+  /** Where a list parameter's values come from: its filter widget's source, else its first binding. */
   interface Source {
-    List<StudioParams.Value> list( int limit, String only ) throws Refused;
+    /** olap, meta or static. */
+    String kind();
+
+    /** The cube (catalog and cube) or model (domain and model) it reads; "" for a fixed list. */
+    String where();
+
+    /** The level or column. */
+    String field();
+
+    /** The level's hierarchy; "" for a column. */
+    String hierarchy();
+
+    List<StudioParams.Value> list( int limit, String only, Narrow narrow ) throws Refused;
 
     /** The source's own value for what was asked, or null when it has none. */
     StudioParams.Value find( String u, String c ) throws Refused;
   }
 
+  /** The filter widget that sets the parameter, or a missing node. */
+  JsonNode prompt( String param ) {
+    for ( JsonNode w : dash.path( "widgets" ) ) {
+      if ( "prompt".equals( Json.text( w, "type", "" ) ) && param.equals( Json.text( w.path( "prompt" ), "parameter", "" ) ) ) {
+        return w.path( "prompt" );
+      }
+    }
+    return Json.MAPPER.missingNode();
+  }
+
   Source source( String param ) {
+    JsonNode src = prompt( param ).path( "source" );
+    switch ( Json.text( src, "type", "" ) ) {
+      case "olap":
+        return new LevelSource( Json.text( src, "catalog", "" ), Json.text( src, "cube", "" ), Json.text( src, "level", "" ) );
+      case "meta":
+        return new ColumnSource( Json.text( src, "domain", "" ), Json.text( src, "model", "" ), Json.text( src, "column", "" ), false );
+      case "static": {
+        List<String> fixed = new ArrayList<>();
+        src.path( "values" ).forEach( v -> fixed.add( v.asText( "" ) ) );
+        return new StaticSource( fixed );
+      }
+      default:
+        break;
+    }
     for ( JsonNode w : dash.path( "widgets" ) ) {
       for ( JsonNode b : w.path( "bindings" ) ) {
         if ( !param.equals( Json.text( b, "parameter", "" ) ) ) {
@@ -267,11 +395,18 @@ final class EmbedLive {
         }
         JsonNode t = b.path( "target" );
         String kind = Json.text( t, "kind", "" );
-        if ( "olapLevel".equals( kind ) ) {
-          return new LevelSource( w, Json.text( t, "level", "" ) );
-        }
-        if ( "metaColumn".equals( kind ) ) {
-          return new ColumnSource( w, Json.text( t, "column", "" ), "key".equals( Json.text( b, "match", "" ) ) );
+        try {
+          if ( "olapLevel".equals( kind ) ) {
+            JsonNode a = analysis( w );
+            return new LevelSource( Json.text( a, "catalog", "" ), Json.text( a, "cube", "" ), Json.text( t, "level", "" ) );
+          }
+          if ( "metaColumn".equals( kind ) ) {
+            JsonNode spec = w.path( "query" ).path( "spec" ).isObject() ? w.path( "query" ).path( "spec" ) : document( w );
+            return new ColumnSource( Json.text( spec, "domain", "" ), Json.text( spec, "model", "" ), Json.text( t, "column", "" ),
+              "key".equals( Json.text( b, "match", "" ) ) );
+          }
+        } catch ( Refused e ) {
+          return null; // a widget the user can't read gives no list
         }
       }
     }
@@ -323,32 +458,57 @@ final class EmbedLive {
   }
 
   private final class LevelSource implements Source {
-    final JsonNode widget;
+    final String catalog;
+    final String cubeName;
     final String level;
 
-    LevelSource( JsonNode widget, String level ) {
-      this.widget = widget;
+    LevelSource( String catalog, String cubeName, String level ) {
+      this.catalog = catalog;
+      this.cubeName = cubeName;
       this.level = level;
     }
 
-    private String[] cubeOf() throws Refused {
-      JsonNode a = analysis( widget );
-      String catalog = Json.text( a, "catalog", "" );
-      String cube = Json.text( a, "cube", "" );
-      CubeModel.Level l = cube( catalog, cube ).levels.get( level );
+    @Override public String kind() {
+      return "olap";
+    }
+
+    @Override public String where() {
+      return catalog + "\n" + cubeName;
+    }
+
+    @Override public String field() {
+      return level;
+    }
+
+    @Override public String hierarchy() {
+      try {
+        return checkedLevel().hierarchy;
+      } catch ( Refused e ) {
+        return "";
+      }
+    }
+
+    private CubeModel.Level checkedLevel() throws Refused {
+      CubeModel.Level l = cube( catalog, cubeName ).levels.get( level );
       if ( l == null ) {
         throw new Refused( "a level the cube doesn't have" );
       }
-      return new String[] { catalog, cube, l.hierarchy };
+      return l;
     }
 
     @Override
-    public List<StudioParams.Value> list( int limit, String only ) throws Refused {
-      String[] c = cubeOf();
-      String set = only == null ? level + ".Members"
-        : "FILTER(" + level + ".Members, " + c[ 2 ] + ".CurrentMember.UniqueName = " + EmbedDrill.string( only ) + ")";
-      JsonNode res = run( c[ 0 ], "SELECT {[Measures].DefaultMember} ON COLUMNS, HEAD(" + set + ", " + limit + ") ON ROWS FROM "
-        + CommentAnchor.bracket( c[ 1 ] ) );
+    public List<StudioParams.Value> list( int limit, String only, Narrow narrow ) throws Refused {
+      CubeModel.Level l = checkedLevel();
+      String query;
+      if ( only != null ) {
+        query = "SELECT {[Measures].DefaultMember} ON COLUMNS, HEAD(FILTER(" + level + ".Members, " + l.hierarchy + ".CurrentMember.UniqueName = "
+          + EmbedDrill.string( only ) + "), " + limit + ") ON ROWS FROM " + CommentAnchor.bracket( cubeName );
+      } else if ( narrow == null || narrow.members.isEmpty() ) {
+        query = "SELECT {[Measures].DefaultMember} ON COLUMNS, HEAD(" + level + ".Members, " + limit + ") ON ROWS FROM " + CommentAnchor.bracket( cubeName );
+      } else {
+        query = narrowedMdx( cubeName, level, l.hierarchy, narrow.members, limit );
+      }
+      JsonNode res = run( catalog, query );
       List<StudioParams.Value> out = new ArrayList<>();
       for ( JsonNode r : res.path( "rows" ) ) {
         JsonNode m = r.path( r.size() - 1 );
@@ -362,7 +522,7 @@ final class EmbedLive {
       if ( u.isEmpty() || u.length() > 1000 || !EmbedDrill.UNIQUE.matcher( u ).matches() ) {
         return null;
       }
-      List<StudioParams.Value> one = list( 2, u );
+      List<StudioParams.Value> one = list( 2, u, null );
       return one.size() == 1 && one.get( 0 ).u.equals( u ) ? one.get( 0 ) : null;
     }
 
@@ -381,47 +541,96 @@ final class EmbedLive {
     }
   }
 
+  /**
+   * The non-empty members of {@code level} related to every parent (narrowedMembersMdx in cascade.ts): parents on the
+   * child's own hierarchy through Exists on the rows, the others in the slicer. Every member is one the cube gave for
+   * the user's check of the parent's value, and is a well-formed unique name.
+   */
+  static String narrowedMdx( String cube, String level, String hierarchy, Map<String, List<String>> parents, int limit ) throws Refused {
+    String rows = "{" + level + ".Members}";
+    List<String> slicer = new ArrayList<>();
+    for ( Map.Entry<String, List<String>> e : parents.entrySet() ) {
+      for ( String m : e.getValue() ) {
+        if ( !EmbedDrill.UNIQUE.matcher( m ).matches() ) {
+          throw new Refused( "values: not a member" );
+        }
+      }
+      String set = "{" + String.join( ", ", e.getValue() ) + "}";
+      if ( e.getKey().equals( hierarchy ) ) {
+        rows = "Exists(" + rows + ", " + set + ")";
+      } else {
+        slicer.add( set );
+      }
+    }
+    rows = "Head(NonEmpty(" + rows + ", {[Measures].DefaultMember}), " + Math.max( 1, limit ) + ")";
+    String where = slicer.isEmpty() ? "" : " WHERE " + slicer.stream().reduce( ( a, b ) -> "CrossJoin(" + a + ", " + b + ")" ).get();
+    return "SELECT {[Measures].DefaultMember} ON COLUMNS, NON EMPTY " + rows + " ON ROWS FROM " + CommentAnchor.bracket( cube ) + where;
+  }
+
   private final class ColumnSource implements Source {
-    final JsonNode widget;
+    final String domain;
+    final String model;
     final String column;
     final boolean byKey;
 
-    ColumnSource( JsonNode widget, String column, boolean byKey ) {
-      this.widget = widget;
+    ColumnSource( String domain, String model, String column, boolean byKey ) {
+      this.domain = domain;
+      this.model = model;
       this.column = column;
       this.byKey = byKey;
     }
 
-    private String[] model() throws Refused {
-      JsonNode spec = w( widget );
-      String domain = Json.text( spec, "domain", "" );
-      String model = Json.text( spec, "model", "" );
+    @Override public String kind() {
+      return "meta";
+    }
+
+    @Override public String where() {
+      return domain + "\n" + model;
+    }
+
+    @Override public String field() {
+      return column;
+    }
+
+    @Override public String hierarchy() {
+      return "";
+    }
+
+    private Map<String, JsonNode> columns() throws Refused {
       try {
-        if ( !InlineTables.columns( reports.describe( domain, model ) ).containsKey( column ) ) {
+        Map<String, JsonNode> cols = InlineTables.columns( reports.describe( domain, model ) );
+        if ( !cols.containsKey( column ) ) {
           throw new Refused( "a column the model doesn't have" );
         }
+        return cols;
       } catch ( Refused e ) {
         throw e;
       } catch ( Exception e ) {
         throw new Refused( "a model the user can't open" );
       }
-      return new String[] { domain, model };
-    }
-
-    private JsonNode w( JsonNode widget ) throws Refused {
-      JsonNode spec = widget.path( "query" ).path( "spec" );
-      return spec.isObject() ? spec : document( widget );
     }
 
     @Override
-    public List<StudioParams.Value> list( int limit, String only ) throws Refused {
-      String[] m = model();
+    public List<StudioParams.Value> list( int limit, String only, Narrow narrow ) throws Refused {
+      Map<String, JsonNode> cols = columns();
       ObjectNode body = Json.MAPPER.createObjectNode();
-      body.put( "domain", m[ 0 ] ).put( "model", m[ 1 ] ).put( "distinct", true ).put( "limit", limit );
+      body.put( "domain", domain ).put( "model", model ).put( "distinct", true ).put( "limit", limit );
       body.putArray( "columns" ).addObject().put( "column", column ).put( "aggregation", "NONE" );
+      ArrayNode filters = body.putArray( "filters" );
       if ( only != null ) {
-        ObjectNode f = body.putArray( "filters" ).addObject().put( "column", column ).put( "op", "IN" );
-        f.putArray( "values" ).add( only );
+        filters.addObject().put( "column", column ).put( "op", "IN" ).putArray( "values" ).add( only );
+      }
+      if ( narrow != null ) {
+        for ( Map.Entry<String, List<String>> e : narrow.columns.entrySet() ) {
+          if ( !cols.containsKey( e.getKey() ) ) {
+            throw new Refused( "a column the model doesn't have" );
+          }
+          ArrayNode v = filters.addObject().put( "column", e.getKey() ).put( "op", "IN" ).putArray( "values" );
+          e.getValue().forEach( v::add );
+        }
+      }
+      if ( filters.size() == 0 ) {
+        body.remove( "filters" );
       }
       JsonNode res;
       try {
@@ -450,8 +659,54 @@ final class EmbedLive {
       if ( asked.isEmpty() || asked.length() > 1000 ) {
         return null;
       }
-      List<StudioParams.Value> one = list( 2, asked );
-      return one.size() >= 1 && one.get( 0 ).c.equals( asked ) ? one.get( 0 ) : null;
+      for ( StudioParams.Value v : list( 2, asked, null ) ) {
+        if ( v.c.equals( asked ) ) {
+          return v;
+        }
+      }
+      return null;
+    }
+  }
+
+  /** A filter's fixed list of values, as saved in the dashboard. */
+  private static final class StaticSource implements Source {
+    final List<String> values;
+
+    StaticSource( List<String> values ) {
+      this.values = values;
+    }
+
+    @Override public String kind() {
+      return "static";
+    }
+
+    @Override public String where() {
+      return "";
+    }
+
+    @Override public String field() {
+      return "";
+    }
+
+    @Override public String hierarchy() {
+      return "";
+    }
+
+    @Override
+    public List<StudioParams.Value> list( int limit, String only, Narrow narrow ) {
+      List<StudioParams.Value> out = new ArrayList<>();
+      for ( String v : values ) {
+        if ( out.size() < limit && ( only == null || only.equals( v ) ) ) {
+          out.add( new StudioParams.Value( v, v ) );
+        }
+      }
+      return out;
+    }
+
+    @Override
+    public StudioParams.Value find( String u, String c ) {
+      String asked = c.isEmpty() ? u : c;
+      return values.contains( asked ) ? new StudioParams.Value( asked, asked ) : values.contains( u ) ? new StudioParams.Value( u, u ) : null;
     }
   }
 
@@ -515,12 +770,7 @@ final class EmbedLive {
     if ( w == null || !DATA.contains( Json.text( w, "type", "" ) ) ) {
       throw new Refused( "widget: not a data widget of the dashboard" );
     }
-    TableData t = renderer.get().data( dash, widgetId, params, drill );
-    t.chartPng = null;
-    t.chartSvg = null;
-    t.extras = null;
-    t.colors = null;
-    return t;
+    return renderer.get().data( dash, widgetId, params, drill );
   }
 
   /** The whole dashboard as a PDF, with the checked parameters. */
@@ -530,10 +780,24 @@ final class EmbedLive {
     return out.toByteArray();
   }
 
-  /** The widget answer: its rows and the levels it can be drilled at. */
+  /**
+   * The widget answer: its rows, the levels it can be drilled at, and its chart as SVG when it is one (CWBA-837), drawn
+   * on the server from these rows with the browser's chart code; the page shows it as an image, so nothing in it runs.
+   * No query, binding, colour rule or option reaches the page.
+   */
   static ObjectNode answer( TableData t, ArrayNode levels ) {
     ObjectNode o = Json.MAPPER.createObjectNode();
+    String svg = t.chartSvg == null ? null : t.chartSvg.trim();
+    if ( svg != null && svg.startsWith( "<?xml" ) && svg.contains( "?>" ) ) {
+      svg = svg.substring( svg.indexOf( "?>" ) + 2 ).trim();
+    }
+    t.chartPng = null;
+    t.chartSvg = null;
+    t.pivot = null;
     o.set( "table", Json.parse( org.pentaho.studio.common.TableDataJson.write( t ) ) );
+    if ( svg != null && svg.startsWith( "<svg" ) && !svg.contains( "<script" ) && !svg.contains( "<foreignObject" ) ) {
+      o.put( "chart", svg );
+    }
     o.set( "levels", levels );
     return o;
   }
