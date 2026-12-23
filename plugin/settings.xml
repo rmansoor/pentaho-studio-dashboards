@@ -19,4 +19,21 @@
     the same site as this server (for example portal.example.com beside helix.example.com).
   -->
   <embed-host-origins></embed-host-origins>
+
+  <!--
+    Result cache (CWBA-161): widget query results kept in the server's memory, so opening a dashboard again
+    answers at once. Results are kept per user, their roles and language, so row-level security and Mondrian
+    roles apply as for a fresh query. A Mondrian cache flush or a changed metadata model empties what it
+    concerns, a widget's refresh always runs its query, and administrators can empty the whole cache
+    (DELETE /pentaho/plugin/studio-dashboards/api/query/cache).
+      result-cache-seconds          how long a result is kept; 0 turns the cache off
+      result-cache-megabytes        memory for all results; the least recently used go first
+      result-cache-entry-kilobytes  results larger than this are not kept
+      result-cache-scope            user: shared by a user's sessions; session: only within one session
+                                    (for Mondrian schemas or models that read session variables)
+  -->
+  <result-cache-seconds>300</result-cache-seconds>
+  <result-cache-megabytes>64</result-cache-megabytes>
+  <result-cache-entry-kilobytes>2048</result-cache-entry-kilobytes>
+  <result-cache-scope>user</result-cache-scope>
 </settings>

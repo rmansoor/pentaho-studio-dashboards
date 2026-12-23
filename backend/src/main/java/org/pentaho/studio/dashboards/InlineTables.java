@@ -121,7 +121,7 @@ final class InlineTables {
         throw new InvalidSpec( "Calculated columns aren't available in dashboard tables yet." );
       }
       String column = field( c, model, "column" );
-      String agg = aggregation( Json.text( c, "aggregation", "NONE" ), false );
+      String agg = aggregation( Json.text( c, "aggregation", "NONE" ) );
       outCols.addObject().put( "column", column ).put( "aggregation", agg );
       String sort = c.path( "sort" ).isNull() ? "" : Json.text( c, "sort", "" );
       if ( !sort.isEmpty() ) {
@@ -157,17 +157,23 @@ final class InlineTables {
     return Math.max( 1, Math.min( limit.isInt() && limit.asInt() > 0 ? limit.asInt() : cap, cap ) );
   }
 
-  /** A field of the spec, by column id: one of the model's own columns, or the request is refused. */
+  /**
+   * A field of the spec, by column id: one of the model's own columns as the current user sees them, or the request is
+   * refused. A hidden and a removed column get the same answer, which doesn't name it (CWBA-530).
+   */
   static String field( JsonNode f, Map<String, JsonNode> model, String what ) throws InvalidSpec {
     String column = Json.text( f, "column", "" );
     if ( !model.containsKey( column ) ) {
-      throw new InvalidSpec( "The " + what + " " + clip( column ) + " isn't a column of this model." );
+      throw new InvalidSpec( NO_FIELD );
     }
     return column;
   }
 
-  static String aggregation( String agg, boolean having ) throws InvalidSpec {
-    if ( !AGGREGATIONS.contains( agg ) || ( having && "NONE".equals( agg ) ) ) {
+  static final String NO_FIELD = "This uses a field you can't see, or that was removed from its data model. Ask an administrator.";
+
+  /** One of the fixed list. A filter may name NONE too: each row's value, which Studio Reporting stores (CWBA-529). */
+  static String aggregation( String agg ) throws InvalidSpec {
+    if ( !AGGREGATIONS.contains( agg ) ) {
       throw new InvalidSpec( "Unknown aggregation " + clip( agg ) + "." );
     }
     return agg;
@@ -212,7 +218,7 @@ final class InlineTables {
     out.set( "values", vals );
     String agg = f.path( "aggregation" ).isNull() ? "" : Json.text( f, "aggregation", "" );
     if ( !agg.isEmpty() ) {
-      out.put( "aggregation", aggregation( agg, true ) );
+      out.put( "aggregation", aggregation( agg ) );
     }
     return out;
   }
