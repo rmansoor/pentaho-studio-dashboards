@@ -29,6 +29,7 @@ import { isValueControl } from './dates';
 import { embedDecision, useEmbedHosts } from './embed';
 import { contentQuery, contentUrl, hasParameterDefinition, loadContentParams } from './contentParams';
 import { linkLabel } from './links';
+import { chartExtrasFor } from './chartExtras';
 import { chartSummary } from './a11y';
 import { useLinkOpener } from './LinkPanel';
 import { useRefetchOn } from './refresh';
@@ -63,7 +64,7 @@ interface WidgetProps {
   /** Changes when this widget should re-query (its own timer, the dashboard timer, or a manual refresh). */
   refreshKey: number;
   /** Parameters and widgets of the dashboard, for filters that depend on other filters. */
-  spec?: Pick<DashboardSpec, 'parameters' | 'widgets'> & { title?: string; palette?: string };
+  spec?: Pick<DashboardSpec, 'parameters' | 'widgets'> & Partial<Pick<DashboardSpec, 'events'>> & { title?: string; palette?: string };
   /**
    * The dashboard period (CWBA-147): time-aware widgets follow `time.parameter` (already resolved to a date range in
    * `params`); with a comparison, `compareParams` hold the comparison window instead.
@@ -138,6 +139,9 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
   const extra = useMemo(() => reportFiltersFor(widget, params), [widget, params]);
   const res = useModelChart(chart, extra);
   const linked$ = useLinkOpener(spec?.title, params);
+  // forecast, targets and event markers (CWBA-168); kept stable so the chart isn't redrawn on every render
+  const events = spec?.events;
+  const extras = useMemo(() => chartExtrasFor(widget, { events }, params), [widget, events, params]);
   const summaryId = useId();
   const palette = spec?.palette;
   useRefetchOn(refreshKey, res.refetch);
@@ -160,6 +164,7 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
           model={res.model}
           view={drawnView}
           options={palette ? { ...drawn, palette } : drawn}
+          extras={extras}
           handlers={{
             // clicking a category sets the widget's filter parameter to that value (CWBA-145)
             onMemberClick: (cell) => cell?.caption && x && widget.linkParameter && linkToggle(widget, params, setParam, { u: cell.caption, c: cell.caption }),
@@ -176,6 +181,9 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
 function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kpi, time, compareParams, spec }: WidgetProps & { kpi?: boolean }) {
   const { file, meta, extra, compareExtra, membersReady, dateFormatOf, timeHierarchy } = useOlapWidget(widget, params, time, compareParams);
   const linked$ = useLinkOpener(spec?.title, params);
+  // forecast, targets and event markers (CWBA-168); kept stable so the chart isn't redrawn on every render
+  const events = spec?.events;
+  const extras = useMemo(() => chartExtrasFor(widget, { events }, params), [widget, events, params]);
   const summaryId = useId();
   // drill path (CWBA-146): for this session only, never saved
   const [steps, setSteps] = useState<DrillStep[]>([]);
@@ -289,6 +297,7 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
           model={model}
           view={view!}
           options={options!}
+          extras={extras}
           handlers={{
             onMemberClick: (cell) => clicked(cell, pointer.current),
             onCellClick: (r, c) => clicked([...(model.rows[r]?.headers ?? [])].reverse().find((h) => h.member) ?? null, pointer.current, { rowIndex: r, columnIndex: c }),
