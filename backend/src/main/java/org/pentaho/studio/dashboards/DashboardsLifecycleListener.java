@@ -22,6 +22,8 @@ public class DashboardsLifecycleListener implements IPluginLifecycleListener {
   public void loaded() throws PluginLifecycleException {
     // Never block server start; GET /system/status re-attempts on demand.
     LOG.warn( "Studio Dashboards: " + EXTENSIONS.ensureRegistered() );
+    // removes the comments of dashboards that were deleted (CWBA-162), in the background
+    CommentsPlatform.startSweeps();
   }
 
   @Override
@@ -29,5 +31,6 @@ public class DashboardsLifecycleListener implements IPluginLifecycleListener {
     // registrations are in-memory and disappear with the server
     QueryResource.shutdown();
     EventsResource.shutdown();
+    CommentsPlatform.stopSweeps();
   }
 }

@@ -42,6 +42,8 @@
   <bean class="org.pentaho.studio.dashboards.EventsResource"/>
   <!-- CWBA-164: usage analytics (records + administrators' report) and the roles to preview as -->
   <bean class="org.pentaho.studio.dashboards.UsageResource"/>
+  <!-- CWBA-162: comments on data points, with @mentions -->
+  <bean class="org.pentaho.studio.dashboards.CommentsResource"/>
   <!-- Administrators' load-time queries (CWBA-189) -->
   <bean class="org.pentaho.studio.dashboards.LoadTimeQueryResource"/>
   <!-- The natural-language widget builder (CWBA-151) -->
