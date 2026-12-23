@@ -100,3 +100,86 @@ describe('<studio-dashboard> (CWBA-156)', () => {
     expect(fixed.frame.style.height).toBe('300px');
   });
 });
+
+describe('<studio-dashboard mode="token"> in another site (CWBA-715)', () => {
+  function token() {
+    const el = document.createElement('studio-dashboard') as Element;
+    el.setAttribute('mode', 'token');
+    el.setAttribute('server', `${SERVER}/pentaho/`);
+    el.setAttribute('path', '/public/Sales.xboard');
+    document.body.appendChild(el);
+    const popup = { closed: false };
+    const open = vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    const send = (data: unknown, source: unknown, origin = SERVER) =>
+      window.dispatchEvent(Object.assign(new Event('message'), { data, origin, source }));
+    const allow = () => {
+      el.querySelector('button')!.click();
+      const url = new URL(open.mock.calls.at(-1)![0] as string);
+      return url.searchParams.get('nonce')!;
+    };
+    return { el, popup, open, send, allow };
+  }
+
+  it('asks in a window of the server, opened by a click, with this page as the site and a fresh nonce', () => {
+    const { el, open, allow } = token();
+    expect(el.querySelector('iframe')).toBeNull();
+    const nonce = allow();
+    const url = new URL(open.mock.calls[0][0] as string);
+    expect(url.origin + url.pathname).toBe(`${SERVER}/pentaho/plugin/studio-dashboards/api/embed/authorize`);
+    expect(url.searchParams.get('path')).toBe('/public/Sales.xboard');
+    expect(url.searchParams.get('origin')).toBe(window.location.origin);
+    expect(nonce).toMatch(/^[0-9a-f]{36}$/);
+    open.mockRestore();
+  });
+
+  it('takes the token only from its own window, with its nonce, from the server, and hands it to its frame only', () => {
+    const { el, popup, open, send, allow } = token();
+    const nonce = allow();
+    send({ type: 'helix-embed-launch', token: 'T', nonce: 'other' }, popup);
+    send({ type: 'helix-embed-launch', token: 'T', nonce }, popup, 'https://evil.example.net');
+    send({ type: 'helix-embed-launch', token: 'T', nonce }, window);
+    expect(el.querySelector('iframe')).toBeNull();
+    send({ type: 'helix-embed-launch', token: 'T', nonce }, popup);
+    const frame = el.querySelector('iframe')!;
+    expect(frame.getAttribute('src')).toBe(`${SERVER}/pentaho/plugin/studio-dashboards/api/embed/view`);
+    expect(frame.referrerPolicy).toBe('no-referrer');
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+    send({ type: 'helix-embed-ready' }, window); // not the frame
+    expect(post).not.toHaveBeenCalled();
+    send({ type: 'helix-embed-ready' }, frame.contentWindow);
+    expect(post).toHaveBeenCalledWith({ type: 'helix-embed-launch', token: 'T', nonce }, SERVER);
+    // handed over once, not kept
+    send({ type: 'helix-embed-ready' }, frame.contentWindow);
+    expect(post).toHaveBeenCalledTimes(1);
+    open.mockRestore();
+  });
+
+  it('says when it is shown, and brings the button back when the token ends', () => {
+    const { el, popup, open, send, allow } = token();
+    const ready = vi.fn();
+    const ended = vi.fn();
+    el.addEventListener('ready', ready);
+    el.addEventListener('embedend', ended);
+    const nonce = allow();
+    send({ type: 'helix-embed-launch', token: 'T', nonce }, popup);
+    const frame = el.querySelector('iframe')!;
+    send({ type: 'helix-embed-started', nonce }, frame.contentWindow);
+    expect(ready).toHaveBeenCalledTimes(1);
+    send({ type: 'helix-embed-ended', nonce }, frame.contentWindow);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('iframe')).toBeNull();
+    expect(el.querySelector('button')).not.toBeNull();
+    open.mockRestore();
+  });
+
+  it('reports a refusal in the window', () => {
+    const { el, popup, open, send, allow } = token();
+    const denied = vi.fn();
+    el.addEventListener('embeddenied', denied);
+    const nonce = allow();
+    send({ type: 'helix-embed-denied', nonce }, popup);
+    expect(denied).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('iframe')).toBeNull();
+    open.mockRestore();
+  });
+});

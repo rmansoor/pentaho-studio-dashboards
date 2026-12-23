@@ -15,10 +15,22 @@
       https://portal.example.com
       https://intranet.example.com:8443
     No wildcards or paths; plain http only for localhost. Empty: only pages on this Pentaho server may show a
-    dashboard in a frame. The embedding page signs in with the user's Pentaho session, so for now it must be on
-    the same site as this server (for example portal.example.com beside helix.example.com).
+    dashboard in a frame. The embedding page signs in with the user's Pentaho session, so it must be on the same
+    site as this server (for example portal.example.com beside helix.example.com), unless embed-token-minutes below
+    is on: then a listed site on another domain can show dashboards with a token the user allows.
   -->
   <embed-host-origins></embed-host-origins>
+
+  <!--
+    Dashboards in sites on other domains (CWBA-715). A site listed in embed-host-origins asks the user, in a popup, to
+    let it show one dashboard; the user signs in and clicks Allow. The site then shows that dashboard as the server
+    renders it (a PDF of the dashboard with its default filter values), as that user, without the user's session.
+    The token behind it lasts embed-token-minutes and is renewed while the page is open, but never past
+    embed-token-max-hours from the user's click. 0 minutes (the default) turns this off. At most 60 minutes and 24 hours.
+    The signing keys are made on first use in system/studio-dashboards-settings/embed-keys.json and rotated every 30 days.
+  -->
+  <embed-token-minutes>0</embed-token-minutes>
+  <embed-token-max-hours>8</embed-token-max-hours>
 
   <!--
     Result cache (CWBA-161): widget query results kept in the server's memory, so opening a dashboard again

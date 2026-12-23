@@ -532,8 +532,9 @@ A portal or intranet page can show a dashboard, set its filters, and hear when a
 site's exact origin in `embed-host-origins`, for example `https://portal.example.com` (several are separated by
 commas; no wildcards or paths). Until a site is listed, a dashboard can't be shown in its pages.
 
-**Sign-in.** The dashboard uses the viewer's Pentaho session. For now the page must be on the same site as the
-server, for example `portal.example.com` beside `helix.example.com`, and the viewer must be signed in to Pentaho.
+**Sign-in.** The dashboard uses the viewer's Pentaho session, so the page must be on the same site as the server, for
+example `portal.example.com` beside `helix.example.com`, and the viewer must be signed in to Pentaho. A site on
+another domain uses a token instead: see [A site on another domain](#a-site-on-another-domain).
 
 **In the page:**
 
@@ -559,6 +560,50 @@ server, for example `portal.example.com` beside `helix.example.com`, and the vie
   with the page than the filter values and clicks above.
 - **Try it out.** `docs/embed-example.html` is a small page that does all of this; serve it from
   `http://localhost:5500` and list that origin while you try it.
+
+### A site on another domain
+
+A page on another domain (`portal.example.net` showing a dashboard of `helix.example.com`) can't use the viewer's
+Pentaho session. It shows the dashboard with a short-lived token instead, after the viewer allows it.
+
+**An administrator turns it on.** In the same `settings.xml`, list the site in `embed-host-origins` and set
+`embed-token-minutes` (how long a token lasts before the page renews it; 10 is a good start, at most 60). It's off
+(0) until then. `embed-token-max-hours` (8 by default, at most 24) is how long a page can keep showing a dashboard
+after the viewer allowed it; then it asks again.
+
+**In the page:** copy `sdk/studio-dashboard.js` to the site itself (the page can't load it from the server without a
+session) and add `mode="token"`:
+
+```html
+<script src="/js/studio-dashboard.js"></script>
+<studio-dashboard id="sales" mode="token" server="https://helix.example.com/pentaho"
+                  path="/public/Sales/Overview.xboard" height="700px"></studio-dashboard>
+<script>
+  const d = document.getElementById('sales');
+  d.addEventListener('ready', () => console.log('shown'));
+  d.addEventListener('embedend', () => console.log('ended: the button is back'));
+  d.addEventListener('embeddenied', () => console.log('the viewer said no'));
+</script>
+```
+
+- **What the viewer sees.** A *Show the dashboard* button (`button-label` changes its text). Its click opens a small
+  window of the server, where the viewer signs in if needed, sees which dashboard and which site, and clicks
+  **Allow**. The page then shows the dashboard.
+- **What it shows.** The dashboard as the server draws it for that viewer, with its default filter values, the same
+  as in a scheduled PDF, with a *Refresh* button. Filters, clicks, `setParameters()` and `refresh()` are for pages on
+  the same site only, for now.
+- **What the site gets.** Nothing but the picture of the dashboard. It can't change anything or open anything else,
+  and it sees only what the viewer can see. The server checks on every request that the site is still listed, the
+  viewer still exists and can still open the dashboard, and the dashboard is still the same file.
+- **Stopping it.** In any dashboard, the globe button *Sites that show your dashboards* lists the allowed sites and
+  stops every site showing one of yours at once; each must ask again. An administrator can do this for any user,
+  and takes a site off `embed-host-origins` to stop it for everyone.
+- **Behind the scenes.** The window gives the token only to the site that asked, and only with the random number the
+  page sent with its request; the token works once, for a minute, for that viewer, that dashboard and that site. The
+  frame takes it only from the page around it and trades it for a 10-minute token that it renews, without cookies.
+  The signing keys stay on the server (`system/studio-dashboards-settings/embed-keys.json`) and change every 30 days.
+  Every token issued, used, refused or stopped is written to the `helix.audit.studio-dashboards.embed` log, without
+  the token itself.
 
 ---
 

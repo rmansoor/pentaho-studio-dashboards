@@ -415,6 +415,16 @@ export const dashboard: Shape<typeof en> = {
       border: 'Linien',
     },
   },
+  embedSites: {
+    button: 'Websites, die Ihre Dashboards zeigen',
+    title: 'Websites, die Ihre Dashboards zeigen',
+    description: 'Diese Websites dürfen ein Dashboard dieses Servers zeigen, nachdem Sie es in einem von ihnen geöffneten Fenster erlaubt haben. Jede sieht nur, was Sie sehen können, höchstens {hours} Stunden lang, und kann nichts ändern.',
+    sites: 'Von Ihrem Administrator erlaubte Websites:',
+    stop: 'Alle jetzt stoppen',
+    stopHint: 'Jede Website, die eines Ihrer Dashboards zeigt, hört innerhalb einer Minute auf und muss Sie erneut fragen.',
+    stopped: 'Alle Websites, die Ihre Dashboards zeigen, wurden gestoppt.',
+    failed: 'Die Websites konnten nicht gestoppt werden. Versuchen Sie es erneut.',
+  },
   kiosk: {
     button: 'Kioskmodus (Wandbildschirm)',
     title: 'Kioskmodus',

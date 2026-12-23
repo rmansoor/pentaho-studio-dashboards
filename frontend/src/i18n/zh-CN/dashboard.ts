@@ -415,6 +415,16 @@ export const dashboard: Shape<typeof en> = {
       border: '线条',
     },
   },
+  embedSites: {
+    button: '显示您的仪表板的网站',
+    title: '显示您的仪表板的网站',
+    description: '在您于这些网站打开的窗口中允许后，它们可以显示此服务器的仪表板。每个网站只能看到您能看到的内容，最长 {hours} 小时，并且不能做任何更改。',
+    sites: '管理员允许的网站：',
+    stop: '立即全部停止',
+    stopHint: '显示您任何仪表板的网站都会在一分钟内停止，并且必须再次征得您的同意。',
+    stopped: '已停止所有显示您仪表板的网站。',
+    failed: '无法停止这些网站。请重试。',
+  },
   kiosk: {
     button: '展台模式（墙面屏幕）',
     title: '展台模式',

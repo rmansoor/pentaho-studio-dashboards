@@ -418,6 +418,16 @@ export const en = {
       border: 'Lines',
     },
   },
+  embedSites: {
+    button: 'Sites that show your dashboards',
+    title: 'Sites that show your dashboards',
+    description: 'These sites may show a dashboard of this server after you allow it in a window they open. Each one sees only what you can see, for up to {hours} hours, and can change nothing.',
+    sites: 'Sites allowed by your administrator:',
+    stop: 'Stop all of them now',
+    stopHint: 'Every site that shows one of your dashboards stops within a minute and must ask you again.',
+    stopped: 'Every site showing your dashboards was stopped.',
+    failed: 'The sites couldn’t be stopped. Try again.',
+  },
   kiosk: {
     button: 'Kiosk mode (wall screen)',
     title: 'Kiosk mode',

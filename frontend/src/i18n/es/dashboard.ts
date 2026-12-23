@@ -415,6 +415,16 @@ export const dashboard: Shape<typeof en> = {
       border: 'Líneas',
     },
   },
+  embedSites: {
+    button: 'Sitios que muestran sus paneles',
+    title: 'Sitios que muestran sus paneles',
+    description: 'Estos sitios pueden mostrar un panel de este servidor después de que usted lo permita en una ventana que abren. Cada uno ve solo lo que usted puede ver, durante {hours} horas como máximo, y no puede cambiar nada.',
+    sites: 'Sitios permitidos por su administrador:',
+    stop: 'Detenerlos todos ahora',
+    stopHint: 'Cada sitio que muestra uno de sus paneles se detiene en menos de un minuto y debe volver a pedírselo.',
+    stopped: 'Se detuvieron todos los sitios que mostraban sus paneles.',
+    failed: 'No se pudieron detener los sitios. Inténtelo de nuevo.',
+  },
   kiosk: {
     button: 'Modo quiosco (pantalla mural)',
     title: 'Modo quiosco',

@@ -415,6 +415,16 @@ export const dashboard: Shape<typeof en> = {
       border: 'Lignes',
     },
   },
+  embedSites: {
+    button: 'Sites qui affichent vos tableaux de bord',
+    title: 'Sites qui affichent vos tableaux de bord',
+    description: 'Ces sites peuvent afficher un tableau de bord de ce serveur une fois que vous l’avez autorisé dans une fenêtre qu’ils ouvrent. Chacun ne voit que ce que vous pouvez voir, pendant {hours} heures au plus, et ne peut rien modifier.',
+    sites: 'Sites autorisés par votre administrateur :',
+    stop: 'Les arrêter tous maintenant',
+    stopHint: 'Chaque site qui affiche l’un de vos tableaux de bord s’arrête en moins d’une minute et doit vous redemander.',
+    stopped: 'Tous les sites qui affichaient vos tableaux de bord ont été arrêtés.',
+    failed: 'Les sites n’ont pas pu être arrêtés. Réessayez.',
+  },
   kiosk: {
     button: 'Mode kiosque (écran mural)',
     title: 'Mode kiosque',

@@ -14,6 +14,19 @@
  *
  * Messages are read only from this element's own frame and only from the server's origin, and are posted only to
  * the server's origin.
+ *
+ * A site on another domain (CWBA-715) adds mode="token", and copies this file to its own site (a page there can't
+ * load it from the server without a session):
+ *
+ *   <studio-dashboard mode="token" server="https://helix.example.com/pentaho" path="/public/Sales/Overview.xboard"></studio-dashboard>
+ *
+ * The element shows a button. Its click opens a small window of the server where the user signs in and allows this
+ * site to show the dashboard. The server then gives this page, and only this page's origin, a short-lived one-use
+ * token with the nonce this page sent; the element checks the nonce, frames the server's embed view and hands the
+ * token to that frame only. The view shows the dashboard as the server renders it for that user (a PDF with the
+ * dashboard's default filter values) and renews its token while it's open, up to the server's limit. Filters,
+ * setParameters() and refresh() are for same-site embedding only.
+ * Events: "ready" (shown), "embedend" (the token ran out or was refused: the button comes back), "embeddenied".
  */
 (function () {
   'use strict';
@@ -58,7 +71,7 @@
   }
 
   class StudioDashboard extends HTMLElement {
-    static get observedAttributes() { return ['server', 'path', 'parameters']; }
+    static get observedAttributes() { return ['server', 'path', 'parameters', 'mode']; }
 
     constructor() {
       super();
@@ -99,6 +112,15 @@
       var path = this.getAttribute('path');
       if (!server || !path) return;
       this._origin = originOf(server);
+      if (this.getAttribute('mode') === 'token') {
+        this._renderToken();
+        return;
+      }
+      if (this._token) {
+        this._token = false;
+        this._frame = null;
+        this.replaceChildren();
+      }
       this._ready = false;
       clearInterval(this._hello);
       if (!this._frame) {
@@ -136,6 +158,7 @@
     }
 
     _send(type, body) {
+      if (this._token) return; // same-site embedding only
       var msg = Object.assign({ type: PREFIX + type }, body);
       if (!this._ready) {
         this._queue.push(msg);
@@ -144,7 +167,82 @@
       this._frame.contentWindow.postMessage(msg, this._origin);
     }
 
+    // ---- another site (CWBA-715)
+
+    _base() {
+      return String(this.getAttribute('server') || '').replace(/\/+$/, '') + '/plugin/studio-dashboards/api/embed/';
+    }
+
+    _renderToken() {
+      var self = this;
+      this._token = true;
+      this._ready = false;
+      this._launch = null;
+      this._popup = null;
+      this._frame = null;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = this.getAttribute('button-label') || 'Show the dashboard';
+      // a window opened from a click isn't blocked
+      b.addEventListener('click', function () { self._authorize(); });
+      this.replaceChildren(b);
+    }
+
+    _authorize() {
+      var bytes = new Uint8Array(18);
+      window.crypto.getRandomValues(bytes);
+      this._nonce = Array.prototype.map.call(bytes, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+      var q = new URLSearchParams({ path: this.getAttribute('path'), origin: window.location.origin, nonce: this._nonce });
+      this._popup = window.open(this._base() + 'authorize?' + q.toString(), 'helix-embed', 'popup,width=540,height=620');
+    }
+
+    _showView() {
+      var f = document.createElement('iframe');
+      f.title = this.getAttribute('title') || 'Dashboard';
+      f.style.border = '0';
+      f.style.width = '100%';
+      f.style.height = this.getAttribute('height') || '600px';
+      f.referrerPolicy = 'no-referrer';
+      f.src = this._base() + 'view';
+      this._frame = f;
+      this.replaceChildren(f);
+    }
+
+    _onTokenMessage(e) {
+      if (e.origin !== this._origin) return;
+      var d = e.data;
+      if (!d || typeof d !== 'object' || typeof d.type !== 'string') return;
+      if (this._popup && e.source === this._popup) {
+        // the answer to this page's own request only
+        if (d.nonce !== this._nonce) return;
+        this._popup = null;
+        if (d.type === 'helix-embed-launch' && typeof d.token === 'string') {
+          this._launch = d.token;
+          this._showView();
+        } else if (d.type === 'helix-embed-denied') {
+          this.dispatchEvent(new CustomEvent('embeddenied'));
+        }
+        return;
+      }
+      if (!this._frame || e.source !== this._frame.contentWindow) return;
+      if (d.type === 'helix-embed-ready' && this._launch) {
+        // handed over once, to the server's view in this element's frame only; not kept
+        this._frame.contentWindow.postMessage({ type: 'helix-embed-launch', token: this._launch, nonce: this._nonce }, this._origin);
+        this._launch = null;
+      } else if (d.type === 'helix-embed-started' && d.nonce === this._nonce && !this._ready) {
+        this._ready = true;
+        this.dispatchEvent(new CustomEvent('ready', { detail: { parameters: {} } }));
+      } else if (d.type === 'helix-embed-ended' && d.nonce === this._nonce) {
+        this.dispatchEvent(new CustomEvent('embedend'));
+        this._renderToken();
+      }
+    }
+
     _onMessage(e) {
+      if (this._token) {
+        this._onTokenMessage(e);
+        return;
+      }
       if (!this._frame || e.source !== this._frame.contentWindow || e.origin !== this._origin) return;
       var d = e.data;
       if (!d || typeof d !== 'object' || typeof d.type !== 'string' || d.type.indexOf(PREFIX) !== 0) return;
