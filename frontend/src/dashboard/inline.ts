@@ -112,6 +112,12 @@ export function cleanFormats<T extends { columns: unknown[] }>(spec: T): T {
         if (Object.keys(kept).length) col.style = kept;
         else delete col.style;
       }
+      if ('sparkline' in col) {
+        // a small chart in total rows (CWBA-793): a line or bars, grouped by a field name
+        const sp = (col.sparkline ?? {}) as Record<string, unknown>;
+        if (sp.type === 'line' || sp.type === 'bar') col.sparkline = { type: sp.type, ...(typeof sp.by === 'string' && /^[\w.$-]{1,128}$/.test(sp.by) ? { by: sp.by } : {}) };
+        else delete col.sparkline;
+      }
       return col;
     }),
   };
