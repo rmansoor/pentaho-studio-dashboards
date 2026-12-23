@@ -167,6 +167,8 @@ export const builders: Shape<typeof en> = {
     valuesPlaceholder: '值，以逗号分隔',
   },
   chart: {
+    mapCountry: '国家/地区',
+    mapCountryPick: '选择国家/地区',
     sortAZ: '排序 A → Z',
     sortZA: '排序 Z → A',
     clearSort: '清除排序',
