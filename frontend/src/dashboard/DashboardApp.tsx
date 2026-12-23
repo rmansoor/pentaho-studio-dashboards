@@ -49,6 +49,7 @@ import {
   History,
   TrendingUp,
   MessageSquareText,
+  Sigma,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
@@ -108,6 +109,8 @@ import { dashboardTexts as t } from '../i18n/dashboard';
 import { withNode } from './withNode';
 import { BUILT_IN_THEMES, resolveTheme, themesApi } from './themes';
 import { BrandThemesDialog } from './BrandThemesDialog';
+import { MetricsDialog } from './MetricsDialog';
+import { widgetsTexts as tw } from '../i18n/widgets';
 import { KioskDialog } from './KioskDialog';
 import { kioskFromHash, useKiosk, type KioskOptions } from './kiosk';
 import { ChartExtrasDialog } from './ChartExtrasDialog';
@@ -244,6 +247,8 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   const brandColors = look.theme?.chart;
   const widgetSpec = useMemo(() => (brandColors?.length ? { ...spec, chartColors: brandColors } : spec), [spec, brandColors]);
   const [brandOpen, setBrandOpen] = useState(false);
+  // the certified metrics catalog (CWBA-160)
+  const [metricsOpen, setMetricsOpen] = useState(false);
   const [kioskOpen, setKioskOpen] = useState(false);
   // version history (CWBA-163): the list, an old version being looked at, and a restore waiting to be saved
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -697,6 +702,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
             <IconButton label={t('header.parameters')} onClick={() => setParamsOpen(true)}><Variable size={17} /></IconButton>
             {!spec.time && <IconButton label={t('header.addPeriod')} onClick={addPeriod}><CalendarRange size={17} /></IconButton>}
             <IconButton label={t('header.importXdash')} onClick={() => setImportOpen(true)}><FileInput size={17} /></IconButton>
+            <IconButton label={tw('metrics.title')} onClick={() => setMetricsOpen(true)}><Sigma size={17} /></IconButton>
             <Menu
               items={[
                 ...BUILT_IN_THEMES.map((th) => ({ label: t(`header.themes.${th}`), checked: spec.theme === th, onSelect: () => set((s) => ({ ...s, theme: th })) })),
@@ -1047,6 +1053,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
       {brand.data?.admin && (
         <BrandThemesDialog open={brandOpen} onClose={() => setBrandOpen(false)} themes={brand.data.themes} onSaved={(themes) => qc.setQueryData(['brand-themes'], { ...brand.data, themes })} />
       )}
+      {metricsOpen && <MetricsDialog open={metricsOpen} onClose={() => setMetricsOpen(false)} />}
       {edit && (
         <>
           <p id="widget-move-hint" className="sr-only">{t('a11y.handleHint')}</p>

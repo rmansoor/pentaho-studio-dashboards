@@ -47,6 +47,24 @@
     <dependency><groupId>pentaho.sys</groupId><artifactId>jackson-core</artifactId><version>${jackson.version}</version><scope>system</scope><systemPath>${pentaho.lib}/jackson-core-${jackson.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jackson-annotations</artifactId><version>${jackson.version}</version><scope>system</scope><systemPath>${pentaho.lib}/jackson-annotations-${jackson.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>openpdf</artifactId><version>1.3.32</version><scope>system</scope><systemPath>${pentaho.lib}/openpdf-1.3.32.jar</systemPath></dependency>
+    <!-- PDF charts (CWBA-165): the browser's chart code in Rhino, its SVG drawn by Batik. Both are the server's. -->
+    <dependency><groupId>pentaho.sys</groupId><artifactId>rhino</artifactId><version>1.7.15.1</version><scope>system</scope><systemPath>${pentaho.lib}/rhino-1.7.15.1.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-anim</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-anim-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-awt-util</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-awt-util-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-bridge</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-bridge-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-constants</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-constants-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-css</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-css-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-dom</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-dom-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-ext</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-ext-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-gvt</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-gvt-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-i18n</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-i18n-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-parser</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-parser-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-script</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-script-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-svg-dom</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-svg-dom-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-util</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-util-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>batik-xml</artifactId><version>1.17</version><scope>system</scope><systemPath>${pentaho.lib}/batik-xml-1.17.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>xmlgraphics-commons</artifactId><version>2.6</version><scope>system</scope><systemPath>${pentaho.lib}/xmlgraphics-commons-2.6.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>xml-apis-ext</artifactId><version>1.3.04</version><scope>system</scope><systemPath>${pentaho.lib}/xml-apis-ext-1.3.04.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jfreechart</artifactId><version>1.0.13</version><scope>system</scope><systemPath>${pentaho.lib}/jfreechart-1.0.13.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jcommon</artifactId><version>1.0.16</version><scope>system</scope><systemPath>${pentaho.lib}/jcommon-1.0.16.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>spring-security-core</artifactId><version>6.5.11</version><scope>system</scope><systemPath>${pentaho.lib}/spring-security-core-6.5.11.jar</systemPath></dependency>
@@ -66,6 +84,10 @@
 
   <build>
     <finalName>studio-dashboards-backend</finalName>
+    <resources>
+      <!-- The PDF chart kernel (CWBA-165), built first by frontend/scripts/build-chart-kernel.mjs (build.sh does) -->
+      <resource><directory>../frontend/dist-kernel</directory><targetPath>org/pentaho/studio/dashboards/kernel</targetPath></resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

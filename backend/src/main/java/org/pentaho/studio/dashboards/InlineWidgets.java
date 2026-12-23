@@ -187,7 +187,41 @@ final class InlineWidgets {
   }
 
   private static ObjectNode cubeChartFile( JsonNode widget, JsonNode dash, BuilderResource.Cubes cubes, LocalDate today, AnalysisCheck.Limits max ) throws Refused {
+    return cubeChartFile( widget, dash, cubes, today, max, MetricCatalog::server );
+  }
+
+  /**
+   * As above, with the metrics catalog to take metric formulas from (CWBA-160): each measure that names a metric gets
+   * the metric's current formula before the spec is checked, so the run is always on today's definition. A metric that
+   * is gone or on another cube refuses the widget ("A metric this widget uses isn't available.").
+   */
+  static ObjectNode cubeChartFile( JsonNode widget, JsonNode dash, BuilderResource.Cubes cubes, LocalDate today, AnalysisCheck.Limits max,
+                                   java.util.function.Supplier<MetricCatalog> metrics ) throws Refused {
     JsonNode query = widget.path( "query" );
+    if ( query.path( "spec" ).isObject() ) {
+      boolean usesMetrics = false;
+      for ( JsonNode m : query.path( "spec" ).path( "measures" ) ) {
+        usesMetrics |= !Json.text( m, "metric", "" ).isEmpty();
+      }
+      if ( usesMetrics ) {
+        ObjectNode w = widget.deepCopy();
+        try {
+          // as the user the run is for (a schedule's owner): a metric on a cube they can't read isn't available
+          metrics.get().resolve( (ObjectNode) w.path( "query" ).path( "spec" ), ( cat, cube ) -> {
+            try {
+              cubes.describe( cat, cube );
+              return true;
+            } catch ( PluginQueries.Failure e ) {
+              return false;
+            }
+          } );
+        } catch ( InvalidSpec e ) {
+          throw new Refused( e.getMessage() );
+        }
+        widget = w;
+        query = w.path( "query" );
+      }
+    }
     try {
       String[] src = InlineCharts.source( query );
       CubeModel cube;

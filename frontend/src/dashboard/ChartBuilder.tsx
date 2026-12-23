@@ -16,6 +16,9 @@ import { cubeShape } from './fieldStart';
 import { SuggestedViews } from './SuggestedViews';
 import { buildersTexts as t, textOr } from '../i18n/builders';
 import { MapCountrySelect } from './MapCountrySelect';
+import { MetricPicker } from './MetricPicker';
+import { MetricUnavailable, metricMeasure, resolveMetrics, useMetrics, withoutMetricFormulas } from './metrics';
+import { widgetsTexts as tw } from '../i18n/widgets';
 
 const sel = cx(inputCls, 'h-8 text-sm');
 
@@ -44,6 +47,18 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
     setLastChart(initial.query.spec.view !== 'table' ? initial.query.spec.view : 'column');
   }, [open, initial]);
   const meta = useCubeMeta(open ? spec?.catalog : undefined, open ? spec?.cube : undefined);
+  // certified metrics (CWBA-160): the cube's catalog, and the current formulas of the metrics this chart already uses
+  const metrics = useMetrics(spec?.catalog, spec?.cube, open && !!spec);
+  const [metricError, setMetricError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!metrics.data || !spec || !spec.measures.some((m) => m.metric && !m.expression)) return;
+    try {
+      setSpec(resolveMetrics(spec, metrics.data.metrics));
+      setMetricError(null);
+    } catch (e) {
+      if (e instanceof MetricUnavailable) setMetricError(tw('metrics.unavailable'));
+    }
+  }, [metrics.data, spec]);
   const run = useMemo(() => (spec ? inlineChartRunner(spec) : undefined), [spec]);
   // the server's cap differs by view (a pivot table may show more), so the view is part of the cache key
   const res = useAnalysisResult(open ? spec : null, meta.data, undefined, true, run, spec?.view === 'table' ? 'inline-pivot' : 'inline-chart');
@@ -90,10 +105,11 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
   const setOptions = (o: Partial<AnalysisSpec['options']>) => set((s) => ({ ...s, options: { ...s.options, ...o } }));
   const save = () => {
     if (!spec.measures.length) return;
-    onSave({ ...initial.query, spec: { ...spec, title: title || spec.title, exec: undefined } }, title || spec.title);
+    // a metric measure keeps only the metric's id: its formula is the catalog's when the widget runs
+    onSave({ ...initial.query, spec: withoutMetricFormulas({ ...spec, title: title || spec.title, exec: undefined }) }, title || spec.title);
     onClose();
   };
-  const error = meta.error ?? res.buildError ?? res.queryError;
+  const error = meta.error ?? (metricError ? new Error(metricError) : null) ?? res.buildError ?? res.queryError;
 
   return (
     <Modal
@@ -118,6 +134,9 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
           <aside className="min-h-0 min-w-0 overflow-auto rounded-md border border-line" aria-label={t('common.fields')}>
             {meta.isLoading && <Spinner label={t('chart.readingCube')} />}
             {meta.data && <FieldList meta={meta.data} spec={spec} onAdd={(item, zone) => drop(item, zone)} />}
+            {metrics.data && metrics.data.metrics.length > 0 && (
+              <MetricPicker metrics={metrics.data.metrics} used={spec.measures} onAdd={(m) => set((s) => ({ ...s, measures: [...s.measures, metricMeasure(m, s.measures)] }))} />
+            )}
           </aside>
           <section className="flex min-h-0 min-w-0 flex-col rounded-md border border-line" aria-label={t('common.preview')}>
             <div className="flex items-center gap-2 border-b border-line px-2 py-1.5 text-xs text-ink-soft">
