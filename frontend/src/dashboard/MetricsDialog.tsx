@@ -134,9 +134,9 @@ export function MetricsDialog({ open, onClose, defaultCube }: { open: boolean; o
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-ink">{m.name}</span>
                     {m.state === 'certified' ? (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-ok/10 px-1.5 py-0.5 text-[10px] text-ok" title={m.certification ? t('metrics.certifiedBy', { name: m.name, by: m.certification.by, at: m.certification.at.slice(0, 10) }) : undefined}><BadgeCheck size={10} /> {t('metrics.certified')}</span>
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-ok/10 px-1.5 py-0.5 text-xs text-ok" title={m.certification ? t('metrics.certifiedBy', { name: m.name, by: m.certification.by, at: m.certification.at.slice(0, 10) }) : undefined}><BadgeCheck size={10} /> {t('metrics.certified')}</span>
                     ) : (
-                      <span className="rounded-full border border-line px-1.5 py-0.5 text-[10px] text-ink-soft">{t('metrics.draft')}</span>
+                      <span className="rounded-full border border-line px-1.5 py-0.5 text-xs text-ink-soft">{t('metrics.draft')}</span>
                     )}
                     <span className="ml-auto flex items-center gap-1">
                       {list.data?.canCertify && (m.state === 'certified'
@@ -149,7 +149,7 @@ export function MetricsDialog({ open, onClose, defaultCube }: { open: boolean; o
                   <code className="whitespace-pre-wrap break-all text-xs text-ink-soft">{m.formula}</code>
                   {m.description && <p className="text-xs text-ink-soft">{m.description}</p>}
                   <UsageLine metric={m} />
-                  <p className="text-[11px] text-ink-faint">{t('metrics.ownerLine', { owner: m.owner, by: m.updatedBy, at: m.updatedAt.slice(0, 10) })}{m.certification?.note ? ` · ${m.certification.note}` : ''}</p>
+                  <p className="text-xs text-ink-faint">{t('metrics.ownerLine', { owner: m.owner, by: m.updatedBy, at: m.updatedAt.slice(0, 10) })}{m.certification?.note ? ` · ${m.certification.note}` : ''}</p>
                 </li>
               ))}
             </ul>
@@ -307,7 +307,7 @@ function MetricForm({ draft, setDraft, busy, onCancel, onSave }: { draft: Draft;
       {onModel && (
         <fieldset className="mb-2" aria-label={t('metrics.inputs')} data-metric-inputs>
           <legend className="text-xs font-medium text-ink">{t('metrics.inputs')}</legend>
-          <p className="text-[11px] text-ink-soft">{t('metrics.inputsHint')}</p>
+          <p className="text-xs text-ink-soft">{t('metrics.inputsHint')}</p>
           <ul className="mt-1 space-y-1">
             {draft.inputs.map((inp, i) => {
               const f = fields.find((x) => x.id === inp.column);

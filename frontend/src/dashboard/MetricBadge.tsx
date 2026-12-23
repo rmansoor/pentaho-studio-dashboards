@@ -32,9 +32,9 @@ function Badge({ used }: { used: readonly Metric[] }) {
   return (
     <span className="pointer-events-auto absolute bottom-1 right-1 z-10 flex gap-1" data-metric-badge={draft ? 'draft' : 'certified'}>
       {draft ? (
-        <span className="rounded-full border border-line bg-surface px-1.5 py-0.5 text-[10px] text-ink-soft" title={title}>{t('metrics.draft')}</span>
+        <span className="rounded-full border border-line bg-surface px-1.5 py-0.5 text-xs text-ink-soft" title={title}>{t('metrics.draft')}</span>
       ) : (
-        <span className="inline-flex items-center gap-0.5 rounded-full bg-ok/10 px-1.5 py-0.5 text-[10px] text-ok" title={title}><BadgeCheck size={10} /> {t('metrics.certified')}</span>
+        <span className="inline-flex items-center gap-0.5 rounded-full bg-ok/10 px-1.5 py-0.5 text-xs text-ok" title={title}><BadgeCheck size={10} /> {t('metrics.certified')}</span>
       )}
     </span>
   );

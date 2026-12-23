@@ -74,7 +74,7 @@ export function CommentsPanel({
             <ThreadView key={th.key} thread={th} path={path} model={model} list={list} focused={!!focus && samePoint(th.anchor, focus)} onDelete={(id) => remove.mutate(id)} onDone={refresh} />
           ))
         )}
-        <p className="text-[11px] text-ink-faint">{t('comments.privacy')}</p>
+        <p className="text-xs text-ink-faint">{t('comments.privacy')}</p>
       </div>
     </Modal>
   );
@@ -207,8 +207,8 @@ function Composer({ path, anchor, parent, list, onDone, autoFocus }: { path: str
         </ul>
       )}
       <div className="flex items-center gap-2">
-        <span id={`${id}-count`} className={cx('text-[11px]', tooLong ? 'text-red-600' : 'text-ink-faint')}>{t('comments.count', { n: length, max })}</span>
-        {!canMention && /(^|\s)@\S/.test(text) && <span className="text-[11px] text-ink-faint">{t('comments.noMention')}</span>}
+        <span id={`${id}-count`} className={cx('text-xs', tooLong ? 'text-red-600' : 'text-ink-faint')}>{t('comments.count', { n: length, max })}</span>
+        {!canMention && /(^|\s)@\S/.test(text) && <span className="text-xs text-ink-faint">{t('comments.noMention')}</span>}
         <span className="flex-1" />
         <Button type="submit" size="sm" variant="primary" disabled={!text.trim() || tooLong || add.isPending}>
           {parent ? t('comments.sendReply') : t('comments.send')}
@@ -231,7 +231,7 @@ export function CommentStrip({ widget, comments, onOpen }: { widget: string; com
           <button
             key={anchorKey(th.anchor)}
             type="button"
-            className="inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] text-ink-soft hover:border-accent hover:text-ink"
+            className="inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-xs text-ink-soft hover:border-accent hover:text-ink"
             onClick={() => onOpen(th.anchor)}
             aria-label={t('comments.chip', { point: label, count: n })}
             data-comment-chip={label}
@@ -257,7 +257,7 @@ export function MentionsButton() {
         <IconButton className="relative" label={mentions.length ? t('comments.mentionsCount', { count: mentions.length }) : t('comments.mentions')}>
           <AtSign size={16} />
           {mentions.length > 0 && (
-            <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full bg-accent px-1 text-[9px] font-bold leading-4 text-white" data-mentions-badge>
+            <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full bg-accent px-1 text-xs font-bold leading-4 text-white" data-mentions-badge>
               {mentions.length > 99 ? '99+' : mentions.length}
             </span>
           )}
@@ -275,7 +275,7 @@ export function MentionsButton() {
                 <a className="text-accent hover:underline" href={dashboardUrl(m.path, '')}>
                   {t('comments.mentionLine', { by: m.by, title: m.title })}
                 </a>
-                <span className="block text-[11px] text-ink-faint">{when(m.at)}</span>
+                <span className="block text-xs text-ink-faint">{when(m.at)}</span>
               </li>
             ))}
           </ul>

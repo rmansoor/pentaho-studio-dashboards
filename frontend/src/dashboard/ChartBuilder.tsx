@@ -182,7 +182,7 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
             </div>
             {chart && (
               <section className="space-y-2" aria-label={t('chart.look')}>
-                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('chart.look')}</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('chart.look')}</h3>
                 <SuggestedViews shape={cubeShape(spec, meta.data)} current={spec.view} onPick={(v) => { setLastChart(v); set((s) => ({ ...s, view: v })); }} />
                 <label className="block text-xs">{t('chart.chartType')}
                   <ChartTypeSelect<ChartType> className={sel} value={spec.view} measures={chartMeasures(spec, meta.data)} onChange={(v) => { setLastChart(v); set((s) => ({ ...s, view: v })); }} />

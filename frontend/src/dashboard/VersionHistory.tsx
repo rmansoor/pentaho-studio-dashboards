@@ -68,7 +68,7 @@ export function VersionHistory({
                 >
                   <span className="block font-medium text-ink">
                     {versionDate(v)}
-                    {i === 0 && <span className="ml-1.5 rounded-full bg-sunken px-1.5 text-[11px] font-normal text-ink-soft">{t('history.current')}</span>}
+                    {i === 0 && <span className="ml-1.5 rounded-full bg-sunken px-1.5 text-xs font-normal text-ink-soft">{t('history.current')}</span>}
                   </span>
                   <span className="block truncate text-xs">{versionAuthor(v)}{v.message ? ` · ${v.message}` : ''}</span>
                 </button>
