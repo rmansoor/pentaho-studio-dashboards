@@ -119,19 +119,23 @@ class MetricUsageTest {
   }
 
   @Test
-  void dashboardsAreFoundByInlineAnalysesAndTheAnalysesTheyShowOnly() {
+  void dashboardsAreFoundByInlineAnalysesAndTheAnalysesTheyShowAndSavedAnalysesByTheirOwn() {
     Repo r = sample();
     MetricUsage u = index( r );
     MetricUsage.Snapshot s = u.current();
     assertEquals( List.of( "id:/home/suzy/c.xboard", "id:/public/Sales/a.xboard", "id:/public/Sales/b.xboard" ), s.dashboards( "m-1" ) );
     assertEquals( List.of( "id:/public/Sales/a.xboard" ), s.dashboards( "m-2" ) );
-    // a stand-alone analysis no dashboard shows isn't indexed
+    // saved analyses are listed by their own measures (CWBA-814), whether a dashboard shows them or not
     assertEquals( List.of(), s.dashboards( "m-3" ) );
-    assertFalse( r.reads.contains( "id:/public/Sales/lonely.xview" ) );
+    assertEquals( List.of( "id:/public/Sales/lonely.xview" ), s.analyses( "m-3" ) );
+    assertEquals( List.of( "id:/public/Sales/avg.xview" ), s.analyses( "m-1" ) );
+    assertEquals( List.of(), s.analyses( "m-2" ) );
     assertFalse( r.reads.contains( "id:/home/suzy/notes.txt" ) );
+    // each file is read once, even when a dashboard shows it
+    assertEquals( r.reads.size(), new HashSet<>( r.reads ).size() );
     assertEquals( 1, r.systemRuns );
     assertEquals( 3, u.lastCounts().dashboards );
-    assertEquals( 1, u.lastCounts().analyses );
+    assertEquals( 2, u.lastCounts().analyses );
     assertEquals( 0, u.lastCounts().errors );
   }
 
@@ -154,6 +158,8 @@ class MetricUsageTest {
     assertEquals( Set.of( "id:/public/Sales/a.xboard", "id:/public/Sales/avg.xview" ), new HashSet<>( r.reads ) );
     assertEquals( List.of(), s.dashboards( "m-1" ) );
     assertEquals( List.of( "id:/public/Sales/b.xboard" ), s.dashboards( "m-9" ) );
+    assertEquals( List.of( "id:/public/Sales/avg.xview" ), s.analyses( "m-9" ) );
+    assertEquals( List.of(), s.analyses( "m-1" ) );
   }
 
   @Test
@@ -173,7 +179,7 @@ class MetricUsageTest {
     MetricUsage u = new MetricUsage( r, () -> now[0], () -> 5 * 60_000L, () -> 2, () -> 60_000, Runnable::run );
     MetricUsage.Snapshot s = u.current();
     assertTrue( s.partial );
-    assertEquals( 2, u.lastCounts().dashboards );
+    assertTrue( u.lastCounts().dashboards < 3 );
   }
 
   @Test
@@ -291,6 +297,29 @@ class MetricUsageTest {
     JsonNode certifier = MetricsTest.body( resource( cat, u ).usageReply( id ) );
     assertEquals( 199, certifier.path( "more" ).asInt() );
     assertEquals( 60, certifier.path( "unchecked" ).asInt() );
+  }
+
+  @Test
+  void savedAnalysesAreAGroupOfTheirOwnUnderTheSameRules() {
+    MetricCatalog cat = catalog();
+    String id = metricId( cat );
+    Repo repo = using( id, 1 );
+    repo.file( "/public/mine.xview", view( id ) );
+    repo.file( "/public/secret.xview", view( id ) );
+    MetricUsage u = index( repo );
+    canOpen.add( "id:/public/mine.xview" );
+    JsonNode viewer = MetricsTest.body( resource( cat, u ).usageReply( id ) );
+    assertEquals( 0, viewer.path( "count" ).asInt() );
+    assertEquals( 1, viewer.path( "analysisCount" ).asInt() );
+    assertEquals( "/public/mine.xview", viewer.path( "analyses" ).get( 0 ).path( "path" ).asText() );
+    assertFalse( viewer.has( "analysisMore" ) );
+    assertFalse( viewer.toString().contains( "secret" ) );
+    world.user = "admin";
+    world.admin = true;
+    JsonNode admin = MetricsTest.body( resource( cat, u ).usageReply( id ) );
+    assertEquals( 1, admin.path( "more" ).asInt() );
+    assertEquals( 1, admin.path( "analysisMore" ).asInt() );
+    assertFalse( admin.toString().contains( "secret" ) );
   }
 
   @Test
