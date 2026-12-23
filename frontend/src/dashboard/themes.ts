@@ -1,0 +1,118 @@
+import type { CSSProperties } from 'react';
+import { ApiError, CONTEXT, getJson, send } from '@studio/common/lib/api';
+
+/*
+ * Brand themes (CWBA-166): an administrator's palette, typography and logo on the Helix (--hx-*) tokens, which any
+ * dashboard can choose next to the built-in themes. The dashboard keeps the theme's id in `theme`; the server checks
+ * every theme before storing it (BrandThemes.java) and the PDF uses the same list.
+ */
+
+export const BUILT_IN_THEMES = ['light', 'dark', 'slate', 'ocean'] as const;
+export type BuiltInTheme = (typeof BUILT_IN_THEMES)[number];
+export const isBuiltInTheme = (id: string): id is BuiltInTheme => (BUILT_IN_THEMES as readonly string[]).includes(id);
+
+export const COLOR_KEYS = ['accent', 'accentHover', 'accentSoft', 'bg', 'surface', 'fg', 'fgMuted', 'border'] as const;
+export type ColorKey = (typeof COLOR_KEYS)[number];
+/** Fonts the page has or every browser and the PDF can stand in for: none is downloaded. Same list as the server's. */
+export const FONTS = ['Plus Jakarta Sans', 'system-ui', 'Arial', 'Helvetica', 'Verdana', 'Georgia', 'Times New Roman', 'Courier New'] as const;
+export const MAX_LOGO_BYTES = 150 * 1024;
+
+export interface BrandTheme {
+  id: string;
+  name: string;
+  dark?: boolean;
+  font?: (typeof FONTS)[number];
+  /** A PNG or JPEG as a data: address. */
+  logo?: string;
+  colors: { accent: string } & Partial<Record<Exclude<ColorKey, 'accent'>, string>>;
+  chart?: string[];
+}
+export interface BrandThemeList {
+  themes: BrandTheme[];
+  admin: boolean;
+}
+
+const url = `${CONTEXT}/plugin/studio-dashboards/api/themes`;
+export const themesApi = {
+  list: () => getJson<BrandThemeList>(url),
+  save: async (themes: BrandTheme[]): Promise<BrandThemeList> => {
+    const res = await send('PUT', url, { body: JSON.stringify({ themes }), headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
+    const body = (await res.json().catch(() => ({}))) as BrandThemeList & { error?: string };
+    if (!res.ok) throw new ApiError(res.status, body.error ?? `${res.status}`);
+    return body;
+  },
+};
+
+const VAR: Record<ColorKey, string> = {
+  accent: '--hx-accent',
+  accentHover: '--hx-accent-hover',
+  accentSoft: '--hx-accent-soft',
+  bg: '--hx-bg',
+  surface: '--hx-surface',
+  fg: '--hx-fg',
+  fgMuted: '--hx-fg-muted',
+  border: '--hx-border',
+};
+const FALLBACK: Record<string, string> = { serif: 'Georgia, "Times New Roman", serif', mono: '"Courier New", monospace', sans: 'system-ui, sans-serif' };
+export function fontStack(font: string): string {
+  const generic = font === 'Georgia' || font === 'Times New Roman' ? FALLBACK.serif : font === 'Courier New' ? FALLBACK.mono : FALLBACK.sans;
+  return font === 'system-ui' ? FALLBACK.sans : `"${font}", ${generic}`;
+}
+
+/**
+ * The style that puts a brand theme on an element: its colours over the Helix tokens (hover and soft accents made
+ * from the accent when not given), and its font. Text sizes and spacing stay Studio's own.
+ */
+export function themeStyle(t: BrandTheme): CSSProperties {
+  const style: Record<string, string> = {};
+  for (const k of COLOR_KEYS) {
+    const c = t.colors[k];
+    if (c) style[VAR[k]] = c;
+  }
+  if (!t.colors.accentHover) style['--hx-accent-hover'] = `color-mix(in srgb, ${t.colors.accent} 80%, ${t.dark ? 'white' : 'black'})`;
+  if (!t.colors.accentSoft) style['--hx-accent-soft'] = `color-mix(in srgb, ${t.colors.accent} ${t.dark ? 28 : 14}%, var(--hx-bg))`;
+  if (t.font) {
+    style['--font-sans'] = fontStack(t.font);
+    style.fontFamily = fontStack(t.font);
+  }
+  if (t.dark) style.colorScheme = 'dark';
+  return style as CSSProperties;
+}
+
+/** The theme a dashboard shows: built in, a brand theme from the list, or light when its brand theme was taken away. */
+export function resolveTheme(id: string, brand: BrandTheme[] | undefined): { className: string; style: CSSProperties; theme?: BrandTheme } {
+  if (isBuiltInTheme(id)) return { className: id === 'light' ? '' : `theme-${id}`, style: {} };
+  const theme = brand?.find((t) => t.id === id);
+  if (!theme) return { className: '', style: {} };
+  return { className: theme.dark ? 'theme-dark' : '', style: themeStyle(theme), theme };
+}
+
+/** A new theme's id from its name: lower case letters, digits and dashes, not taken. */
+export function themeId(name: string, taken: string[]): string {
+  const base = name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'theme';
+  let id = isBuiltInTheme(base) ? `${base}-brand` : base;
+  for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+/** WCAG contrast ratio of two #rrggbb colours, to warn when text on the accent would be hard to read. */
+export function contrast(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+
+/** Reads a chosen logo file as a data: address, refusing anything but a PNG or JPEG within the size limit. */
+export function readLogo(file: File): Promise<string> {
+  if (!/^image\/(png|jpeg)$/.test(file.type)) return Promise.reject(new Error('type'));
+  if (file.size > MAX_LOGO_BYTES) return Promise.reject(new Error('size'));
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error ?? new Error('read'));
+    r.readAsDataURL(file);
+  });
+}
