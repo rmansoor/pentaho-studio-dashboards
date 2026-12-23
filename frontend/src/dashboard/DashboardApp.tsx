@@ -50,6 +50,7 @@ import {
   TrendingUp,
   MessageSquareText,
   Sigma,
+  MessageSquare,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
@@ -119,6 +120,9 @@ import { VersionHistory, versionAuthor, versionDate, versionsKey } from './Versi
 import type { SavedVersion } from './versions';
 import { AnnotationLayer, AnnotationsDialog } from './Annotations';
 import { isArrow, nudge, placeText } from './a11y';
+import { CommentsContext, commentsApi, commentsKey, type CommentAnchor, type CommentsContextValue } from './comments';
+import { CommentStrip, CommentsPanel, MentionsButton } from './CommentsPanel';
+import type { PivotModel } from '@studio/common/lib/pivot';
 
 /** Widgets whose data has a fetch time (CWBA-143). */
 const DATA_WIDGETS = new Set(['analysis', 'kpi', 'report']);
@@ -252,6 +256,17 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   const [kioskOpen, setKioskOpen] = useState(false);
   // version history (CWBA-163): the list, an old version being looked at, and a restore waiting to be saved
   const [historyOpen, setHistoryOpen] = useState(false);
+  // comments on points (CWBA-162): on a saved dashboard, not on an old version's preview
+  const commentsOn = !!file.path && !previewOf;
+  const commentList = useQuery({ queryKey: commentsKey(file.path ?? ''), queryFn: () => commentsApi.list(file.path!), enabled: commentsOn, retry: false, staleTime: 30_000 });
+  const [commenting, setCommenting] = useState<{ widget: string; anchor: CommentAnchor | null } | null>(null);
+  const commentModels = useRef(new Map<string, PivotModel | undefined>());
+  const setCommentModel = useCallback((id: string, m: PivotModel | undefined) => void commentModels.current.set(id, m), []);
+  const openComments = useCallback((widget: string, anchor?: CommentAnchor | null) => setCommenting({ widget, anchor: anchor ?? null }), []);
+  const commentsCtx = useMemo<CommentsContextValue | null>(
+    () => (commentsOn ? { comments: commentList.data?.comments ?? [], open: openComments, setModel: setCommentModel } : null),
+    [commentsOn, commentList.data, openComments, setCommentModel],
+  );
   const [preview, setPreview] = useState<{ version: SavedVersion; spec: DashboardSpec } | null>(null);
   const [restoring, setRestoring] = useState<DashboardSpec | null>(null);
   const restore = (v: SavedVersion, old: DashboardSpec) => {
@@ -511,6 +526,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
     ];
   };
   const widgetMenu = (w: DashboardWidget): MenuItem[] => [
+    ...(commentsOn && w.type !== 'container' && w.type !== 'section' ? [{ label: t('comments.menu'), icon: <MessageSquare size={14} />, onSelect: () => openComments(w.id) }] : []),
     ...(edit ? [{ label: t('widgetMenu.settings'), icon: <Settings2 size={14} />, onSelect: () => setSettings(w) }] : []),
     ...(edit && w.query?.kind === 'report' && !w.path ? [{ label: t('widgetMenu.editTable'), icon: <Table2 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'report' }>, title: w.title, widgetId: w.id }) }] : []),
     ...(edit && w.query?.kind === 'chart' && !w.path ? [{ label: t('widgetMenu.editChart'), icon: <BarChart3 size={14} />, onSelect: () => setTableEdit({ query: w.query as Extract<InlineQuery, { kind: 'chart' }>, title: w.title, widgetId: w.id }) }] : []),
@@ -623,6 +639,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
           {w.type !== 'container' && <AnnotationLayer marks={w.annotations} />}
           {!(w.showTitle || edit) && DATA_WIDGETS.has(w.type) && <FreshnessBadge widgetId={w.id} staleAfterMinutes={spec.freshness?.staleAfterMinutes} load={sourceLoad} floating />}
         </div>
+        {commentsCtx && w.type !== 'container' && <CommentStrip widget={w.id} comments={commentsCtx.comments} onOpen={(a) => openComments(w.id, a)} />}
       </div>
     );
   };
@@ -645,6 +662,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
 
   return (
     <FreshnessContext.Provider value={freshnessStore}>
+    <CommentsContext.Provider value={commentsCtx}>
     <div data-dashboard-theme={String(spec.theme)} className={cx('flex h-full flex-col', look.className, kiosk && 'kiosk')} style={{ background: 'var(--color-canvas)', ...look.style }}>
       {!kiosk && <AppHeader kind="dashboard" title={spec.title} onTitle={previewOf ? undefined : (t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={previewOf ? undefined : setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
         onSchedule={previewOf ? undefined : () => setScheduleOpen(true)}
@@ -652,6 +670,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
           <>
             {file.path && !previewOf && <ViewsMenu path={file.path} spec={spec} params={params} setAll={setAllParams} pageId={pageId} setPage={setPageChoice} />}
             {!previewOf && !edit && <AdminTools path={file.path} admin={!!builderSettings.data?.admin} />}
+            {commentsOn && <MentionsButton />}
             {file.path && !previewOf && <IconButton label={t('history.button')} active={historyOpen} onClick={() => setHistoryOpen(true)}><History size={16} /></IconButton>}
             <IconButton label={copied ? t('header.linkCopied') : t('header.copyLink')} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
             {assistantStatus.data?.ask && !previewOf && !rolePreview && <IconButton label={t('header.ask')} active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
@@ -1065,6 +1084,17 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
         onClose={() => setAnnotating(null)}
         onChange={(marks) => set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === annotating ? { ...x, annotations: marks.length ? marks : undefined } : x)) }))}
       />
+      {commentsOn && (
+        <CommentsPanel
+          path={file.path!}
+          widget={commenting?.widget ?? null}
+          title={commenting ? byId.get(commenting.widget)?.title ?? '' : ''}
+          focus={commenting?.anchor ?? null}
+          model={commenting ? commentModels.current.get(commenting.widget) : undefined}
+          list={commentList.data}
+          onClose={() => setCommenting(null)}
+        />
+      )}
       {file.path && !previewOf && (
         <VersionHistory
           open={historyOpen}
@@ -1080,6 +1110,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
       <ScheduleDialog open={scheduleOpen} onClose={() => setScheduleOpen(false)} path={file.dirty ? null : file.path} title={spec.title} params={scheduleParams} />
       <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xboard']} title={t('files.saveDashboard')} initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
     </div>
+    </CommentsContext.Provider>
     </FreshnessContext.Provider>
   );
 }

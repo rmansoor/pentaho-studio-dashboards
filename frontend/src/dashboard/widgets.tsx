@@ -1,5 +1,5 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
-import { ChevronRight, ChevronsDown, ExternalLink, Filter, Rows3 } from 'lucide-react';
+import { ChevronRight, ChevronsDown, ExternalLink, Filter, MessageSquare, Rows3 } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
@@ -44,6 +44,8 @@ import { MetricUnavailable, metricIds, resolveMetrics, useMetrics } from './metr
 import { reportToXlsx } from '@studio/common/lib/xlsx';
 import { currentLocale } from '@studio/common/lib/i18n';
 import { widgetsTexts as t } from '../i18n/widgets';
+import { dashboardTexts as dt } from '../i18n/dashboard';
+import { cellAnchor, memberAnchor, useComments, withCommentMarks } from './comments';
 
 export function useSpecFile<T>(path?: string) {
   return useQuery({ queryKey: ['file', path], queryFn: () => readWidgetFile<T>(path!), enabled: !!path, staleTime: 5 * 60_000, retry: (n, e) => !(e instanceof NoQuickSettings) && n < 3 });
@@ -169,6 +171,14 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
   // forecast, targets and event markers (CWBA-168); kept stable so the chart isn't redrawn on every render
   const events = spec?.events;
   const extras = useMemo(() => chartExtrasFor(widget, { events }, params), [widget, events, params]);
+  // comments on points (CWBA-162), pinned to the point's column values
+  const comments = useComments();
+  const mine = useMemo(() => comments?.comments.filter((c) => c.anchor.widget === widget.id) ?? [], [comments?.comments, widget.id]);
+  const setCommentModel = comments?.setModel;
+  useEffect(() => setCommentModel?.(widget.id, res.model ?? undefined), [setCommentModel, widget.id, res.model]);
+  const marked = useMemo(() => withCommentMarks(extras, res.model ?? undefined, mine, (n) => dt('comments.pin', { count: n })), [extras, res.model, mine]);
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
+  const pointer = useRef({ x: 0, y: 0 });
   const summaryId = useId();
   const palette = spec?.palette;
   // the brand theme's chart colours (CWBA-796), unless the dashboard picks a palette
@@ -183,8 +193,18 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
   const drawn = drawingSpec(chart).options;
   // what a screen reader is told about the drawing (CWBA-167)
   const summary = chartSummary(drawnView, widget.title, res.model);
+  const model = res.model;
+  /** A click on a point: filter by it (at once when that's all there is to do), or comment on it (CWBA-162). */
+  const clicked = (cell: PivotHeaderCell | null, at: { x: number; y: number }, ref?: { rowIndex: number | null; columnIndex: number | null }) => {
+    const items: MenuItem[] = [];
+    if (cell?.caption && widget.linkParameter) items.push({ label: t('widget.filterBy', { member: cell.caption }), icon: <Filter size={14} />, onSelect: () => linkToggle(widget, params, setParam, { u: cell.caption, c: cell.caption }) });
+    const point = comments ? (ref ? cellAnchor(widget.id, model, ref.rowIndex, ref.columnIndex) : memberAnchor(widget.id, cell)) : null;
+    if (point) items.push({ label: dt('comments.commentHere'), icon: <MessageSquare size={14} />, onSelect: () => comments!.open(widget.id, point) });
+    if (items.length === 1 && !point) items[0].onSelect?.();
+    else if (items.length) setMenu({ items, at });
+  };
   return (
-    <div className={cx('relative flex h-full flex-col', res.loading && 'opacity-60')}>
+    <div className={cx('relative flex h-full flex-col', res.loading && 'opacity-60')} onMouseDownCapture={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}>
       <DatasetBadge widget={widget} />
       <div className="min-h-0 flex-1" {...(summary ? { role: 'figure', 'aria-label': widget.title, 'aria-describedby': summaryId } : {})}>
         {summary && <p id={summaryId} className="sr-only" data-chart-summary>{summary}</p>}
@@ -193,15 +213,16 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
           model={withBars(res.model, drawnView === 'table' ? widget.tableExtras?.bars : undefined)}
           view={drawnView}
           options={palette ? { ...drawn, palette } : colors?.length ? { ...drawn, colors } : drawn}
-          extras={extras}
+          extras={marked}
           trend={widget.tableExtras?.trend}
           handlers={{
             // clicking a category sets the widget's filter parameter to that value (CWBA-145)
-            onMemberClick: (cell) => cell?.caption && x && widget.linkParameter && linkToggle(widget, params, setParam, { u: cell.caption, c: cell.caption }),
+            onMemberClick: (cell) => x && clicked(cell, pointer.current),
           }}
-          onPoint={(cell) => cell?.caption && widget.linkParameter && linkToggle(widget, params, setParam, { u: cell.caption, c: cell.caption })}
+          onPoint={(cell, at, ref) => clicked(cell, at, ref)}
         />
       </div>
+      <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
       {res.truncated && <p className="px-2 pb-1 text-[11px] text-ink-soft">{t('widget.chartPoints', { count: CHART_POINTS })}</p>}
       {linked$.panel}
     </div>
@@ -241,6 +262,12 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   const runCmp = useMemo(() => (inline && windowedCmp ? inlineChartRunner({ ...windowedCmp, filters: [...windowedCmp.filters, ...(compareExtra ?? [])] }) : undefined), [inline, windowedCmp, compareExtra]);
   const runKey = inline ? (windowed?.view === 'table' ? 'inline-pivot' : 'inline-chart') : undefined;
   const res = useAnalysisResult(shown, meta.data, extra, membersReady, run, runKey);
+  // comments on points (CWBA-162): markers on the commented categories, and the model for the viewer's own values
+  const comments = useComments();
+  const mine = useMemo(() => comments?.comments.filter((c) => c.anchor.widget === widget.id) ?? [], [comments?.comments, widget.id]);
+  const setCommentModel = comments?.setModel;
+  useEffect(() => setCommentModel?.(widget.id, res.model ?? undefined), [setCommentModel, widget.id, res.model]);
+  const marked = useMemo(() => withCommentMarks(extras, res.model ?? undefined, mine, (n) => dt('comments.pin', { count: n })), [extras, res.model, mine]);
   const cmp = useAnalysisResult(shownCmp, meta.data, compareExtra ?? undefined, membersReady && !!compareExtra, runCmp, runKey);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [details, setDetails] = useState<{ source: DetailSource; title: string; note?: string } | null>(null);
@@ -312,7 +339,10 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
         icon: <Rows3 size={14} />,
         onSelect: () => setDetails({ source: { kind: 'olap', catalog: file.data!.catalog, plan: d.plan, value: d.value, meta: meta.data! }, title: d.title, note: d.note }),
       });
-    if (items.length === 1) items[0].onSelect?.();
+    // a comment on the point (CWBA-162); a click with one other action still runs it at once, as before
+    const point = comments && items.length !== 1 ? (ref ? cellAnchor(widget.id, model, ref.rowIndex, ref.columnIndex) : memberAnchor(widget.id, cell)) : null;
+    if (point) items.push({ label: dt('comments.commentHere'), icon: <MessageSquare size={14} />, onSelect: () => comments!.open(widget.id, point) });
+    if (items.length === 1 && !point) items[0].onSelect?.();
     else if (items.length) setMenu({ items, at });
   };
   const crumbs = drillCrumbs(steps);
@@ -345,7 +375,7 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
           model={model}
           view={view!}
           options={options!}
-          extras={extras}
+          extras={marked}
           trend={widget.tableExtras?.trend}
           handlers={{
             onMemberClick: (cell) => clicked(cell, pointer.current),
