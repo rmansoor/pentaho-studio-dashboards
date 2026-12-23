@@ -13,31 +13,16 @@ import { en, buildersTexts as t } from '../i18n/builders';
  * user: the lists are what that user can read, and an inline widget runs through the same endpoints as a file.
  */
 
-/** A data-access dataset as its list returns it (data-access CWBA-71): certified first, then by name. */
-export interface DatasetItem {
-  id: string;
-  name: string;
-  description?: string;
-  owner?: string;
-  sourceType?: string;
-  /** Once published: its metadata domain and Mondrian catalog. */
-  published?: { domainId: string; catalogName: string } | null;
-  certification?: { by: string; at: string; note?: string } | null;
-  warning?: { kind: 'REFRESH_FAILED'; at?: string; message?: string } | null;
-}
-
-/** What the user picked in step 1. A dataset resolves to its model (a table), or its cube when it has no model. */
-export type DataChoice =
-  | { kind: 'dataset'; dataset: DatasetItem; model?: ModelRef; cube?: CubeRef }
-  | { kind: 'model'; model: ModelRef }
-  | { kind: 'cube'; cube: CubeRef };
+// The picker's model is shared with the other Studio tools (CWBA-830): it lives in studio-common now.
+export { choiceKey, choiceName, pickerSections } from '@studio/common/lib/dataPicker';
+export type { DataChoice, DatasetItem, PickerSections } from '@studio/common/lib/dataPicker';
+import { choiceName, datasetsApi, type DataChoice } from '@studio/common/lib/dataPicker';
 
 export interface BuilderSettings {
   onlyCertified: boolean;
   admin: boolean;
 }
 
-const DATASETS = `${CONTEXT}/plugin/data-access/api/v2/datasets`;
 const SETTINGS = `${CONTEXT}/plugin/studio-dashboards/api/builder/settings`;
 const TABLE = `${CONTEXT}/plugin/studio-dashboards/api/builder/table`;
 const CHART = `${CONTEXT}/plugin/studio-dashboards/api/builder/chart`;
@@ -48,27 +33,11 @@ export interface TableResult extends MetaQueryResult {
   cap: number;
 }
 
-/** A dataset column's profile (data-access CWBA-70), as much of it as the preview shows. */
-export interface ColumnProfile {
-  name: string;
-  type: string;
-  empty?: number;
-  distinct?: number;
-  min?: string | number | null;
-  max?: string | number | null;
-}
-
 export const builderApi = {
   /** The datasets this user can read; an empty list when the data-access plugin isn't there or won't answer. */
-  datasets: async (): Promise<DatasetItem[]> => {
-    try {
-      return (await getJson<{ datasets: DatasetItem[] }>(DATASETS)).datasets ?? [];
-    } catch {
-      return [];
-    }
-  },
+  datasets: datasetsApi.list,
   /** A sample of the dataset's columns (the first 1,000 rows), for the preview. */
-  profile: (id: string) => postJson<{ rows: number; truncated: boolean; columns: ColumnProfile[] }>(`${DATASETS}/${encodeURIComponent(id)}/profile?limit=1000`, {}),
+  profile: datasetsApi.profile,
   settings: () => getJson<BuilderSettings>(SETTINGS),
   /**
    * Runs a table built in the dashboard (CWBA-300). The server checks the definition against the model as this user
@@ -90,66 +59,6 @@ export const builderApi = {
 
 export function useBuilderSettings() {
   return useQuery({ queryKey: ['builder-settings'], queryFn: builderApi.settings, staleTime: 60_000, retry: false });
-}
-
-export interface PickerSections {
-  certified: DataChoice[];
-  others: DataChoice[];
-  used: DataChoice[];
-  models: DataChoice[];
-  cubes: DataChoice[];
-  /** Datasets that aren't published yet: shown, but can't be picked. */
-  unpublished: DatasetItem[];
-}
-
-const norm = (s: string) => s.toLowerCase();
-export const choiceKey = (c: DataChoice) => (c.kind === 'dataset' ? `d:${c.dataset.id}` : c.kind === 'model' ? `m:${c.model.domain}|${c.model.model}` : `c:${c.cube.catalog}|${c.cube.cube}`);
-export const choiceName = (c: DataChoice) => (c.kind === 'dataset' ? c.dataset.name : c.kind === 'model' ? c.model.name : c.cube.cube);
-
-/**
- * The picker's lists. A published dataset takes its model (or cube) out of "All data", so the same data isn't offered
- * twice, and stays out when the administrator shows only certified datasets. `used` are the dashboard's own sources.
- */
-export function pickerSections(input: {
-  datasets: DatasetItem[];
-  models: ModelRef[];
-  cubes: CubeRef[];
-  used: { kind: 'olap' | 'meta'; catalog?: string; cube?: string; domain?: string; model?: string }[];
-  onlyCertified: boolean;
-  search: string;
-}): PickerSections {
-  const q = norm(input.search.trim());
-  const hit = (...s: (string | undefined)[]) => !q || s.some((x) => x && norm(x).includes(q));
-  const datasetDomains = new Set(input.datasets.flatMap((d) => (d.published ? [d.published.domainId] : [])));
-  const datasetCatalogs = new Set(input.datasets.flatMap((d) => (d.published ? [d.published.catalogName] : [])));
-  const resolve = (d: DatasetItem): DataChoice => ({
-    kind: 'dataset',
-    dataset: d,
-    model: d.published ? input.models.find((m) => m.domain === d.published!.domainId) : undefined,
-    cube: d.published ? input.cubes.find((c) => c.catalog === d.published!.catalogName) : undefined,
-  });
-  const listed = input.datasets.filter((d) => d.published && (!input.onlyCertified || d.certification) && hit(d.name, d.description, d.owner)).map(resolve);
-  const usable = listed.filter((c) => c.kind === 'dataset' && (c.model || c.cube));
-  const models = input.models.filter((m) => !datasetDomains.has(m.domain) && hit(m.name, m.description, m.model)).map((model): DataChoice => ({ kind: 'model', model }));
-  const cubes = input.cubes.filter((c) => !datasetCatalogs.has(c.catalog) && hit(c.cube, c.catalog)).map((cube): DataChoice => ({ kind: 'cube', cube }));
-  const all = [...usable, ...models, ...cubes];
-  const used = input.used.flatMap((u) => {
-    const c = all.find((x) =>
-      u.kind === 'olap'
-        ? (x.kind === 'cube' && x.cube.catalog === u.catalog && x.cube.cube === u.cube) || (x.kind === 'dataset' && !x.model && x.cube?.catalog === u.catalog && x.cube?.cube === u.cube)
-        : (x.kind === 'model' && x.model.domain === u.domain && x.model.model === u.model) || (x.kind === 'dataset' && x.model?.domain === u.domain && x.model?.model === u.model),
-    );
-    return c ? [c] : [];
-  });
-  const uniq = (cs: DataChoice[]) => cs.filter((c, i) => cs.findIndex((x) => choiceKey(x) === choiceKey(c)) === i);
-  return {
-    certified: usable.filter((c) => c.kind === 'dataset' && c.dataset.certification),
-    others: usable.filter((c) => c.kind === 'dataset' && !c.dataset.certification),
-    used: uniq(used),
-    models,
-    cubes,
-    unpublished: input.datasets.filter((d) => !d.published && (!input.onlyCertified || d.certification) && hit(d.name, d.description)),
-  };
 }
 
 /** The MDX runner for an inline chart: its queries go through the server's checks and cap (CWBA-303). */
