@@ -38,6 +38,8 @@ public class DashboardsLifecycleListener implements IPluginLifecycleListener {
     }, "studio-dashboards-alert-sweep" );
     sweep.setDaemon( true );
     sweep.start();
+    // removes the comments of dashboards that were deleted (CWBA-162), in the background
+    CommentsPlatform.startSweeps();
   }
 
   @Override
@@ -45,5 +47,6 @@ public class DashboardsLifecycleListener implements IPluginLifecycleListener {
     // registrations are in-memory and disappear with the server
     QueryResource.shutdown();
     EventsResource.shutdown();
+    CommentsPlatform.stopSweeps();
   }
 }
