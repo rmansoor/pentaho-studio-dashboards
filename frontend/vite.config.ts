@@ -10,12 +10,14 @@ const base = process.env.STUDIO_BASE ?? '/pentaho/content/studio-dashboards/reso
 const target = process.env.PENTAHO_URL ?? 'http://localhost:8090';
 // @studio/common (pentaho-studio-common/web) is linked as TypeScript source.
 const common = fileURLToPath(new URL('./node_modules/@studio/common/src', import.meta.url));
+// The PDF chart kernel (src/pdfcharts, CWBA-165) imports these itself: the copies @studio/common's code uses.
+const commonModule = (name: string) => fileURLToPath(new URL(`./node_modules/@studio/common/node_modules/${name}`, import.meta.url));
 
 export default defineConfig({
   base,
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { '@studio/common': common },
+    alias: { '@studio/common': common, echarts: commonModule('echarts'), 'topojson-client': commonModule('topojson-client') },
     // Linked packages (@studio/common, @helix/ui) must use this app's single copy of these.
     dedupe: ['react', 'react-dom', 'zustand', 'lucide-react', '@tanstack/react-query', '@helix/ui', '@dnd-kit/core'],
   },

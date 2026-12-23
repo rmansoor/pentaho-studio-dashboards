@@ -11,7 +11,7 @@ import * as echarts from 'echarts';
 import { installIntl, setSeparators, type Separators } from './intl';
 
 installIntl(globalThis as unknown as Record<string, unknown>);
-import { PALETTES, buildChart } from '@studio/common/lib/chart';
+import { buildChart, seriesColors, sumsOnly } from '@studio/common/lib/chart';
 import { withExtras, type ChartExtras } from '@studio/common/lib/chartExtras';
 import { registerRegionMap, registerUsStatesMap, registerWorldMap, type ToFeatures } from '@studio/common/lib/geo';
 import { setLanguage } from '@studio/common/lib/i18n';
@@ -39,7 +39,7 @@ export function optionFor(input: KernelInput): echarts.EChartsCoreOption {
   setSeparators(input.separators);
   if (input.language) setLanguage(input.language);
   const built = buildChart(input.model, input.view, input.options, false);
-  const option = input.extras ? withExtras(built.option, input.view, input.extras, PALETTES[input.options.palette ?? 'studio'] ?? PALETTES.studio) : built.option;
+  const option = input.extras ? withExtras(built.option, input.view, input.extras, seriesColors(input.options)) : built.option;
   // a PDF is a picture of one moment: no animation, tooltips, toolbox or a treemap's breadcrumb trail
   const series = (Array.isArray(option.series) ? option.series : option.series ? [option.series] : []).map((s) =>
     (s as { type?: string }).type === 'treemap' ? { ...s, breadcrumb: { show: false } } : s,
@@ -47,9 +47,22 @@ export function optionFor(input: KernelInput): echarts.EChartsCoreOption {
   return { ...(option as object), series, animation: false, tooltip: undefined, toolbox: undefined } as echarts.EChartsCoreOption;
 }
 
-/** Renders the input (a JSON string) to an SVG string. */
+/**
+ * Why the browser would show a message instead of this chart (a 100% chart or waterfall of values that can't be
+ * added up, CWBA-417); null when it draws it.
+ */
+export function problem(input: KernelInput): string | null {
+  const seen = new Set<number>();
+  const measures = input.model.columns
+    .filter((c) => !c.key.startsWith('coltotal-') && !seen.has(c.measureIndex) && seen.add(c.measureIndex))
+    .map((c) => ({ name: c.measure.caption, adds: c.additive !== false }));
+  return sumsOnly(input.view, measures);
+}
+
+/** Renders the input (a JSON string) to an SVG string; an empty string when the browser wouldn't draw it either. */
 export function render(inputJson: string): string {
   const input = JSON.parse(inputJson) as KernelInput;
+  if (problem(input)) return '';
   const map = input.map;
   if (map?.kind === 'world') registerWorldMap(map.topology, feature as ToFeatures);
   else if (map?.kind === 'us') registerUsStatesMap(map.topology, feature as ToFeatures);

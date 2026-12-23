@@ -67,7 +67,7 @@ public final class ChartKernel {
     private static long setting( String key, long fallback ) {
       try {
         return Long.parseLong( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, key, String.valueOf( fallback ) ).trim() );
-      } catch ( RuntimeException e ) {
+      } catch ( RuntimeException | LinkageError e ) { // (no platform: tests)
         return fallback;
       }
     }

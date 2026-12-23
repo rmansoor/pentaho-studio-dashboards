@@ -2,7 +2,6 @@ package org.pentaho.studio.dashboards;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
-import org.pentaho.studio.render.ChartImages;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.render.TableData;
 import org.pentaho.studio.util.Json;
@@ -113,11 +112,14 @@ class DashboardRendererTest {
     r.pdf( DASH, StudioParams.parse( "{\"Territory\":[{\"u\":\"[Markets].[NA]\",\"c\":\"NA\"}]}" ), out );
     byte[] pdf = out.toByteArray();
     assertTrue( new String( pdf, 0, 5, StandardCharsets.US_ASCII ).startsWith( "%PDF" ) );
-    assertTrue( pdf.length > 5000, "expected an embedded chart image, got " + pdf.length + " bytes" );
+    // the chart is drawn as vectors (CWBA-165): a form XObject, and no "shown as a table"
+    String raw = new String( pdf, StandardCharsets.ISO_8859_1 );
+    assertTrue( raw.contains( "/Subtype/Form" ), "expected the chart as a form XObject" );
     // the bound widget used the dashboard snapshot, the KPI widget the live file; both got the schedule's value
     assertEquals( List.of( "snap|NA", "live|NA" ), seen );
     // CWBA-143: every page ends with the run time, the data's as-of time and the page number
     String page1 = new com.lowagie.text.pdf.parser.PdfTextExtractor( new com.lowagie.text.pdf.PdfReader( pdf ) ).getTextFromPage( 1 );
+    assertFalse( page1.contains( DashboardRenderer.TABLE_INSTEAD ), page1 );
     assertTrue( page1.matches( "(?s).*Run \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}.*Data as of \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}.*Page 1.*" ), page1 );
     Path dir = Path.of( "target" );
     Files.createDirectories( dir );
@@ -131,15 +133,29 @@ class DashboardRendererTest {
     assertEquals( "Sales for EMEA, All", DashboardRenderer.interpolate( "Sales for {Territory}, {Other}", p ) );
   }
 
+  /** The rows become the pivot model the browser's chart code draws from (CWBA-165); totals stay out of the series. */
   @Test
-  void chartImages() throws Exception {
+  void chartInput() throws Exception {
     TableData t = table();
-    for ( String v : List.of( "column", "bar", "stackedColumn", "line", "area", "pie", "donut" ) ) {
+    for ( String v : PdfCharts.TYPES ) {
       t.view = v;
-      assertNotNull( ChartImages.png( t, 400, 240 ), v );
+      com.fasterxml.jackson.databind.node.ObjectNode in = PdfCharts.input( t, null, null, null, null, 400, 240 );
+      if ( List.of( "geomap", "usmap", "pointmap" ).contains( v ) && ChartKernel.class.getResource( ChartKernel.MAPS + "world.json" ) == null ) {
+        continue; // the maps come with the built kernel
+      }
+      assertNotNull( in, v );
+      assertEquals( v, in.path( "view" ).asText() );
     }
+    t.view = "column";
+    JsonNode model = PdfCharts.input( t, null, null, null, null, 400, 240 ).path( "model" );
+    assertEquals( "Territory", model.path( "rowLevels" ).get( 0 ).path( "caption" ).asText() );
+    assertEquals( "Sales", model.path( "columns" ).get( 0 ).path( "measure" ).path( "caption" ).asText() );
+    assertEquals( List.of( "data", "data", "total" ), model.path( "rows" ).findValuesAsText( "kind" ) );
+    assertEquals( 12000d, model.path( "rows" ).get( 1 ).path( "values" ).get( 0 ).asDouble() );
     t.view = "treemap";
-    assertNull( ChartImages.png( t, 400, 240 ) );
+    assertNotNull( PdfCharts.input( t, null, null, null, null, 400, 240 ) );
+    t.view = "table";
+    assertNull( PdfCharts.image( null, t, null, null, null, null, 400, 240 ) );
   }
 
   static TableData table() {

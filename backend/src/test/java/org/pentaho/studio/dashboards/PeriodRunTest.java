@@ -181,15 +181,11 @@ class PeriodRunTest {
   }
 
   @Test
-  void aSinglePointLineIsDrawnAsColumns() {
+  void aSinglePointLineStaysALine() throws Exception {
+    // the browser draws a line through one point as a dot, and so does the PDF since CWBA-165 (JFreeChart drew nothing)
     TableData one = table( "Quarter", new Object[][] { { "2005 QTR2", 300d } } );
     one.view = "line";
-    assertEquals( "column", DashboardRenderer.chartView( one ) );
-    TableData two = table( "Quarter", new Object[][] { { "2005 QTR1", 200d }, { "2005 QTR2", 300d }, { "Grand total", 500d } } );
-    two.view = "line";
-    assertEquals( "line", DashboardRenderer.chartView( two ) );
-    one.view = "pie";
-    assertEquals( "pie", DashboardRenderer.chartView( one ) );
+    assertEquals( "line", PdfCharts.input( one, null, null, null, null, 400, 240 ).path( "view" ).asText() );
   }
 
   @Test

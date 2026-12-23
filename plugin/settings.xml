@@ -66,4 +66,19 @@
   <usage-days>90</usage-days>
   <usage-events-per-user-day>5000</usage-events-per-user-day>
   <usage-day-megabytes>50</usage-day-megabytes>
+
+  <!--
+    Charts in dashboard PDFs (CWBA-165): drawn on the server by the browser's own chart code and ECharts, run in a
+    sandbox (Rhino, no access to Java) and written into the PDF as vectors. A chart that isn't drawn shows as its table.
+      pdf-chart-engines           charts drawn at once (each takes about 25 MB while it draws)
+      pdf-chart-wait-seconds      how long a PDF waits for a free engine before it shows the table instead
+      pdf-chart-timeout-seconds   a chart taking longer is stopped and shown as its table
+      pdf-chart-max-instructions  the same, counted in script instructions
+      pdf-chart-max-cells         charts of more cells (rows times series) show as their table
+  -->
+  <pdf-chart-engines>2</pdf-chart-engines>
+  <pdf-chart-wait-seconds>10</pdf-chart-wait-seconds>
+  <pdf-chart-timeout-seconds>10</pdf-chart-timeout-seconds>
+  <pdf-chart-max-instructions>2000000000</pdf-chart-max-instructions>
+  <pdf-chart-max-cells>50000</pdf-chart-max-cells>
 </settings>
