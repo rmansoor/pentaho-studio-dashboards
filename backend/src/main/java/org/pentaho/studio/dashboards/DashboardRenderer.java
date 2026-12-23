@@ -343,6 +343,11 @@ public class DashboardRenderer {
       float width = contentWidth * span / COLS - 12;
       float height = Math.max( 90, Math.min( 360, p.h * dash.path( "rowHeight" ).asInt( 40 ) * 0.72f ) );
       widget( cell, p.widget, dash, params, width, height );
+      // arrows, highlights and callouts drawn over the widget (CWBA-167)
+      WidgetAnnotations marks = WidgetAnnotations.of( p.widget, 6 );
+      if ( marks != null ) {
+        cell.setCellEvent( marks );
+      }
       grid.addCell( cell );
       used += span;
       if ( used == COLS ) {
