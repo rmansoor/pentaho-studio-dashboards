@@ -10,10 +10,13 @@ import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPCellEvent;
 import com.lowagie.text.pdf.PdfPTable;
 import org.pentaho.studio.render.TableData;
+import org.pentaho.studio.render.Sparkline;
 import org.pentaho.studio.render.TableRenderer;
 import org.pentaho.studio.util.Json;
 
 import java.awt.Color;
+import java.util.List;
+import java.util.Map;
 
 /**
  * A table built in the dashboard, in its PDF (CWBA-351), as the browser shows it: each column's own style, and each
@@ -42,23 +45,55 @@ final class InlineTablePdf {
       table.addCell( c );
     }
     int shown = 0;
+    int hidden = 0;
+    int data = -1;
     for ( int r = 0; r < t.rows.size(); r++ ) {
       TableData.Row row = t.rows.get( r );
-      if ( shown >= maxRows ) {
-        break;
+      boolean isData = row.kind == TableData.RowKind.DATA;
+      data += isData ? 1 : 0;
+      if ( row.kind != TableData.RowKind.TOTAL && shown >= maxRows ) {
+        // past the rows the PDF shows: their group footers go too; the grand total stays (CWBA-797)
+        hidden += isData ? 1 : 0;
+        continue;
       }
-      shown++;
+      if ( row.kind == TableData.RowKind.TOTAL && hidden > 0 ) {
+        table.addCell( more( hidden, n, soft ) );
+        hidden = 0;
+      }
+      shown += isData ? 1 : 0;
       for ( int i = 0; i < n; i++ ) {
-        table.addCell( cell( t, r, i, row, size ) );
+        table.addCell( isData ? cell( t, data, i, row, size ) : total( t, r, i, row, size ) );
       }
     }
-    int hidden = t.rows.size() - shown;
     if ( hidden > 0 ) {
-      PdfPCell more = TableRenderer.cell( "… " + hidden + " more row" + ( hidden == 1 ? "" : "s" ), soft, null );
-      more.setColspan( n );
-      table.addCell( more );
+      table.addCell( more( hidden, n, soft ) );
     }
     return table;
+  }
+
+  private static PdfPCell more( int hidden, int n, Font soft ) {
+    PdfPCell more = TableRenderer.cell( "… " + hidden + " more row" + ( hidden == 1 ? "" : "s" ), soft, null );
+    more.setColspan( n );
+    return more;
+  }
+
+  private static final Color SUBTOTAL_BG = new Color( 0xF2, 0xF4, 0xFA );
+  private static final Color TOTAL_BG = new Color( 0xE1, 0xE4, 0xEF );
+
+  /** A group footer's or the grand total's cell (CWBA-797): bold, shaded, or the column's small chart of the group's rows. */
+  static PdfPCell total( InlineTableData t, int r, int i, TableData.Row row, float size ) {
+    Color bg = row.kind == TableData.RowKind.TOTAL ? TOTAL_BG : SUBTOTAL_BG;
+    String text = i < row.cells.size() && row.cells.get( i ) != null ? row.cells.get( i ) : "";
+    PdfPCell c = TableRenderer.cell( text, FontFactory.getFont( FontFactory.HELVETICA_BOLD, size, Font.NORMAL, TableRenderer.INK ), bg );
+    c.setHorizontalAlignment( align( t, i ) );
+    List<Double> points = t.sparks.getOrDefault( r, Map.of() ).get( i );
+    if ( points != null ) {
+      boolean bars = "bar".equals( t.sparkTypes.get( i ) );
+      Color color = t.sparkColor == null ? TableRenderer.INK : t.sparkColor;
+      c.setMinimumHeight( size * 2.2f );
+      c.setCellEvent( ( cell, at, canvases ) -> Sparkline.draw( canvases[ PdfPTable.LINECANVAS ], at, 2, points, bars, color ) );
+    }
+    return c;
   }
 
   /** A data cell: the column's style, then the cell's conditional formatting over it (as the browser merges them). */
