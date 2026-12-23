@@ -1,11 +1,13 @@
 import { BadgeCheck, Plus } from 'lucide-react';
-import type { MeasureField } from '@studio/common/lib/types';
 import { sortedMetrics, type Metric } from './metrics';
 import { widgetsTexts as t } from '../i18n/widgets';
 
-/** The cube's metrics in the chart builder (CWBA-160), certified first; Add puts one in the Measures zone. */
-export function MetricPicker({ metrics, used, onAdd }: { metrics: readonly Metric[]; used: readonly MeasureField[]; onAdd: (m: Metric) => void }) {
-  const inUse = new Set(used.flatMap((m) => (m.metric ? [m.metric] : [])));
+/**
+ * The source's metrics in a chart builder (CWBA-160; on report models too, CWBA-804), certified first; Add puts one in
+ * the Measures zone. {@code inUse} are the metric ids the chart already has.
+ */
+export function MetricPicker({ metrics, inUse: used, onAdd }: { metrics: readonly Metric[]; inUse: readonly string[]; onAdd: (m: Metric) => void }) {
+  const inUse = new Set(used);
   return (
     <section className="border-t border-line p-2" aria-label={t('metrics.heading')} data-metric-picker>
       <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('metrics.heading')}</h3>

@@ -65,7 +65,8 @@ export function chartToTable(c: ModelChartSpec, rowLimit = 5000): ReportSpec {
     title: c.title,
     columns: [
       ...c.dimensions.map((d, i) => ({ id: `c${i + 1}`, column: d.column, category: d.category, caption: d.caption, dataType: d.dataType, aggregation: 'NONE', summary: 'NONE' as const })),
-      ...c.measures.map((m, i) => ({ id: `c${c.dimensions.length + i + 1}`, column: m.column, category: m.category, caption: m.caption, dataType: m.dataType, aggregation: m.agg, summary: 'NONE' as const })),
+      // a metric (CWBA-804) is worked out on the server for charts only; a table doesn't take it
+      ...c.measures.filter((m) => !(m as { metric?: string }).metric).map((m, i) => ({ id: `c${c.dimensions.length + i + 1}`, column: m.column, category: m.category, caption: m.caption, dataType: m.dataType, aggregation: m.agg, summary: 'NONE' as const })),
     ],
     filters: c.filters,
     options: { ...base.options, distinct: false, rowLimit, pageSize: 0 },

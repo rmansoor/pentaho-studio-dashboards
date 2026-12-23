@@ -144,13 +144,44 @@ final class InlineWidgets {
     }
   }
 
+  static final String NO_FORMULAS = "This chart uses a metric on a model, which needs Studio Reporting. Ask an administrator.";
+
+  /**
+   * The query with each metric measure's current definition from the catalog (CWBA-804), or the query itself when it
+   * uses no metric. Whatever formula or inputs a request carries are replaced, so only the catalog's run.
+   */
+  static JsonNode withModelMetrics( JsonNode query, java.util.function.Supplier<MetricCatalog> metrics ) throws InvalidSpec {
+    boolean any = false;
+    for ( JsonNode m : query.path( "spec" ).path( "measures" ) ) {
+      any |= !Json.text( m, "metric", "" ).isEmpty();
+    }
+    if ( !any ) {
+      return query;
+    }
+    ObjectNode q = query.deepCopy();
+    for ( JsonNode m : q.path( "spec" ).path( "measures" ) ) {
+      if ( m.isObject() && !Json.text( m, "metric", "" ).isEmpty() ) {
+        ( (ObjectNode) m ).remove( java.util.List.of( "formula", "inputs" ) );
+      }
+    }
+    metrics.get().resolveModel( (ObjectNode) q.path( "spec" ) );
+    return q;
+  }
+
   /** A chart on a model: checked, built and run here, as {@code POST /builder/model-chart}, at most 1,000 points. */
   static TableData modelChart( JsonNode widget, StudioParams params, BuilderResource.Reports reports ) throws Refused {
+    return modelChart( widget, params, reports, MetricCatalog::server, InlineModelCharts.PLUGIN_FORMULAS );
+  }
+
+  static TableData modelChart( JsonNode widget, StudioParams params, BuilderResource.Reports reports, java.util.function.Supplier<MetricCatalog> metrics,
+                               InlineModelCharts.Formulas formulas ) throws Refused {
     JsonNode query = widget.path( "query" );
     try {
       String[] src = InlineModelCharts.source( query );
+      query = withModelMetrics( query, metrics );
       InlineModelCharts.Plan plan = InlineModelCharts.plan( query, model( reports, src ), filters( widget, params ) );
-      JsonNode res = reports.run( plan.body );
+      // the inputs of the chart's metrics are dropped here: the table has the chart's own columns only
+      JsonNode res = InlineModelCharts.measured( reports.run( plan.body ), plan, formulas );
       JsonNode spec = query.path( "spec" );
       TableData t = new TableData();
       spec.path( "dimensions" ).forEach( d -> {
@@ -172,7 +203,7 @@ final class InlineWidgets {
     } catch ( InvalidSpec e ) {
       throw new Refused( e.getMessage() );
     } catch ( PluginQueries.Failure e ) {
-      throw new Refused( e.status == 403 ? noAccess( e ) : "The chart couldn't be run." );
+      throw new Refused( e.status == 403 ? noAccess( e ) : e.status == 501 ? NO_FORMULAS : "The chart couldn't be run." );
     }
   }
 

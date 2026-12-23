@@ -37,6 +37,12 @@ import java.util.regex.Pattern;
  * reader (or a schedule's owner), so Mondrian roles and row security apply as for any calculated measure; the formula
  * passes the same check as one ({@link MdxFormula}).</p>
  *
+ * <p>Since CWBA-804 a metric may instead be on a report model ({@code "kind": "model"}, a {@code domain} and
+ * {@code model}): a formula over named, aggregated inputs ({@code ([revenue] - [cost]) / [revenue]}, each input a
+ * model column and an aggregation), worked out per result row after the query aggregates. The inputs are queried as
+ * the reader, so the model's row and column security apply; the formula is a pure function checked and worked out by
+ * Studio Reporting ({@code xtable.formula}). Both kinds share this file, its caps and its rules.</p>
+ *
  * <p>The catalog is one JSON file, {@code pentaho-solutions/system/studio-dashboards-metrics/catalog.json}: outside the
  * repository, so users can't write it except through the endpoints, written atomically, and capped.</p>
  */
@@ -51,6 +57,10 @@ final class MetricCatalog {
   static final int MAX_DESCRIPTION = 1000;
   static final int MAX_NOTE = 500;
   static final int MAX_SOURCE = 200;
+  /** A model metric's formula and inputs (CWBA-804); the formula engine has the same caps. */
+  static final int MAX_MODEL_FORMULA = 1000;
+  static final int MAX_INPUTS = 10;
+  static final Pattern INPUT_NAME = Pattern.compile( "[A-Za-z_][A-Za-z0-9_]{0,39}" );
 
   static final Set<String> CATEGORIES = Set.of( "default", "number", "currency", "percent" );
   static final Set<String> SCALES = Set.of( "none", "K", "M", "B" );
@@ -135,6 +145,17 @@ final class MetricCatalog {
     return null;
   }
 
+  /** A metric on a report model (CWBA-804); otherwise on a cube. */
+  static boolean onModel( JsonNode m ) {
+    return "model".equals( Json.text( m, "kind", "" ) );
+  }
+
+  /** The source a metric is on, as one key: its cube, or its model. */
+  static String sourceKey( JsonNode m ) {
+    return onModel( m ) ? "model\n" + Json.text( m, "domain", "" ) + "\n" + Json.text( m, "model", "" )
+      : "cube\n" + Json.text( m, "catalog", "" ) + "\n" + Json.text( m, "cube", "" );
+  }
+
   static boolean certified( JsonNode m ) {
     return "certified".equals( Json.text( m, "state", "" ) );
   }
@@ -166,8 +187,9 @@ final class MetricCatalog {
     if ( !c.canCreate && !c.certifier ) {
       throw new Refused( 403, "You need permission to create content to add a metric." );
     }
-    String catalog = source( in, "catalog" );
-    String cube = source( in, "cube" );
+    boolean model = onModel( in );
+    String first = source( in, model ? "domain" : "catalog" );
+    String second = source( in, model ? "model" : "cube" );
     List<ObjectNode> all = all();
     if ( all.size() >= MAX_METRICS ) {
       throw new Refused( 409, "The catalog holds " + MAX_METRICS + " metrics, its most. Delete one first." );
@@ -177,7 +199,11 @@ final class MetricCatalog {
     }
     ObjectNode m = Json.MAPPER.createObjectNode();
     m.put( "id", "m-" + UUID.randomUUID().toString().replace( "-", "" ).substring( 0, 12 ) );
-    m.put( "catalog", catalog ).put( "cube", cube );
+    if ( model ) {
+      m.put( "kind", "model" ).put( "domain", first ).put( "model", second );
+    } else {
+      m.put( "catalog", first ).put( "cube", second );
+    }
     fields( m, in, all );
     count( c );
     m.put( "owner", c.name ).put( "state", "draft" ).putNull( "certification" );
@@ -300,6 +326,49 @@ final class MetricCatalog {
     }
   }
 
+  /**
+   * As {@link #resolve} for a chart on a report model (CWBA-804): each measure with {@code metric} gets that metric's
+   * current {@code formula} and {@code inputs} (and its name as caption, its format when the widget sets none). A
+   * metric that is gone, on a cube or on another model makes the widget refuse to run.
+   */
+  void resolveModel( ObjectNode spec ) throws InvalidSpec {
+    JsonNode measures = spec.path( "measures" );
+    boolean any = false;
+    for ( JsonNode m : measures ) {
+      any |= !Json.text( m, "metric", "" ).isEmpty();
+    }
+    if ( !any ) {
+      return;
+    }
+    List<ObjectNode> all;
+    try {
+      all = all();
+    } catch ( IOException e ) {
+      throw new InvalidSpec( "The metrics catalog couldn't be read." );
+    }
+    String domain = Json.text( spec.path( "source" ), "domain", "" );
+    String model = Json.text( spec.path( "source" ), "model", "" );
+    for ( JsonNode mn : measures ) {
+      String id = Json.text( mn, "metric", "" );
+      if ( id.isEmpty() || !mn.isObject() ) {
+        continue;
+      }
+      ObjectNode metric = all.stream().filter( x -> id.equals( Json.text( x, "id", "" ) ) ).findFirst().orElse( null );
+      if ( metric == null || !onModel( metric ) || !domain.equals( Json.text( metric, "domain", "" ) ) || !model.equals( Json.text( metric, "model", "" ) ) ) {
+        throw new InvalidSpec( "A metric this widget uses isn't available." );
+      }
+      ObjectNode m = (ObjectNode) mn;
+      m.put( "formula", Json.text( metric, "formula", "" ) );
+      m.set( "inputs", metric.path( "inputs" ).deepCopy() );
+      if ( Json.text( m, "caption", "" ).isEmpty() ) {
+        m.put( "caption", Json.text( metric, "name", "" ) );
+      }
+      if ( !m.path( "format" ).isObject() && metric.path( "format" ).isObject() ) {
+        m.set( "format", metric.path( "format" ).deepCopy() );
+      }
+    }
+  }
+
   // ---- checks ----
 
   private static String source( JsonNode in, String field ) throws Refused {
@@ -318,16 +387,29 @@ final class MetricCatalog {
     return CONTROL.matcher( note ).replaceAll( " " );
   }
 
-  /** The checks on what a user sends that need nothing stored: run before anything is tried on the cube. */
+  /** As below, for a metric of the kind {@code in} names (a new one) or of {@code stored}'s kind (a change). */
   static void precheck( JsonNode in ) throws Refused {
+    precheck( in, onModel( in ) );
+  }
+
+  /** The checks on what a user sends that need nothing stored: run before anything is tried on the source. */
+  static void precheck( JsonNode in, boolean model ) throws Refused {
     String name = Json.text( in, "name", "" ).trim();
     if ( name.isEmpty() || name.length() > MAX_NAME || CONTROL.matcher( name ).find() ) {
       throw new Refused( 400, "A metric needs a name of 1 to " + MAX_NAME + " characters." );
     }
-    try {
-      MdxFormula.check( Json.text( in, "formula", "" ).trim() );
-    } catch ( InvalidSpec e ) {
-      throw new Refused( 400, e.getMessage() );
+    if ( model ) {
+      String formula = Json.text( in, "formula", "" ).trim();
+      if ( formula.isEmpty() || formula.length() > MAX_MODEL_FORMULA ) {
+        throw new Refused( 400, "A metric on a model needs a formula of 1 to " + MAX_MODEL_FORMULA + " characters." );
+      }
+      inputs( in );
+    } else {
+      try {
+        MdxFormula.check( Json.text( in, "formula", "" ).trim() );
+      } catch ( InvalidSpec e ) {
+        throw new Refused( 400, e.getMessage() );
+      }
     }
     if ( Json.text( in, "description", "" ).trim().length() > MAX_DESCRIPTION ) {
       throw new Refused( 400, "A description has at most " + MAX_DESCRIPTION + " characters." );
@@ -338,17 +420,54 @@ final class MetricCatalog {
     note( in );
   }
 
-  /** Checks and copies name, formula, format and description. */
+  /**
+   * A model metric's inputs (CWBA-804): one to {@link #MAX_INPUTS}, each a unique name the formula uses as
+   * {@code [name]}, a model column and one of the chart aggregations. Which columns exist, for whom, is checked
+   * against the model as the caller reads it, before saving and on every run.
+   */
+  static ArrayNode inputs( JsonNode in ) throws Refused {
+    JsonNode list = in.path( "inputs" );
+    if ( !list.isArray() || list.isEmpty() || list.size() > MAX_INPUTS ) {
+      throw new Refused( 400, "A metric on a model has 1 to " + MAX_INPUTS + " inputs." );
+    }
+    ArrayNode out = Json.MAPPER.createArrayNode();
+    Set<String> names = new java.util.HashSet<>();
+    for ( JsonNode i : list ) {
+      String name = Json.text( i, "name", "" );
+      String column = Json.text( i, "column", "" );
+      String agg = Json.text( i, "agg", "" );
+      if ( !INPUT_NAME.matcher( name ).matches() ) {
+        throw new Refused( 400, "An input's name is a letter or _ followed by up to 39 letters, digits or _." );
+      }
+      if ( !names.add( name ) ) {
+        throw new Refused( 400, "The input " + name + " is named twice." );
+      }
+      if ( column.isEmpty() || column.length() > MAX_SOURCE || CONTROL.matcher( column ).find() ) {
+        throw new Refused( 400, "The input " + name + " needs a column." );
+      }
+      if ( !InlineModelCharts.MEASURE_AGGREGATIONS.contains( agg ) ) {
+        throw new Refused( 400, "The input " + name + " needs an aggregation: sum, average, count, count distinct, minimum or maximum." );
+      }
+      out.addObject().put( "name", name ).put( "column", column ).put( "agg", agg );
+    }
+    return out;
+  }
+
+  /** Checks and copies name, formula, format and description (and a model metric's inputs). */
   private static void fields( ObjectNode m, JsonNode in, List<ObjectNode> all ) throws Refused {
-    precheck( in );
+    boolean model = onModel( m );
+    precheck( in, model );
     String name = Json.text( in, "name", "" ).trim();
     String key = name.toLowerCase( Locale.ROOT );
     String id = Json.text( m, "id", "" );
+    String source = sourceKey( m );
     for ( ObjectNode o : all ) {
-      if ( !id.equals( Json.text( o, "id", "" ) ) && Json.text( o, "catalog", "" ).equals( Json.text( m, "catalog", "" ) )
-        && Json.text( o, "cube", "" ).equals( Json.text( m, "cube", "" ) ) && Json.text( o, "name", "" ).toLowerCase( Locale.ROOT ).equals( key ) ) {
-        throw new Refused( 409, "This cube already has a metric named " + name + "." );
+      if ( !id.equals( Json.text( o, "id", "" ) ) && sourceKey( o ).equals( source ) && Json.text( o, "name", "" ).toLowerCase( Locale.ROOT ).equals( key ) ) {
+        throw new Refused( 409, ( model ? "This model" : "This cube" ) + " already has a metric named " + name + "." );
       }
+    }
+    if ( model ) {
+      m.set( "inputs", inputs( in ) );
     }
     String formula = Json.text( in, "formula", "" ).trim();
     String description = Json.text( in, "description", "" ).trim();

@@ -397,6 +397,23 @@ The list comes from an index the server builds in the background and refreshes e
 `metrics-usage-*` settings in the plugin's `settings.xml`), so a dashboard saved in the last few minutes may be
 missing. The list says when the index was made.
 
+### Metrics on report models
+
+A metric can also be on a report model. In the **Metrics catalog**, choose **New metric**, then **A report model**.
+Give it **Inputs**: each input is a column of the model and how it's added up (sum, average, count, distinct count,
+minimum or maximum), with a short name. The **Formula** uses the inputs by name in square brackets, for example
+`([revenue] - [cost]) / [revenue]`. It's worked out on each row of a chart after the inputs are added up, so a
+margin by region divides each region's totals. Formulas may use arithmetic and logical, maths and information
+functions (IF, AND, OR, ABS, MIN, MAX, SUM and so on); functions that reach files, other queries or the environment
+aren't allowed.
+
+When you save, the inputs are queried and the formula is tried as you, so every input must be a column you can see.
+In a model chart, **Metrics** under the measures lists the model's metrics; the chart shows the metric's value
+only. Its inputs are read as the person viewing the chart (or the schedule's owner) and never sent to the browser,
+so someone who can't see one of the input columns gets an error instead of a value. Drafts, certification, names
+and permissions work as for cube metrics. Charts can't be sorted by a metric yet, and **Chart → Table** leaves
+metrics out.
+
 ## Start from a cube or model
 
 **Add widget → Start from a cube or model…** builds a first dashboard for you.

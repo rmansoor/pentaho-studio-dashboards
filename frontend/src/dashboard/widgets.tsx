@@ -39,7 +39,7 @@ import { useRefetchOn } from './refresh';
 import { hasData, inlineChartRunner, isNoAccess, useInlineTable, noAccessText } from './builder';
 import { CHART_POINTS, drawingSpec, orderedDimensions, useModelChart } from './modelChart';
 import { DatasetBadge } from './DatasetBadge';
-import { MetricBadge } from './MetricBadge';
+import { MetricBadge, ModelMetricBadge } from './MetricBadge';
 import { MetricUnavailable, metricIds, resolveMetrics, useMetrics } from './metrics';
 import { reportToXlsx } from '@studio/common/lib/xlsx';
 import { currentLocale } from '@studio/common/lib/i18n';
@@ -206,6 +206,7 @@ function ModelChartWidget({ widget, params, setParam, refreshKey, spec }: Widget
   return (
     <div className={cx('relative flex h-full flex-col', res.loading && 'opacity-60')} onMouseDownCapture={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}>
       <DatasetBadge widget={widget} />
+      <ModelMetricBadge chart={chart} />
       <div className="min-h-0 flex-1" {...(summary ? { role: 'figure', 'aria-label': widget.title, 'aria-describedby': summaryId } : {})}>
         {summary && <p id={summaryId} className="sr-only" data-chart-summary>{summary}</p>}
         <AnalysisView
