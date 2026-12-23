@@ -339,7 +339,7 @@ final class LoadTimeQueries {
   }
 
   /** This request's tenant, or the single default one. */
-  private static org.pentaho.platform.api.mt.ITenant tenant() {
+  static org.pentaho.platform.api.mt.ITenant tenant() {
     org.pentaho.platform.api.mt.ITenant t = org.pentaho.platform.engine.core.system.TenantUtils.getCurrentTenant();
     return t != null ? t : new org.pentaho.platform.core.mt.Tenant( org.pentaho.platform.engine.core.system.TenantUtils.getDefaultTenant(), true );
   }

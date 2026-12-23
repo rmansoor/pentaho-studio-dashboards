@@ -66,4 +66,27 @@
   <usage-days>90</usage-days>
   <usage-events-per-user-day>5000</usage-events-per-user-day>
   <usage-day-megabytes>50</usage-day-megabytes>
+
+  <!--
+    Comments on data points, with @mentions (CWBA-162), kept in pentaho-solutions/system/studio-dashboards-comments
+    (one file per dashboard, by its repository file id; deletes are written to audit.log there). A comment is plain
+    text in the author's own words: an author who types a number shares it with everyone who can see that point. No
+    measured value is stored; each comment's point is checked as the viewer, and comments on points a viewer can't
+    see are left out without a trace. Mention emails go through the server's email settings and say only who
+    mentioned the user, on which dashboard, with a link. The address comes from the shared studio-common lookup
+    (UserEmail): the email the user set in their own settings, which nobody checked, so the email holds nothing more.
+      comments-max-chars                   longest comment
+      comments-per-user-day                comments a user may add in a day (UTC)
+      comments-mentions-per-comment        people one comment may mention
+      comments-emails-per-user-day         mention emails one user's comments may send in a day; then the inbox only
+      comments-per-dashboard               comments (deleted ones included) a dashboard holds
+      comments-anchor-checks-per-request   points checked as the viewer in one request (each once, kept a minute);
+                                           comments on points past this are withheld
+  -->
+  <comments-max-chars>2000</comments-max-chars>
+  <comments-per-user-day>50</comments-per-user-day>
+  <comments-mentions-per-comment>10</comments-mentions-per-comment>
+  <comments-emails-per-user-day>20</comments-emails-per-user-day>
+  <comments-per-dashboard>1000</comments-per-dashboard>
+  <comments-anchor-checks-per-request>200</comments-anchor-checks-per-request>
 </settings>
