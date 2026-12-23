@@ -6,6 +6,7 @@ import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
@@ -27,6 +28,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -104,6 +106,11 @@ public class EmbedResource {
 
     /** One of the view's files (app.js, app.css), or null. */
     String asset( String name );
+
+    /** Where the dashboard with this repository file id is now, as the signed-in user reads it; null when gone. */
+    default String pathOf( String fileId ) {
+      return null;
+    }
   }
 
   /** A reply: status, content type, body (String or byte[]) and headers. */
@@ -153,16 +160,32 @@ public class EmbedResource {
   private final EmbedState state;
   private final EmbedKeys keys;
   private final LongSupplier clock;
+  private final EmbedDashboards sites;
 
   public EmbedResource() {
-    this( new ServerPlatform(), shared(), sharedKeys(), System::currentTimeMillis );
+    this( new ServerPlatform(), shared(), sharedKeys(), System::currentTimeMillis, EmbedDashboards.shared() );
   }
 
   EmbedResource( Platform p, EmbedState state, EmbedKeys keys, LongSupplier clock ) {
+    this( p, state, keys, clock, null );
+  }
+
+  /** @param sites the sites per dashboard (CWBA-821); null: none, every dashboard allows the server's list */
+  EmbedResource( Platform p, EmbedState state, EmbedKeys keys, LongSupplier clock, EmbedDashboards sites ) {
     this.p = p;
     this.state = state;
     this.keys = keys;
     this.clock = clock;
+    this.sites = sites;
+  }
+
+  private EmbedDashboards.Settings settings() {
+    return sites == null ? EmbedDashboards.Settings.NONE : sites.read();
+  }
+
+  /** The sites that may show this dashboard now: the server's list, narrowed by the dashboard's own (CWBA-821). */
+  List<String> allowedFor( String fileId ) {
+    return settings().allowed( fileId, p.origins() );
   }
 
   private static EmbedState shared() {
@@ -244,8 +267,21 @@ public class EmbedResource {
 
   @GET
   @Path( "/status" )
-  public Response status() {
-    return statusReply().build();
+  public Response status( @QueryParam( "path" ) String path ) {
+    return statusReply( path ).build();
+  }
+
+  @GET
+  @Path( "/dashboards" )
+  public Response dashboardSites() {
+    return dashboardSitesReply().build();
+  }
+
+  @PUT
+  @Path( "/dashboards" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  public Response saveDashboardSites( String body ) {
+    return saveDashboardSitesReply( body ).build();
   }
 
   @POST
@@ -284,6 +320,11 @@ public class EmbedResource {
     if ( file == null ) {
       return page( 404, "Dashboard not found", "<p>The dashboard doesn't exist or isn't shared with you.</p>", null );
     }
+    if ( !allowedFor( file[ 0 ] ).contains( site ) ) {
+      audit( "refused", user, null, site, "site not allowed for this dashboard" );
+      return page( 403, "Site not allowed", "<p>This site may not show this dashboard. An administrator can allow it under "
+        + "Sites per dashboard.</p>", null );
+    }
     String consent = state.newConsent( new EmbedState.Consent( user, path, file[ 0 ], site, nonce, clock.getAsLong() + EmbedState.CONSENT_MS ) );
     String scriptNonce = EmbedTokens.newId();
     int hours = p.maxHours();
@@ -316,7 +357,8 @@ public class EmbedResource {
       audit( "declined", user, null, c.origin, null );
       return Reply.json( 200, Map.of( "denied", true, "nonce", c.nonce, "origin", c.origin ) );
     }
-    if ( p.minutes() <= 0 || allowedOrigin( c.origin ) == null || !p.canRead( user, c.path, c.fileId ) ) {
+    if ( p.minutes() <= 0 || allowedOrigin( c.origin ) == null || !allowedFor( c.fileId ).contains( c.origin )
+      || !p.canRead( user, c.path, c.fileId ) ) {
       audit( "refused", user, null, c.origin, "changed since the consent was shown" );
       return Reply.error( 403, "This can't be allowed any more. Open it again from the site." );
     }
@@ -340,17 +382,145 @@ public class EmbedResource {
     return Reply.json( 200, Map.of( "token", EmbedTokens.sign( ring.current, claims ), "nonce", c.nonce, "origin", c.origin ) );
   }
 
-  /** For the signed-in user: whether other sites may show dashboards, which, and for how long at most. */
   Reply statusReply() {
+    return statusReply( null );
+  }
+
+  /**
+   * For the signed-in user: whether other sites may show dashboards, which, and for how long at most. With the path
+   * of a dashboard the user can read, the sites that may show that one (CWBA-821).
+   */
+  Reply statusReply( String path ) {
     if ( p.user() == null ) {
       return Reply.error( 401, "Sign in first" );
     }
-    List<String> origins = p.origins();
+    List<String> server = p.origins();
+    List<String> origins = server;
+    if ( path != null && !path.isBlank() ) {
+      String[] file = p.file( path );
+      origins = file == null ? List.of() : allowedFor( file[ 0 ] );
+    }
     Map<String, Object> out = new LinkedHashMap<>();
-    out.put( "enabled", p.minutes() > 0 && !origins.isEmpty() );
+    out.put( "enabled", p.minutes() > 0 && !server.isEmpty() );
     out.put( "origins", p.minutes() > 0 ? origins : List.of() );
     out.put( "hours", p.maxHours() );
+    out.put( "admin", p.admin() );
     return Reply.json( 200, out );
+  }
+
+  // ======== administrators: sites per dashboard (CWBA-821)
+
+  /** The settings as an administrator edits them, with where each dashboard is now. */
+  Reply dashboardSitesReply() {
+    if ( p.user() == null || !p.admin() ) {
+      return Reply.error( 403, "Only administrators can see the sites per dashboard" );
+    }
+    List<String> server = p.origins();
+    EmbedDashboards.Settings s = settings();
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put( "broken", s.broken() );
+    out.put( "server", server );
+    out.put( "restricted", s.restricted() );
+    List<Map<String, Object>> rows = new ArrayList<>();
+    s.dashboards().forEach( ( id, e ) -> {
+      Map<String, Object> row = new LinkedHashMap<>();
+      String now = p.pathOf( id );
+      row.put( "fileId", id );
+      row.put( "path", now != null ? now : e.path() );
+      row.put( "exists", now != null );
+      row.put( "origins", e.origins() );
+      rows.add( row );
+    } );
+    out.put( "dashboards", rows );
+    return Reply.json( 200, out );
+  }
+
+  /**
+   * Saves the settings whole: {@code {restricted:[sites], dashboards:[{fileId | path, origins:[sites]}]}}. Every site
+   * must be one of the server's; a dashboard named by path must exist. Audit: one line per change, who, which
+   * dashboard, the sites added and removed.
+   */
+  Reply saveDashboardSitesReply( String body ) {
+    String user = p.user();
+    if ( user == null || !p.admin() ) {
+      return Reply.error( 403, "Only administrators can change the sites per dashboard" );
+    }
+    if ( sites == null ) {
+      return Reply.error( 503, "The sites per dashboard can't be saved on this server" );
+    }
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Reply.error( 400, "Send {restricted:[sites], dashboards:[{fileId or path, origins:[sites]}]}" );
+    }
+    if ( !in.isObject() || !in.path( "dashboards" ).isArray() && !in.path( "dashboards" ).isMissingNode() ) {
+      return Reply.error( 400, "Send {restricted:[sites], dashboards:[{fileId or path, origins:[sites]}]}" );
+    }
+    com.fasterxml.jackson.databind.node.ObjectNode file = Json.MAPPER.createObjectNode().put( "version", 1 );
+    file.set( "restricted", in.path( "restricted" ).isMissingNode() ? Json.MAPPER.createArrayNode() : in.path( "restricted" ) );
+    com.fasterxml.jackson.databind.node.ObjectNode dashboards = file.putObject( "dashboards" );
+    for ( JsonNode d : in.path( "dashboards" ) ) {
+      String id = Json.text( d, "fileId", "" );
+      String path = Json.text( d, "path", "" );
+      if ( id.isEmpty() ) {
+        String[] f = path.toLowerCase( Locale.ROOT ).endsWith( ".xboard" ) ? p.file( path ) : null;
+        if ( f == null ) {
+          return Reply.error( 400, "There's no dashboard at " + path );
+        }
+        id = f[ 0 ];
+      } else {
+        String now = p.pathOf( id );
+        path = now != null ? now : path;
+      }
+      if ( dashboards.has( id ) ) {
+        return Reply.error( 400, "The dashboard " + path + " is listed twice" );
+      }
+      dashboards.putObject( id ).put( "path", path ).set( "origins", d.path( "origins" ) );
+    }
+    EmbedDashboards.Settings before = settings();
+    EmbedDashboards.Settings after;
+    try {
+      after = sites.write( file, p.origins() );
+    } catch ( EmbedDashboards.Invalid e ) {
+      return Reply.error( 400, e.getMessage() );
+    } catch ( IOException e ) {
+      LOG.error( "Studio Dashboards: the embed sites per dashboard couldn't be saved: " + e.getClass().getSimpleName() );
+      return Reply.error( 500, "The sites per dashboard couldn't be saved. An administrator can see why in the server log." );
+    }
+    auditChanges( user, before, after );
+    return dashboardSitesReply();
+  }
+
+  private static void auditChanges( String user, EmbedDashboards.Settings before, EmbedDashboards.Settings after ) {
+    if ( before.broken() ) {
+      AUDIT.info( "embed sites-replaced-broken-file by=" + user );
+    }
+    auditDiff( user, "restricted", new ArrayList<>( before.restricted() ), new ArrayList<>( after.restricted() ), true );
+    java.util.Set<String> ids = new java.util.LinkedHashSet<>( before.dashboards().keySet() );
+    ids.addAll( after.dashboards().keySet() );
+    for ( String id : ids ) {
+      EmbedDashboards.Entry b = before.dashboards().get( id );
+      EmbedDashboards.Entry a = after.dashboards().get( id );
+      if ( b == null ) {
+        AUDIT.info( "embed sites-listed by=" + user + " dashboard=" + id + " added=" + a.origins() + " removed=[]" );
+      } else if ( a == null ) {
+        AUDIT.info( "embed sites-unlisted by=" + user + " dashboard=" + id + " added=[] removed=" + b.origins() );
+      } else {
+        auditDiff( user, "dashboard=" + id, b.origins(), a.origins(), false );
+      }
+    }
+  }
+
+  private static void auditDiff( String user, String what, List<String> before, List<String> after, boolean restricted ) {
+    List<String> added = new ArrayList<>( after );
+    added.removeAll( before );
+    List<String> removed = new ArrayList<>( before );
+    removed.removeAll( after );
+    if ( !added.isEmpty() || !removed.isEmpty() ) {
+      AUDIT.info( "embed " + ( restricted ? "sites-restricted" : "sites-changed" ) + " by=" + user + ( restricted ? "" : " " + what )
+        + " added=" + added + " removed=" + removed );
+    }
   }
 
   Reply revokeReply( String body ) {
@@ -513,6 +683,9 @@ public class EmbedResource {
     }
     if ( !p.origins().contains( c.origin ) ) {
       throw new EmbedTokens.Refused( "site no longer listed" );
+    }
+    if ( !allowedFor( c.fileId ).contains( c.origin ) ) {
+      throw new EmbedTokens.Refused( "site not allowed for this dashboard" );
     }
     if ( state.revoked( c.sub, c.auth ) ) {
       throw new EmbedTokens.Refused( "revoked" );
@@ -707,6 +880,17 @@ public class EmbedResource {
         new DashboardRenderer().pdf( dash, StudioParams.none(), out );
         return out.toByteArray();
       } );
+    }
+
+    @Override
+    public String pathOf( String fileId ) {
+      try {
+        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+        RepositoryFile f = repo.getFileById( fileId );
+        return f == null || f.isFolder() ? null : f.getPath();
+      } catch ( RuntimeException e ) {
+        return null;
+      }
     }
 
     @Override
