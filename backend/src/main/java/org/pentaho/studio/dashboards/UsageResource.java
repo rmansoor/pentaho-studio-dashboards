@@ -129,6 +129,11 @@ public class UsageResource {
         records.add( r );
       }
     }
+    // a per-user daily cap, so a user calling this in a loop can't fill the disk
+    int ok = store.admit( who, records.size(), now );
+    if ( ok < records.size() ) {
+      records = new ArrayList<>( records.subList( 0, ok ) );
+    }
     store.append( records, now );
     return new LoadTimeQueryResource.Reply( 200, Map.of( "recorded", records.size() ) );
   }

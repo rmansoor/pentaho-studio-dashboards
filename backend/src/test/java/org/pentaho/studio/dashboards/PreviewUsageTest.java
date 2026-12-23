@@ -40,7 +40,7 @@ class PreviewUsageTest {
 
       @Override
       public boolean roleExists( String role ) {
-        return Set.of( "Sales EMEA", "Authenticated", "Administrator" ).contains( role );
+        return ROLES.contains( role );
       }
 
       @Override
@@ -64,6 +64,8 @@ class PreviewUsageTest {
       }
     };
   }
+
+  static final Set<String> ROLES = new java.util.concurrent.CopyOnWriteArraySet<>( List.of( "Sales EMEA", "Authenticated", "Administrator", "Temp" ) );
 
   static final List<String> RECORDED = new java.util.concurrent.CopyOnWriteArrayList<>();
 
@@ -153,6 +155,22 @@ class PreviewUsageTest {
   }
 
   @Test
+  void aDeletedRolesStandInSessionIsDropped() throws Exception {
+    ROLES.add( "Temp" );
+    PentahoSessionHolder.removeSession();
+    Preview.identity( "Temp", "/d.xboard", server( true ) );
+    int kept = Preview.sessions();
+    ROLES.remove( "Temp" );
+    assertEquals( 400, assertThrows( Preview.Refused.class, () -> Preview.identity( "Temp", "/d.xboard", server( true ) ) ).status );
+    assertEquals( kept - 1, Preview.sessions() );
+    // listing the roles drops any other role's that went
+    ROLES.add( "Temp" );
+    Preview.identity( "Temp", "/d.xboard", server( true ) );
+    Preview.roles( server( true ), () -> List.of( "Sales EMEA" ) );
+    assertTrue( Preview.sessions() <= 1 );
+  }
+
+  @Test
   void theRoleListIsForAdministratorsOnly() throws Exception {
     assertEquals( 403, assertThrows( Preview.Refused.class, () -> Preview.roles( server( false ), () -> List.of( "B" ) ) ).status );
     assertEquals( List.of( "a", "B", "c" ), Preview.roles( server( true ), () -> List.of( "c", "B", "a" ) ) );
@@ -238,6 +256,33 @@ class PreviewUsageTest {
     assertFalse( file.contains( "mallory" ), "the user is the caller" );
     assertTrue( file.contains( "\"user\":\"alice\"" ) );
     assertEquals( 403, u.doReport( 7 ).status );
+  }
+
+  @Test
+  void aUserCanAddOnlySoManyRecordsADay() throws Exception {
+    UsageStore store = new UsageStore( () -> dir, () -> 90L, () -> new UsageStore.Limits( 3, 1L << 20 ) );
+    UsageResource alice = new UsageResource( store, () -> false, () -> "alice", p -> true, p -> DASH, now::get );
+    UsageResource bob = new UsageResource( store, () -> false, () -> "bob", p -> true, p -> DASH, now::get );
+    String five = "{\"path\":\"/public/s.xboard\",\"events\":[" + String.join( ",", java.util.Collections.nCopies( 5, "{\"type\":\"view\"}" ) ) + "]}";
+    assertEquals( Map.of( "recorded", 3 ), alice.doRecord( five ).body );
+    assertEquals( Map.of( "recorded", 0 ), alice.doRecord( five ).body, "dropped, without an error the page would retry" );
+    assertEquals( Map.of( "recorded", 3 ), bob.doRecord( five ).body );
+    assertEquals( 6, Files.readAllLines( UsageStore.dayFile( dir, LocalDate.parse( "2026-12-23" ) ) ).size() );
+    now.addAndGet( 86_400_000L );
+    assertEquals( Map.of( "recorded", 3 ), alice.doRecord( five ).body, "a new day, a new allowance" );
+  }
+
+  @Test
+  void aDaysFileStopsGrowingAtItsLimit() throws Exception {
+    UsageStore store = new UsageStore( () -> dir, () -> 90L, () -> new UsageStore.Limits( 1_000_000, 1000 ) );
+    for ( int i = 0; i < 50; i++ ) {
+      store.append( List.of( Json.MAPPER.createObjectNode().put( "type", "view" ).put( "user", "u" + i ).put( "path", "/public/a-long-dashboard-name.xboard" ) ), now.get() );
+    }
+    long size = Files.size( UsageStore.dayFile( dir, LocalDate.parse( "2026-12-23" ) ) );
+    assertTrue( size <= 1000 && size > 800, "size " + size );
+    now.addAndGet( 86_400_000L );
+    store.append( List.of( Json.MAPPER.createObjectNode().put( "type", "view" ) ), now.get() );
+    assertTrue( Files.exists( UsageStore.dayFile( dir, LocalDate.parse( "2026-12-24" ) ) ), "the next day starts a new file" );
   }
 
   @Test

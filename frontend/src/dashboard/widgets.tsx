@@ -13,6 +13,7 @@ import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
 import { usePreview } from './preview';
 import { recordUsage } from './usage';
+import { levelMembers as fetchLevelMembers } from './lookups';
 import { LiveTile, liveOf } from './LiveTile';
 import { cachedAtOf } from './batch';
 import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, valueText, type ParamState } from './params';
@@ -102,7 +103,7 @@ function useOlapWidget(own: DashboardWidget, params: ParamState, time?: Dashboar
   const levelMembers = useQueries({
     queries: timeLevels.map((level) => ({
       queryKey: ['level-members', file.data?.catalog, file.data?.cube, level],
-      queryFn: () => olapApi.members(file.data!.catalog, file.data!.cube, level, undefined, 20_000),
+      queryFn: () => fetchLevelMembers(file.data!.catalog, file.data!.cube, level, undefined, 20_000),
       enabled: !!file.data,
       staleTime: 30 * 60_000,
     })),

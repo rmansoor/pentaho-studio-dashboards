@@ -72,6 +72,7 @@ import { copyHere, extOf, savable, saveInlineAs } from './saveInline';
 import { isPrpt, quickReportsArePrpt } from './prptReports';
 import { isNoAccess, useBuilderSettings, widgetTypeOf, noAccessText } from './builder';
 import { AdminTools, PreviewBanner, usePreviewSwitch } from './AdminTools';
+import { usePreview } from './preview';
 import { recordUsage, useUsageRecorder } from './usage';
 import { CONTEXT, metaApi, olapApi } from '@studio/common/lib/api';
 import { StarterDialog } from './StarterDialog';
@@ -223,6 +224,11 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   const builderSettings = useBuilderSettings();
   const switchPreview = usePreviewSwitch();
   useEffect(() => () => switchPreview(null, null), []); // a preview ends with the dashboard
+  // a preview is for viewing: editing tools (assistant, starter, builders) would read sources as the administrator
+  useEffect(() => {
+    if (edit) switchPreview(null, null);
+  }, [edit]);
+  const rolePreview = usePreview();
   useUsageRecorder(file.path, !edit);
   const [askOpen, setAskOpen] = useState(false);
   // opened from a linked dashboard in this tab (CWBA-155): the way back, read once
@@ -633,10 +639,10 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
         right={
           <>
             {file.path && !previewOf && <ViewsMenu path={file.path} spec={spec} params={params} setAll={setAllParams} pageId={pageId} setPage={setPageChoice} />}
-            {!previewOf && <AdminTools path={file.path} admin={!!builderSettings.data?.admin} />}
+            {!previewOf && !edit && <AdminTools path={file.path} admin={!!builderSettings.data?.admin} />}
             {file.path && !previewOf && <IconButton label={t('history.button')} active={historyOpen} onClick={() => setHistoryOpen(true)}><History size={16} /></IconButton>}
             <IconButton label={copied ? t('header.linkCopied') : t('header.copyLink')} onClick={copyLink}>{copied ? <Check size={16} /> : <Link2 size={16} />}</IconButton>
-            {assistantStatus.data?.ask && !previewOf && <IconButton label={t('header.ask')} active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
+            {assistantStatus.data?.ask && !previewOf && !rolePreview && <IconButton label={t('header.ask')} active={askOpen} onClick={() => setAskOpen(!askOpen)}><MessageCircleQuestion size={16} /></IconButton>}
             {file.path && !previewOf && <IconButton label={t('kiosk.button')} onClick={() => setKioskOpen(true)}><Tv size={16} /></IconButton>}
             <IconButton label={t('header.refreshAll')} onClick={refreshAll}><RefreshCw size={16} /></IconButton>
           </>
@@ -974,7 +980,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
         }}
       />
       <AskPanel
-        open={askOpen}
+        open={askOpen && !rolePreview}
         onClose={() => setAskOpen(false)}
         spec={spec}
         params={widgetParams}

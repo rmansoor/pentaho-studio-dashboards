@@ -60,6 +60,10 @@
     Dashboard usage (CWBA-164): views, widget load times, widget actions and which filters were used (never the
     values picked), kept in pentaho-solutions/system/studio-dashboards-usage, one file per day, for the
     administrators' usage report. Files older than usage-days are deleted.
+      usage-events-per-user-day  records a user may add in a day (UTC); more are dropped, logged once
+      usage-day-megabytes        a day's file stops growing at this size; logged once
   -->
   <usage-days>90</usage-days>
+  <usage-events-per-user-day>5000</usage-events-per-user-day>
+  <usage-day-megabytes>50</usage-day-megabytes>
 </settings>

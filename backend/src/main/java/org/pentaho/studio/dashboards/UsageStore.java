@@ -27,8 +27,9 @@ import java.util.stream.Stream;
 /**
  * Dashboard usage records (CWBA-164): views, widget load times, widget actions and which filters were used, one JSON
  * line each, in a file per day (UTC) under pentaho-solutions/system/studio-dashboards-usage, outside the plugin's
- * folder so redeploys keep it. Files older than {@code usage-days} (settings.xml, 90) are deleted; a day's file stops
- * growing at {@value #MAX_DAY_BYTES} bytes.
+ * folder so redeploys keep it. Files older than {@code usage-days} (settings.xml, 90) are deleted. So that no one can
+ * fill the disk, a user's records stop for the day after {@code usage-events-per-user-day} (5,000), and a day's file
+ * stops growing at {@code usage-day-megabytes} (50); each is logged once a day.
  *
  * <p>What is kept: time, user, dashboard path, kind, widget id, milliseconds, filter (parameter) name and how many
  * values were picked, action name, page id. Never the filter values themselves, nor any data.</p>
@@ -36,26 +37,80 @@ import java.util.stream.Stream;
 final class UsageStore {
   private static final Log LOG = LogFactory.getLog( UsageStore.class );
   static final String DIR = "system/studio-dashboards-usage";
-  static final long MAX_DAY_BYTES = 100L << 20;
+  static final long DAY_EVENTS = 5000;
+  static final long DAY_MEGABYTES = 50;
+
+  /** Limits: per user and day, and per day file. */
+  static final class Limits {
+    final long eventsPerUserDay;
+    final long dayBytes;
+
+    Limits( long eventsPerUserDay, long dayBytes ) {
+      this.eventsPerUserDay = eventsPerUserDay;
+      this.dayBytes = dayBytes;
+    }
+  }
 
   private final Supplier<Path> dir;
   private final Supplier<Long> keepDays;
+  private final Supplier<Limits> limits;
   private volatile boolean warned;
+  /** Records taken today, by user; reset when the day changes (and on a restart, which only allows more). */
+  private final java.util.Map<String, Long> today = new java.util.HashMap<>();
+  private LocalDate day;
+  /** What was logged today: "user:" + name, "file". */
+  private final java.util.Set<String> loggedToday = new java.util.HashSet<>();
 
   UsageStore( Supplier<Path> dir, Supplier<Long> keepDays ) {
+    this( dir, keepDays, () -> new Limits( DAY_EVENTS, DAY_MEGABYTES << 20 ) );
+  }
+
+  UsageStore( Supplier<Path> dir, Supplier<Long> keepDays, Supplier<Limits> limits ) {
     this.dir = dir;
     this.keepDays = keepDays;
+    this.limits = limits;
+  }
+
+  private void newDay( long now ) {
+    LocalDate d = LocalDate.ofInstant( Instant.ofEpochMilli( now ), ZoneOffset.UTC );
+    if ( !d.equals( day ) ) {
+      day = d;
+      today.clear();
+      loggedToday.clear();
+    }
+  }
+
+  /**
+   * How many of {@code wanted} records {@code user} may still add today; counts them as taken. Past the limit the
+   * rest are dropped, logged once a day per user.
+   */
+  synchronized int admit( String user, int wanted, long now ) {
+    newDay( now );
+    long max = limits.get().eventsPerUserDay;
+    long used = today.getOrDefault( user, 0L );
+    int ok = (int) Math.max( 0, Math.min( wanted, max - used ) );
+    if ( ok > 0 ) {
+      today.put( user, used + ok );
+    }
+    if ( ok < wanted && loggedToday.add( "user:" + user ) ) {
+      LOG.warn( "Studio Dashboards usage: " + user + " sent more than " + max + " usage records today; the rest of today's are dropped" );
+    }
+    return ok;
   }
 
   static final UsageStore SERVER = new UsageStore( () -> Paths.get( PentahoSystem.getApplicationContext().getSolutionPath( DIR ) ),
-    () -> {
-      try {
-        long d = Long.parseLong( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, "usage-days", "90" ).trim() );
-        return d > 0 ? d : 90L;
-      } catch ( RuntimeException e ) {
-        return 90L;
-      }
-    } );
+    () -> setting( "usage-days", 90 ),
+    () -> new Limits( setting( "usage-events-per-user-day", DAY_EVENTS ), setting( "usage-day-megabytes", DAY_MEGABYTES ) << 20 ) );
+
+  /** A positive whole-number setting from settings.xml, or its default. */
+  static long setting( String key, long fallback ) {
+    try {
+      long v = Long.parseLong( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, key, String.valueOf( fallback ) ).trim() );
+      return v > 0 ? v : fallback;
+    } catch ( RuntimeException e ) {
+      return fallback;
+    }
+  }
 
   static Path dayFile( Path dir, LocalDate day ) {
     return dir.resolve( "usage-" + day + ".ndjson" );
@@ -70,15 +125,28 @@ final class UsageStore {
       Path d = dir.get();
       Files.createDirectories( d );
       Path f = dayFile( d, LocalDate.ofInstant( Instant.ofEpochMilli( now ), ZoneOffset.UTC ) );
-      if ( Files.exists( f ) && Files.size( f ) > MAX_DAY_BYTES ) {
-        warnOnce( "today's usage file is full (" + MAX_DAY_BYTES + " bytes); more records are dropped" );
+      newDay( now );
+      long maxBytes = limits.get().dayBytes;
+      long size = Files.exists( f ) ? Files.size( f ) : 0;
+      List<String> lines = new ArrayList<>();
+      for ( ObjectNode r : records ) {
+        String line = Json.MAPPER.writeValueAsString( r ) + "\n";
+        size += line.getBytes( StandardCharsets.UTF_8 ).length;
+        if ( size > maxBytes ) {
+          if ( loggedToday.add( "file" ) ) {
+            LOG.warn( "Studio Dashboards usage: today's usage file reached " + ( maxBytes >> 20 ) + " MB; no more records are kept today" );
+          }
+          break;
+        }
+        lines.add( line );
+      }
+      if ( lines.isEmpty() ) {
         return;
       }
       boolean fresh = !Files.exists( f );
       try ( Writer w = Files.newBufferedWriter( f, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND ) ) {
-        for ( ObjectNode r : records ) {
-          w.write( Json.MAPPER.writeValueAsString( r ) );
-          w.write( '\n' );
+        for ( String line : lines ) {
+          w.write( line );
         }
       }
       if ( fresh ) {

@@ -36,6 +36,10 @@ import java.util.function.Supplier;
  *       themselves silently.</li>
  *   <li>The role must exist in the user and role service.</li>
  *   <li>Only queries honour it: nothing is saved or changed as the stand-in user.</li>
+ *   <li>The stand-in is never signed in through Spring Security's authentication manager, so no authentication
+ *       success event fires for it: the platform's listeners that create a user's home folder and start a session
+ *       never see it, and the query paths don't read or write user settings. Its session is kept per role and
+ *       dropped once the role is deleted.</li>
  *   <li>Each preview is audited: a log line ({@code helix.audit.studio-dashboards}) for the administrator, role and
  *       dashboard, at most once per ten minutes for the same three, and a usage record ({@link UsageStore}).</li>
  * </ul>
@@ -123,7 +127,11 @@ final class Preview {
     if ( !server.callerIsAdmin() ) {
       throw new Refused( 403, "Only administrators can preview a dashboard as a role" );
     }
-    if ( role.length() > MAX_ROLE || role.chars().anyMatch( c -> c < 32 ) || !server.roleExists( role ) ) {
+    if ( role.length() > MAX_ROLE || role.chars().anyMatch( c -> c < 32 ) ) {
+      throw new Refused( 400, "There is no role by that name" );
+    }
+    if ( !server.roleExists( role ) ) {
+      forget( role ); // a role deleted since: its stand-in session goes too
       throw new Refused( 400, "There is no role by that name" );
     }
     List<GrantedAuthority> authorities = authorities( role, server.authenticatedRole() );
@@ -142,6 +150,16 @@ final class Preview {
     SecurityContext security = new SecurityContextImpl( new UsernamePasswordAuthenticationToken( name, null, authorities ) );
     audit( server, role, dashboard, System.currentTimeMillis() );
     return new Identity( role, session, security );
+  }
+
+  /** Drops the stand-in sessions of a role (every tenant's). */
+  static void forget( String role ) {
+    SESSIONS.keySet().removeIf( k -> k.startsWith( role + "\n" ) );
+  }
+
+  /** How many stand-in sessions are kept (for tests). */
+  static int sessions() {
+    return SESSIONS.size();
   }
 
   /** The role and the authenticated role; nothing else. */
@@ -222,6 +240,9 @@ final class Preview {
     }
     Collection<String> r = all.get();
     List<String> out = new ArrayList<>( r == null ? List.of() : r );
+    // stand-in sessions of roles that no longer exist are dropped
+    java.util.Set<String> exist = new java.util.HashSet<>( out );
+    SESSIONS.keySet().removeIf( k -> !exist.contains( k.substring( 0, k.indexOf( '\n' ) ) ) );
     out.sort( String.CASE_INSENSITIVE_ORDER );
     return out;
   }
