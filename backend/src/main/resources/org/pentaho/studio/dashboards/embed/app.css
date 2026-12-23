@@ -33,3 +33,6 @@ body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #
 .widget .note, .widget .none, .more { color: #52606d; font-size: 12px; margin: .25rem 0; }
 .crumbs { display: flex; gap: .5rem; align-items: center; font-size: 12px; margin-bottom: .3rem; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+/* charts drawn on the server (CWBA-837) */
+.widget .chart { display: block; width: 100%; height: auto; max-height: 20rem; object-fit: contain; }
+.widget .data summary { cursor: pointer; font-size: 12px; color: #1d4ed8; margin: .25rem 0; }

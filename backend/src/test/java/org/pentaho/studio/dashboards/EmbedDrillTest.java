@@ -80,6 +80,29 @@ class EmbedDrillTest {
     assertEquals( "[Markets].[EMEA]", with.get( 0 ).get( "territory" ).get( 0 ).u );
 
     assertThrows( DashboardRenderer.NotShown.class, () -> r.data( dash, "r1", StudioParams.none(), Json.parse( "[" + STEP + "]" ) ) );
+  }
+
+  @Test
+  void aChartWidgetIsDrawnFromItsRowsWithTheSharedChartCode() throws Exception {
+    DashboardRenderer r = new DashboardRenderer( ( file, p ) -> {
+      TableData t = new TableData();
+      t.headers.add( "Territory" );
+      t.headers.add( "Sales" );
+      t.keys.add( null );
+      t.keys.add( "[Measures].[Sales]" );
+      t.numeric.add( false );
+      t.numeric.add( true );
+      t.labelColumns = 1;
+      t.view = "column";
+      t.addRow( TableData.RowKind.DATA, List.of( "EMEA", "10" ), List.of( "EMEA", 10.0 ) );
+      t.addRow( TableData.RowKind.DATA, List.of( "NA", "20" ), List.of( "NA", 20.0 ) );
+      return t;
+    }, path -> null, src -> null, new BuilderResourceTest.FakeReports(), new EmbedInteractiveTest.Cubes() );
+    r.today = LocalDate.of( 2005, 5, 17 );
+    JsonNode dash = Json.parse( EmbedInteractiveTest.DASH.replace( "\"view\":\"table\"", "\"view\":\"column\"" ) );
+    TableData t = r.data( dash, "w1", StudioParams.none(), null );
+    assertTrue( t.chartSvg != null && t.chartSvg.contains( "<svg" ), String.valueOf( t.chartSvg ) );
+    assertTrue( t.chartSvg.contains( "EMEA" ), "drawn from the widget's rows" );
     assertThrows( DashboardRenderer.NotShown.class, () -> r.data( dash, "t1", StudioParams.none(), null ) );
   }
 }

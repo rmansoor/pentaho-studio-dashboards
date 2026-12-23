@@ -776,7 +776,10 @@ public class EmbedResource {
     } );
   }
 
-  /** The values a list parameter offers the token's user: {@code {param, search?}}. */
+  /**
+   * The values a list parameter offers the token's user: {@code {param, search?, parents?}}; {@code parents} holds the
+   * values of the parameters it depends on, which narrow the list (CWBA-837).
+   */
   Reply valuesReply( String token, String parent, String origin, String site, String body ) {
     EmbedTokens.Claims c;
     try {
@@ -792,14 +795,15 @@ public class EmbedResource {
     }
     String param = Json.text( in, "param", "" );
     String search = Json.text( in, "search", "" );
-    if ( param.isEmpty() || param.length() > 200 || search.length() > 100 || !onlyKeys( in, "param", "search" ) ) {
-      return fail( 400, c, "values: send {param, search?}" );
+    if ( param.isEmpty() || param.length() > 200 || search.length() > 100 || !onlyKeys( in, "param", "search", "parents" ) ) {
+      return fail( 400, c, "values: send {param, search?, parents?}" );
     }
+    JsonNode parents = in.path( "parents" );
     return interactive( c, "values", null, ( live, version, scope ) -> {
-      String key = "values\n" + scope + "\n" + c.fileId + "\n" + version + "\n" + param;
+      String key = "values\n" + scope + "\n" + c.fileId + "\n" + version + "\n" + param + "\n" + sorted( parents );
       String all = state.answer( key );
       if ( all == null ) {
-        all = EmbedLive.valuesAnswer( live.values( param, null ) ).toString();
+        all = EmbedLive.valuesAnswer( live.values( param, null, parents ) ).toString();
         state.keep( key, all );
       }
       if ( search.isBlank() ) {

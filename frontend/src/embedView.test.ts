@@ -255,3 +255,100 @@ describe('the interactive embedded view (CWBA-820)', () => {
     expect(f.parent.postMessage).toHaveBeenCalledWith({ type: 'helix-embed-ended', nonce: 'N1' }, SITE);
   });
 });
+
+/** CWBA-837: charts drawn on the server, shown as images; filters that depend on others narrowed on the server. */
+describe('charts and cascading filters in the embedded view (CWBA-837)', () => {
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>';
+  const LAYOUT = {
+    title: 'Sales',
+    version: 'v1',
+    parameters: [
+      { name: 'territory', label: 'Territory', type: 'members', defaults: [], fixed: false, dependsOn: [] },
+      { name: 'country', label: 'Country', type: 'members', defaults: [], fixed: false, dependsOn: ['territory'] },
+    ],
+    pages: [{ title: 'P', widgets: [{ id: 'w1', type: 'analysis', title: 'By territory', drill: true }] }],
+  };
+  const answer = {
+    table: { headers: ['Territory', 'Sales'], labelColumns: 1, view: 'column', rows: [{ kind: 'DATA', cells: ['EMEA', '10'] }] },
+    levels: [{ level: '[Markets].[Territory]', caption: 'Territory', drill: true }],
+    chart: SVG,
+  };
+
+  function page() {
+    const f = frame({
+      replies: {
+        layout: [reply(200, LAYOUT)],
+        values: [reply(200, { values: [{ u: '[Markets].[EMEA]', c: 'EMEA' }, { u: '[Markets].[NA]', c: 'NA' }] })],
+        widget: [reply(200, answer)],
+      },
+    });
+    const bodies = (path: string) =>
+      f.fetchFn.mock.calls.filter((c) => c[0] === path).map((c) => JSON.parse(String((c as unknown as [string, RequestInit])[1].body)));
+    return { ...f, bodies };
+  }
+  const settle = async () => {
+    for (let i = 0; i < 8; i++) await flush();
+  };
+
+  it('shows a chart as an image drawn on the server, with its rows a click away', async () => {
+    const f = page();
+    f.send(launch);
+    await settle();
+    const img = f.main.querySelector('img.chart') as HTMLImageElement;
+    expect(img).not.toBeNull();
+    expect(img.alt).toBe(view.text.chart + 'By territory');
+    const createObjectURL = (f.win.URL as { createObjectURL: ReturnType<typeof vi.fn> }).createObjectURL;
+    const blob = createObjectURL.mock.calls.at(-1)![0] as Blob;
+    expect(blob.type).toBe('image/svg+xml');
+    expect(await blob.text()).toBe(SVG);
+    // the rows are in a closed details element, and a row label still drills
+    const details = f.main.querySelector('details.data') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.querySelector('button.drill')!.textContent).toBe('EMEA');
+    expect(f.main.querySelector('svg')).toBeNull(); // never put into the page itself
+  });
+
+  it('asks for a dependent filter’s values with its parent’s, and drops choices no longer offered', async () => {
+    const f = page();
+    f.send(launch);
+    await settle();
+    expect(f.bodies('values')).toEqual([
+      { param: 'territory', search: '' },
+      { param: 'country', search: '', parents: { territory: [] } },
+    ]);
+    const [territory, country] = Array.from(f.main.querySelectorAll('select')) as HTMLSelectElement[];
+    country.options[1].selected = true;
+    country.dispatchEvent(new Event('change'));
+    territory.options[0].selected = true;
+    territory.dispatchEvent(new Event('change'));
+    await settle();
+    expect(f.bodies('values').at(-1)).toEqual({ param: 'country', search: '', parents: { territory: [{ u: '[Markets].[EMEA]', c: 'EMEA' }] } });
+  });
+
+  it('drops a dependent choice the narrowed list no longer offers', async () => {
+    const f = frame({
+      replies: {
+        layout: [reply(200, LAYOUT)],
+        values: [
+          reply(200, { values: [{ u: '[Markets].[EMEA]', c: 'EMEA' }, { u: '[Markets].[NA]', c: 'NA' }] }),
+          reply(200, { values: [{ u: '[Markets].[EMEA].[France]', c: 'France' }, { u: '[Markets].[NA].[USA]', c: 'USA' }] }),
+          reply(200, { values: [{ u: '[Markets].[EMEA].[France]', c: 'France' }] }),
+        ],
+        widget: [reply(200, answer)],
+      },
+    });
+    f.send(launch);
+    await settle();
+    const [territory, country] = Array.from(f.main.querySelectorAll('select')) as HTMLSelectElement[];
+    country.options[1].selected = true; // USA
+    country.dispatchEvent(new Event('change'));
+    territory.options[0].selected = true; // EMEA
+    territory.dispatchEvent(new Event('change'));
+    await settle();
+    expect(Array.from(country.options).map((o) => o.textContent)).toEqual(['France']);
+    (f.main.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    const last = f.fetchFn.mock.calls.filter((c) => c[0] === 'widget').at(-1) as unknown as [string, RequestInit];
+    expect(JSON.parse(String(last[1].body)).params).toEqual({ territory: [{ u: '[Markets].[EMEA]', c: 'EMEA' }] });
+  });
+});
