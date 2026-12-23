@@ -48,9 +48,18 @@ final class EmbedTokens {
     final String jti;
     final String sid;
     final long auth;
+    /** CWBA-819: the embed grant the token came from (an API key, not a consent); null for a user's own consent. */
+    final String gid;
+    /** CWBA-819: the grant's API key that issued it; null for a user's own consent. */
+    final String akid;
 
     Claims( String kid, String typ, String sub, String path, String fileId, String origin, long iat, long exp, String jti, String sid,
             long auth ) {
+      this( kid, typ, sub, path, fileId, origin, iat, exp, jti, sid, auth, null, null );
+    }
+
+    Claims( String kid, String typ, String sub, String path, String fileId, String origin, long iat, long exp, String jti, String sid,
+            long auth, String gid, String akid ) {
       this.kid = kid;
       this.typ = typ;
       this.sub = sub;
@@ -62,6 +71,13 @@ final class EmbedTokens {
       this.jti = jti;
       this.sid = sid;
       this.auth = auth;
+      this.gid = gid;
+      this.akid = akid;
+    }
+
+    /** The same token's claims for a new type, lifetime and id (a view token from a launch token, a refresh). */
+    Claims next( String newKid, String newTyp, long newIat, long newExp, String newJti ) {
+      return new Claims( newKid, newTyp, sub, path, fileId, origin, newIat, newExp, newJti, sid, auth, gid, akid );
     }
 
     /** The first characters of the token's id: enough to follow it in the audit log, not to use it. */
@@ -93,6 +109,9 @@ final class EmbedTokens {
     ObjectNode n = Json.MAPPER.createObjectNode();
     n.put( "v", VERSION ).put( "kid", key.kid ).put( "typ", c.typ ).put( "sub", c.sub ).put( "path", c.path ).put( "fileId", c.fileId )
       .put( "origin", c.origin ).put( "iat", c.iat ).put( "exp", c.exp ).put( "jti", c.jti ).put( "sid", c.sid ).put( "auth", c.auth );
+    if ( c.gid != null ) {
+      n.put( "gid", c.gid ).put( "akid", c.akid );
+    }
     String body = B64.encodeToString( n.toString().getBytes( StandardCharsets.UTF_8 ) );
     return body + "." + B64.encodeToString( mac( key.secret, body ) );
   }
@@ -136,7 +155,11 @@ final class EmbedTokens {
     }
     Claims c = new Claims( key.kid, typ, Json.text( n, "sub", "" ), Json.text( n, "path", "" ), Json.text( n, "fileId", "" ),
       Json.text( n, "origin", "" ), n.path( "iat" ).asLong( 0 ), n.path( "exp" ).asLong( 0 ), Json.text( n, "jti", "" ),
-      Json.text( n, "sid", "" ), n.path( "auth" ).asLong( 0 ) );
+      Json.text( n, "sid", "" ), n.path( "auth" ).asLong( 0 ), n.path( "gid" ).isTextual() ? n.path( "gid" ).asText() : null,
+      n.path( "akid" ).isTextual() ? n.path( "akid" ).asText() : null );
+    if ( ( c.gid == null ) != ( c.akid == null ) || c.gid != null && ( c.gid.isBlank() || c.akid.isBlank() ) ) {
+      throw new Refused( "incomplete" );
+    }
     if ( c.sub.isEmpty() || c.path.isEmpty() || c.fileId.isEmpty() || c.origin.isEmpty() || c.jti.isEmpty() || c.sid.isEmpty() ) {
       throw new Refused( "incomplete" );
     }

@@ -2,13 +2,17 @@ package org.pentaho.studio.dashboards;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.apache.commons.logging.Log;
@@ -112,6 +116,21 @@ public class EmbedResource {
       return null;
     }
 
+    /** CWBA-819: where the dashboard with this file id is now, as {@code user} reads it; null when gone or not shared. */
+    default String pathAs( String user, String fileId ) {
+      return null;
+    }
+
+    /** CWBA-819: whether the user holds the Service Identity role (and so can't sign in interactively). */
+    default boolean serviceIdentity( String user ) {
+      return false;
+    }
+
+    /** CWBA-819: whether the user holds Administer Security, Publish or the administrator role. Unknown counts as yes. */
+    default boolean privileged( String user ) {
+      return true;
+    }
+
     /**
      * CWBA-820: runs work on the token's dashboard as its user: the dashboard read as that user, still at the token's
      * path with the token's file id, with its saved version and who is asking (user, roles, locale) for cache keys.
@@ -175,9 +194,12 @@ public class EmbedResource {
   private final EmbedKeys keys;
   private final LongSupplier clock;
   private final EmbedDashboards sites;
+  private final EmbedGrants grants;
+  final EmbedAccess access;
+  private final EmbedGrantReplies grantReplies;
 
   public EmbedResource() {
-    this( new ServerPlatform(), shared(), sharedKeys(), System::currentTimeMillis, EmbedDashboards.shared() );
+    this( new ServerPlatform(), shared(), sharedKeys(), System::currentTimeMillis, EmbedDashboards.shared(), EmbedGrants.shared() );
   }
 
   EmbedResource( Platform p, EmbedState state, EmbedKeys keys, LongSupplier clock ) {
@@ -186,11 +208,19 @@ public class EmbedResource {
 
   /** @param sites the sites per dashboard (CWBA-821); null: none, every dashboard allows the server's list */
   EmbedResource( Platform p, EmbedState state, EmbedKeys keys, LongSupplier clock, EmbedDashboards sites ) {
+    this( p, state, keys, clock, sites, null );
+  }
+
+  /** @param grants the embed grants and their API keys (CWBA-819); null: none */
+  EmbedResource( Platform p, EmbedState state, EmbedKeys keys, LongSupplier clock, EmbedDashboards sites, EmbedGrants grants ) {
     this.p = p;
     this.state = state;
     this.keys = keys;
     this.clock = clock;
     this.sites = sites;
+    this.grants = grants;
+    this.access = new EmbedAccess( p, state, keys, clock, sites, grants );
+    this.grantReplies = new EmbedGrantReplies( p, state, keys, clock, grants, access );
   }
 
   private EmbedDashboards.Settings settings() {
@@ -199,7 +229,7 @@ public class EmbedResource {
 
   /** The sites that may show this dashboard now: the server's list, narrowed by the dashboard's own (CWBA-821). */
   List<String> allowedFor( String fileId ) {
-    return settings().allowed( fileId, p.origins() );
+    return access.allowedFor( fileId );
   }
 
   private static EmbedState shared() {
@@ -332,6 +362,61 @@ public class EmbedResource {
   @Path( "/keys/rotate" )
   public Response rotate() {
     return rotateReply().build();
+  }
+
+  /**
+   * CWBA-819: a host site's server asks for a launch token with an embed grant's API key, in the Authorization header
+   * ({@code Bearer hxe_…}). Server to server only: refused with an Origin header (a browser), over plain http, or with
+   * anything in the address.
+   */
+  @POST
+  @Path( "/issue" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  public Response issue( @HeaderParam( "Authorization" ) String authorization, @HeaderParam( "Origin" ) String origin,
+                         @Context HttpServletRequest request, String body ) {
+    String ip = request == null ? null : request.getRemoteAddr();
+    boolean secure = request != null && ( request.isSecure() || "https".equalsIgnoreCase( request.getHeader( "X-Forwarded-Proto" ) ) );
+    String query = request == null ? null : request.getQueryString();
+    return grantReplies.issueReply( authorization, origin, query != null && !query.isEmpty(), secure, ip, body ).build();
+  }
+
+  @GET
+  @Path( "/grants" )
+  public Response grantList() {
+    return grantReplies.listReply().build();
+  }
+
+  @POST
+  @Path( "/grants" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  public Response grantCreate( String body ) {
+    return grantReplies.saveReply( null, body ).build();
+  }
+
+  @PUT
+  @Path( "/grants/{gid}" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  public Response grantChange( @PathParam( "gid" ) String gid, String body ) {
+    return grantReplies.saveReply( gid, body ).build();
+  }
+
+  @DELETE
+  @Path( "/grants/{gid}" )
+  public Response grantDelete( @PathParam( "gid" ) String gid ) {
+    return grantReplies.deleteReply( gid ).build();
+  }
+
+  @POST
+  @Path( "/grants/{gid}/keys" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  public Response keyCreate( @PathParam( "gid" ) String gid, String body ) {
+    return grantReplies.newKeyReply( gid, body ).build();
+  }
+
+  @DELETE
+  @Path( "/grants/{gid}/keys/{kid}" )
+  public Response keyRevoke( @PathParam( "gid" ) String gid, @PathParam( "kid" ) String kid ) {
+    return grantReplies.revokeKeyReply( gid, kid ).build();
   }
 
   // ======== signed in: consent, revoke, rotate
@@ -669,21 +754,27 @@ public class EmbedResource {
     if ( asked != null && !asked.isMissingNode() && !asked.isNull() && asked.size() > 0 ) {
       return dashboardWithParams( c, asked );
     }
-    byte[] pdf = state.cached( c.sub, c.sid );
+    // CWBA-819: a grant's embeddings all show the same thing (one identity, default parameters): one render serves them
+    String cacheKey = c.gid == null ? c.sid : "grant:" + c.gid + ":" + c.fileId;
+    byte[] pdf = state.cached( c.sub, cacheKey );
     if ( pdf == null ) {
-      String busy = state.startRender( c.sub, c.sid );
+      String busy = c.gid == null ? state.startRender( c.sub, c.sid ) : access.limit( c, "render" );
       if ( busy != null ) {
         audit( "throttled", c.sub, c, c.origin, busy );
         return fail( 429, c, "dashboard: " + busy );
       }
       try {
         pdf = p.render( c.sub, c.path, c.fileId );
-        state.cache( c.sub, c.sid, pdf );
+        state.cache( c.sub, cacheKey, pdf );
       } catch ( Exception e ) {
         LOG.warn( "Studio Dashboards: an embedded dashboard couldn't be rendered: " + e.getClass().getSimpleName() );
         return fail( 500, c, "dashboard: " + e.getClass().getSimpleName() );
       } finally {
-        state.done( c.sub );
+        if ( c.gid == null ) {
+          state.done( c.sub );
+        } else {
+          access.done( c );
+        }
       }
       audit( "rendered", c.sub, c, c.origin, null );
     }
@@ -719,15 +810,16 @@ public class EmbedResource {
   }
 
   /**
-   * The limits of the grant the token was issued under, beside the embedding's own: null when allowed, else the
-   * limit hit. Until admin-issued grants (CWBA-819) land, a token has no grant and nothing more is counted; they plug
-   * in here as {@code EmbedAccess.limit(c, kind)}, and {@link #grantDone} as {@code EmbedAccess.done(c)}.
+   * The limits of the grant the token was issued under (CWBA-819), beside the embedding's own: null when allowed, else
+   * the limit hit. A user's own token (a consent) has no grant: nothing more is counted.
    */
   String grantLimit( EmbedTokens.Claims c, String kind ) {
-    return null;
+    return access.limit( c, kind );
   }
 
-  void grantDone( EmbedTokens.Claims c ) {
+  /** After a call {@link #grantLimit} let through as {@code kind}: hands back what it holds (only a render turn). */
+  void grantDone( EmbedTokens.Claims c, String kind ) {
+    access.done( c, kind );
   }
 
   /** Runs an interactive call under the embedding's and the grant's limits, as the token's user. */
@@ -756,7 +848,7 @@ public class EmbedResource {
       LOG.warn( "Studio Dashboards: an embedded view call failed: " + e.getClass().getSimpleName() );
       return fail( 500, c, kind + ": " + e.getClass().getSimpleName() );
     } finally {
-      grantDone( c );
+      grantDone( c, kind );
       state.liveDone( c.sid );
     }
   }
@@ -858,7 +950,7 @@ public class EmbedResource {
   }
 
   private Reply dashboardWithParams( EmbedTokens.Claims c, JsonNode asked ) {
-    String busy = state.startRender( c.sub, c.sid );
+    String busy = c.gid == null ? state.startRender( c.sub, c.sid ) : grantLimit( c, "render" );
     if ( busy != null ) {
       audit( "throttled", c.sub, c, c.origin, busy );
       return fail( 429, c, "dashboard: " + busy );
@@ -870,7 +962,11 @@ public class EmbedResource {
         return new Reply( 200, "application/pdf", pdf ).header( "Content-Disposition", "inline; filename=\"dashboard.pdf\"" );
       } );
     } finally {
-      state.done( c.sub );
+      if ( c.gid == null ) {
+        state.done( c.sub );
+      } else {
+        grantDone( c, "render" );
+      }
     }
   }
 
@@ -905,17 +1001,25 @@ public class EmbedResource {
       return fail( 401, c, "no signing key" );
     }
     long now = clock.getAsLong();
-    long exp = Math.min( now + Math.min( p.minutes(), MAX_MINUTES ) * 60_000L, c.auth + cap() );
+    long capMs = cap();
+    if ( c.gid != null ) {
+      try {
+        capMs = Math.min( capMs, access.grant( c ).maxHours() * 3_600_000L );
+      } catch ( EmbedTokens.Refused e ) {
+        audit( "refused", c.sub, c, c.origin, e.reason );
+        return Reply.error( 401, REFUSED );
+      }
+    }
+    long exp = Math.min( now + Math.min( p.minutes(), MAX_MINUTES ) * 60_000L, c.auth + capMs );
     if ( exp - now < EmbedTokens.SKEW_MS ) {
       audit( "refused", c.sub, c, c.origin, "past the absolute limit" );
       return fail( 401, c, "past the absolute limit" );
     }
-    if ( !state.live( c.sub, c.sid, exp ) ) {
+    if ( !access.live( c, exp ) ) {
       audit( "refused", c.sub, c, c.origin, "too many live embeddings" );
       return fail( 429, c, "too many live embeddings" );
     }
-    EmbedTokens.Claims v = new EmbedTokens.Claims( ring.current.kid, EmbedTokens.VIEW, c.sub, c.path, c.fileId, c.origin, now, exp,
-      EmbedTokens.newId(), c.sid, c.auth );
+    EmbedTokens.Claims v = c.next( ring.current.kid, EmbedTokens.VIEW, now, exp, EmbedTokens.newId() );
     audit( event, c.sub, v, c.origin, null );
     Map<String, Object> out = new LinkedHashMap<>();
     out.put( "token", EmbedTokens.sign( ring.current, v ) );
@@ -925,38 +1029,9 @@ public class EmbedResource {
     return Reply.json( 200, out );
   }
 
-  /** Every check of a token-carrying request; the claims, or why not (for the audit log only). */
+  /** Every check of a token-carrying request (CWBA-819: {@link EmbedAccess#check}); the claims, or why not (audit only). */
   EmbedTokens.Claims check( String token, String typ, String parent, String origin, String site ) throws EmbedTokens.Refused {
-    if ( p.minutes() <= 0 ) {
-      throw new EmbedTokens.Refused( "embedding is off" );
-    }
-    String own = p.serverOrigin();
-    if ( own == null || origin == null || !own.equalsIgnoreCase( origin.trim() ) ) {
-      throw new EmbedTokens.Refused( "not from this server's own embed page" );
-    }
-    if ( site != null && !site.isBlank() && !"same-origin".equalsIgnoreCase( site.trim() ) ) {
-      throw new EmbedTokens.Refused( "not a same-origin request" );
-    }
-    EmbedTokens.Claims c = EmbedTokens.verify( token, typ, keys.ring(), clock.getAsLong(), cap() );
-    if ( parent == null || !c.origin.equals( parent.trim().toLowerCase( Locale.ROOT ) ) ) {
-      throw new EmbedTokens.Refused( "framed by another site" );
-    }
-    if ( !p.origins().contains( c.origin ) ) {
-      throw new EmbedTokens.Refused( "site no longer listed" );
-    }
-    if ( !allowedFor( c.fileId ).contains( c.origin ) ) {
-      throw new EmbedTokens.Refused( "site not allowed for this dashboard" );
-    }
-    if ( state.revoked( c.sub, c.auth ) ) {
-      throw new EmbedTokens.Refused( "revoked" );
-    }
-    if ( !p.enabled( c.sub ) ) {
-      throw new EmbedTokens.Refused( "user disabled or gone" );
-    }
-    if ( !p.canRead( c.sub, c.path, c.fileId ) ) {
-      throw new EmbedTokens.Refused( "dashboard moved, replaced or no longer shared" );
-    }
-    return c;
+    return access.check( token, typ, parent, origin, site );
   }
 
   private Reply refused( EmbedTokens.Refused e, String token ) {
@@ -976,8 +1051,9 @@ public class EmbedResource {
     return parsed.size() == 1 && p.origins().contains( parsed.get( 0 ) ) ? parsed.get( 0 ) : null;
   }
 
-  private static void audit( String event, String user, EmbedTokens.Claims c, String origin, String reason ) {
-    AUDIT.info( "embed " + event + " user=" + user + ( c == null ? "" : " jti=" + c.jtiPrefix() + " path=" + c.path ) + " origin=" + origin
+  static void audit( String event, String user, EmbedTokens.Claims c, String origin, String reason ) {
+    AUDIT.info( "embed " + event + " user=" + user + ( c == null ? "" : " jti=" + c.jtiPrefix() + " path=" + c.path )
+      + ( c == null || c.gid == null ? "" : " grant=" + c.gid + " key=" + c.akid ) + " origin=" + origin
       + ( reason == null ? "" : " reason=\"" + reason + "\"" ) );
   }
 
@@ -1170,6 +1246,66 @@ public class EmbedResource {
         RepositoryFile f = repo.getFileById( fileId );
         return f == null || f.isFolder() ? null : f.getPath();
       } catch ( RuntimeException e ) {
+        return null;
+      }
+    }
+
+    @Override
+    public String pathAs( String user, String fileId ) {
+      try {
+        return SecurityHelper.getInstance().runAsUser( user, () -> pathOf( fileId ) );
+      } catch ( Exception e ) {
+        return null;
+      }
+    }
+
+    @Override
+    public boolean serviceIdentity( String user ) {
+      java.util.Collection<String> roles = roles( user );
+      return roles != null && roles.contains( serviceRole() );
+    }
+
+    @Override
+    public boolean privileged( String user ) {
+      java.util.Collection<String> roles = roles( user );
+      if ( roles == null ) {
+        return true;
+      }
+      String adminRole = PentahoSystem.get( String.class, "singleTenantAdminAuthorityName", null );
+      if ( roles.contains( adminRole == null ? "Administrator" : adminRole ) ) {
+        return true;
+      }
+      try {
+        return SecurityHelper.getInstance().runAsUser( user, () -> {
+          org.pentaho.platform.api.engine.IAuthorizationPolicy policy = PentahoSystem.get( org.pentaho.platform.api.engine.IAuthorizationPolicy.class );
+          return policy == null || policy.isAllowed( "org.pentaho.security.administerSecurity" )
+            || policy.isAllowed( "org.pentaho.security.publish" );
+        } );
+      } catch ( Exception e ) {
+        return true;
+      }
+    }
+
+    /** The role that marks a service identity: the platform's {@code service-identity-role} (pentaho.xml), or "Service Identity". */
+    static String serviceRole() {
+      String r = PentahoSystem.getSystemSetting( "service-identity-role", "Service Identity" );
+      return r == null || r.isBlank() ? "Service Identity" : r.trim();
+    }
+
+    /** The user's roles, or null when they can't be read. */
+    private static java.util.Collection<String> roles( String user ) {
+      try {
+        return SecurityHelper.getInstance().runAsSystem( () -> {
+          org.springframework.security.core.userdetails.UserDetailsService users =
+            PentahoSystem.get( org.springframework.security.core.userdetails.UserDetailsService.class );
+          if ( users == null ) {
+            return null;
+          }
+          java.util.List<String> out = new java.util.ArrayList<>();
+          users.loadUserByUsername( user ).getAuthorities().forEach( a -> out.add( a.getAuthority() ) );
+          return out;
+        } );
+      } catch ( Exception e ) {
         return null;
       }
     }

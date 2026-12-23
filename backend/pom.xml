@@ -42,6 +42,8 @@
   <dependencies>
     <dependency><groupId>pentaho.sys</groupId><artifactId>pentaho-platform-api</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/pentaho-platform-api-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>pentaho-platform-core</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/pentaho-platform-core-${pentaho.version}.jar</systemPath></dependency>
+    <!-- CWBA-819: embed/issue reads the caller's address and whether it came over HTTPS; Tomcat provides it -->
+    <dependency><groupId>jakarta.servlet</groupId><artifactId>jakarta.servlet-api</artifactId><version>6.0.0</version><scope>provided</scope></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jakarta.ws.rs-api</artifactId><version>3.1.0</version><scope>system</scope><systemPath>${pentaho.lib}/jakarta.ws.rs-api-3.1.0.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version><scope>system</scope><systemPath>${pentaho.lib}/jackson-databind-${jackson.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jackson-core</artifactId><version>${jackson.version}</version><scope>system</scope><systemPath>${pentaho.lib}/jackson-core-${jackson.version}.jar</systemPath></dependency>

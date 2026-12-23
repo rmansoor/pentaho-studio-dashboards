@@ -130,6 +130,55 @@ final class EmbedState {
 
   // ---- issuing
 
+  private final Map<String, Deque<Long>> windows = new HashMap<>();
+  private final Map<String, Object[]> keyUse = new HashMap<>();
+
+  /** CWBA-819: an API key was used now, from this address (kept in memory: shown since the server started). */
+  synchronized void used( String keyId, String ip ) {
+    if ( keyUse.size() > 10_000 ) {
+      keyUse.clear();
+    }
+    keyUse.put( keyId, new Object[] { clock.getAsLong(), ip } );
+  }
+
+  /** When and from where the key was last used since the server started: {time, ip}, or null. */
+  synchronized Object[] lastUse( String keyId ) {
+    return keyUse.get( keyId );
+  }
+
+  /**
+   * CWBA-819: counts one more event under {@code key} (an API key's issues, a source address's failures, a grant's
+   * requests); false when there were already {@code max} in the last {@code windowMs}.
+   */
+  synchronized boolean count( String key, int max, long windowMs ) {
+    long now = clock.getAsLong();
+    if ( windows.size() > 10_000 ) {
+      windows.values().removeIf( d -> d.isEmpty() || d.peekLast() <= now - 3_600_000L );
+    }
+    Deque<Long> d = windows.computeIfAbsent( key, k -> new ArrayDeque<>() );
+    while ( !d.isEmpty() && d.peekFirst() <= now - windowMs ) {
+      d.removeFirst();
+    }
+    if ( d.size() >= max ) {
+      return false;
+    }
+    d.addLast( now );
+    return true;
+  }
+
+  /** Whether {@code key} already has {@code max} events in the last {@code windowMs}, without counting one. */
+  synchronized boolean full( String key, int max, long windowMs ) {
+    long now = clock.getAsLong();
+    Deque<Long> d = windows.get( key );
+    if ( d == null ) {
+      return false;
+    }
+    while ( !d.isEmpty() && d.peekFirst() <= now - windowMs ) {
+      d.removeFirst();
+    }
+    return d.size() >= max;
+  }
+
   /** Counts one more token issued to the user; false when they've had their hour's share. */
   synchronized boolean mint( String user ) {
     long now = clock.getAsLong();
@@ -152,10 +201,15 @@ final class EmbedState {
 
   /** Starts or extends an embedding; false when the user already has as many alive as allowed. */
   synchronized boolean live( String user, String sid, long until ) {
+    return live( user, sid, until, limits.livePerUser );
+  }
+
+  /** CWBA-819: the same for any key ("grant:<gid>") with its own limit. */
+  synchronized boolean live( String key, String sid, long until, int max ) {
     long now = clock.getAsLong();
-    Map<String, Long> m = live.computeIfAbsent( user, k -> new HashMap<>() );
+    Map<String, Long> m = live.computeIfAbsent( key, k -> new HashMap<>() );
     m.values().removeIf( t -> t <= now );
-    if ( !m.containsKey( sid ) && m.size() >= limits.livePerUser ) {
+    if ( !m.containsKey( sid ) && m.size() >= max ) {
       return false;
     }
     m.merge( sid, until, Math::max );
@@ -245,6 +299,11 @@ final class EmbedState {
 
   /** Takes a render turn: null when allowed (release it with {@link #done}), else why not. */
   synchronized String startRender( String user, String sid ) {
+    return startRender( user, sid, limits.rendersAtOnce );
+  }
+
+  /** CWBA-819: the same with its own "at once" limit, for a grant ("grant:<gid>"). */
+  synchronized String startRender( String user, String sid, int atOnce ) {
     long now = clock.getAsLong();
     Deque<Long> d = renders.computeIfAbsent( sid, k -> new ArrayDeque<>() );
     while ( !d.isEmpty() && d.peekFirst() <= now - 60_000L ) {
@@ -254,7 +313,7 @@ final class EmbedState {
       return "per minute";
     }
     int busy = rendering.getOrDefault( user, 0 );
-    if ( busy >= limits.rendersAtOnce ) {
+    if ( busy >= atOnce ) {
       return "at once";
     }
     d.addLast( now );
