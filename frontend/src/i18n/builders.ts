@@ -170,6 +170,8 @@ export const en = {
     valuesPlaceholder: 'Values, comma-separated',
   },
   chart: {
+    mapCountry: 'Country',
+    mapCountryPick: 'Choose a country',
     sortAZ: 'Sort A → Z',
     sortZA: 'Sort Z → A',
     clearSort: 'Clear sort',
