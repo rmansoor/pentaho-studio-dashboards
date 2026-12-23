@@ -6,14 +6,18 @@ import com.lowagie.text.pdf.PdfDictionary;
 import com.lowagie.text.pdf.PdfName;
 import com.lowagie.text.pdf.PdfReader;
 import org.junit.jupiter.api.Test;
+import org.pentaho.studio.render.ChartImages;
 import org.pentaho.studio.render.StudioParams;
+import org.pentaho.studio.render.TableData;
 import org.pentaho.studio.util.Json;
 
 import javax.imageio.ImageIO;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -126,5 +130,40 @@ class BrandThemesTest {
     r.pdf( dash, StudioParams.none(), out );
     PdfDictionary plain = new PdfReader( out.toByteArray() ).getPageN( 1 ).getAsDict( PdfName.RESOURCES );
     assertNull( plain.getAsDict( PdfName.XOBJECT ) );
+  }
+
+  /** CWBA-796: the dashboard's charts in the PDF take the brand theme's chart colours, unless the dashboard picks a palette. */
+  @Test
+  void chartsInThePdfTakeTheBrandThemesChartColours() throws Exception {
+    ArrayNode themes = clean( "[" + theme( ",\"chart\":[\"#C71585\",\"#00ced1\"]" ) + "]" );
+    List<Color> brand = List.of( new Color( 0xC7, 0x15, 0x85 ), new Color( 0x00, 0xCE, 0xD1 ) );
+    assertEquals( brand, BrandThemes.forPdf( "acme", themes ).chart() );
+    assertEquals( List.of(), BrandThemes.forPdf( "dark", themes ).chart() );
+
+    List<TableData> drawn = new ArrayList<>();
+    DashboardRenderer r = new DashboardRenderer( ( file, params ) -> {
+      TableData t = new TableData();
+      t.view = "column";
+      t.labelColumns = 1;
+      t.headers.addAll( List.of( "Region", "Sales" ) );
+      t.numeric.addAll( List.of( false, true ) );
+      t.addRow( TableData.RowKind.DATA, List.of( "East", "50" ), new ArrayList<>( List.of( "East", 50d ) ) );
+      t.addRow( TableData.RowKind.DATA, List.of( "West", "80" ), new ArrayList<>( List.of( "West", 80d ) ) );
+      drawn.add( t );
+      return t;
+    }, path -> Json.parse( "{\"kind\":\"analysis\",\"view\":\"column\",\"measures\":[]}" ) );
+    r.brandThemes = () -> themes;
+    for ( String palette : List.of( "", ",\"palette\":\"colorblind\"" ) ) {
+      JsonNode dash = Json.parse( "{\"kind\":\"dashboard\",\"version\":2,\"title\":\"Branded\",\"theme\":\"acme\",\"rowHeight\":40,\"parameters\":[]" + palette + ","
+        + "\"pages\":[{\"id\":\"p1\",\"title\":\"Page 1\",\"layouts\":{\"lg\":[{\"i\":\"c\",\"x\":0,\"y\":0,\"w\":12,\"h\":6}]}}],"
+        + "\"widgets\":[{\"id\":\"c\",\"type\":\"analysis\",\"title\":\"Sales\",\"path\":\"/public/Sales.xanalyzer\"}]}" );
+      r.pdf( dash, StudioParams.none(), new ByteArrayOutputStream() );
+    }
+    assertEquals( 2, drawn.size() );
+    assertEquals( brand, drawn.get( 0 ).colors );
+    // the chart is drawn in them
+    assertEquals( brand.get( 0 ), ChartImages.chart( drawn.get( 0 ) ).getCategoryPlot().getRenderer().getSeriesPaint( 0 ) );
+    // a palette the dashboard picks wins: Okabe–Ito
+    assertEquals( new Color( 0x0072B2 ), drawn.get( 1 ).colors.get( 0 ) );
   }
 }

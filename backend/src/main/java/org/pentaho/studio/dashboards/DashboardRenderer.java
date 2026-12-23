@@ -405,6 +405,8 @@ public class DashboardRenderer {
             }
             try {
               TableData t = "report".equals( inlineKind ) ? InlineWidgets.table( w, params, reports ) : InlineWidgets.modelChart( w, params, reports );
+              t.colors = seriesColors( dash );
+              t.extras = WidgetExtras.chart( w, dash, params );
               drawInline( cell, t, width, height, soft );
             } catch ( InlineWidgets.Refused e ) {
               cell.addElement( PdfText.paragraph( e.getMessage(), soft ) );
@@ -455,7 +457,13 @@ public class DashboardRenderer {
           if ( dataAsOf == null ) {
             dataAsOf = new Date();
           }
-          TableData t = tables.run( file, params );
+          // the widget's data bars and trend column, and its chart's forecast, references and events (CWBA-795)
+          TableData t = tables.run( "analysis".equals( type ) ? WidgetExtras.withBars( file, w ) : file, params );
+          t.colors = seriesColors( dash );
+          if ( "analysis".equals( type ) ) {
+            WidgetExtras.trend( t, w );
+            t.extras = WidgetExtras.chart( w, dash, params );
+          }
           if ( notice != null ) {
             cell.addElement( PdfText.paragraph( notice, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 8, Font.NORMAL, TableRenderer.INK ) ) );
             oldRows.add( name( w, file ) );
@@ -633,6 +641,21 @@ public class DashboardRenderer {
   }
 
   /** The chart type the widget shows: its own override, else the document's. */
+  /** Okabe–Ito, as PALETTES.colorblind in chart.ts (CWBA-167). */
+  static final List<Color> COLORBLIND = List.of( new Color( 0x0072B2 ), new Color( 0xE69F00 ), new Color( 0x009E73 ), new Color( 0xCC79A7 ),
+    new Color( 0x56B4E9 ), new Color( 0xD55E00 ), new Color( 0xF0E442 ), new Color( 0x000000 ) );
+
+  /**
+   * The series colours of the dashboard's charts, as on screen: the palette the dashboard picks (CWBA-167), else its
+   * brand theme's chart colours (CWBA-796); null for each chart's usual ones.
+   */
+  List<Color> seriesColors( JsonNode dash ) {
+    if ( "colorblind".equals( Json.text( dash, "palette", "" ) ) ) {
+      return COLORBLIND;
+    }
+    return theme.chart() == null || theme.chart().isEmpty() ? null : theme.chart();
+  }
+
   private static String override( JsonNode w, TableData t ) {
     String o = Json.text( w, "viewOverride", null );
     return o != null ? o : t.view;
