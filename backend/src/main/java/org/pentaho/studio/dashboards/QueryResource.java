@@ -136,6 +136,8 @@ public class QueryResource {
       preview = Preview.identity( Json.text( in, "previewRole", "" ), Json.text( in, "previewPath", "" ), Preview.PLATFORM );
     } catch ( Preview.Refused e ) {
       return Json.error( e.status, e.getMessage() );
+    } catch ( RuntimeException e ) {
+      preview = null; // the batch answers a body it can't read
     }
     IPentahoSession session = preview != null ? preview.session : PentahoSessionHolder.getSession();
     SecurityContext security = preview != null ? preview.security : SecurityContextHolder.getContext();

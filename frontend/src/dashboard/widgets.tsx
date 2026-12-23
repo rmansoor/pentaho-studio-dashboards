@@ -11,6 +11,8 @@ import type { AnalysisSpec, DashboardSpec, DashboardWidget, KpiConfig, MetaQuery
 import type { PivotHeaderCell } from '@studio/common/lib/pivot';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { useReportFreshness } from './freshness';
+import { usePreview } from './preview';
+import { recordUsage } from './usage';
 import { cachedAtOf } from './batch';
 import { clickValue, dateBoundLevels, memberValue, interpolate, olapFiltersFor, reportFiltersFor, valueText, type ParamState } from './params';
 import { MAX_SELECTED, selectionValue, toggleValue } from './select';
@@ -169,6 +171,9 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   const linked$ = useLinkOpener(spec?.title, params);
   // drill path (CWBA-146): for this session only, never saved
   const [steps, setSteps] = useState<DrillStep[]>([]);
+  useEffect(() => {
+    if (steps.length) recordUsage({ type: 'action', widget: widget.id, action: 'drill' }); // CWBA-164
+  }, [steps.length, widget.id]);
   const drilled = useMemo(() => (file.data && steps.length ? applyDrill(file.data, steps) : file.data), [file.data, steps]);
   // a widget showing its time hierarchy counts only the window's periods inside each shown one (CWBA-147)
   const periodId = time ? `p-${time.parameter}` : null;
@@ -188,6 +193,9 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   const cmp = useAnalysisResult(shownCmp, meta.data, compareExtra ?? undefined, membersReady && !!compareExtra, runCmp, runKey);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [details, setDetails] = useState<{ source: DetailSource; title: string; note?: string } | null>(null);
+  useEffect(() => {
+    if (details) recordUsage({ type: 'action', widget: widget.id, action: 'details' }); // CWBA-164
+  }, [details, widget.id]);
   const pointer = useRef({ x: 0, y: 0 });
   useRefetchOn(refreshKey, res.refetch);
   useRefetchOn(refreshKey, compareExtra ? cmp.refetch : noop);
@@ -407,6 +415,9 @@ export function ReportWidget({ widget: own, params, setParam, refreshKey, time, 
   useEffect(() => setPage(0), [res.data]);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [details, setDetails] = useState<{ spec: ReportSpec; title: string; note?: string } | null>(null);
+  useEffect(() => {
+    if (details) recordUsage({ type: 'action', widget: widget.id, action: 'details' }); // CWBA-164
+  }, [details, widget.id]);
   useRefetchOn(refreshKey, res.refetch);
   useReportFreshness(widget.id, res.updatedAt, cachedAtOf(res.data));
   if (!hasData(widget)) return <Centered>{t('widget.chooseReport')}</Centered>;
@@ -513,7 +524,13 @@ export function TextWidget({ widget, params }: WidgetProps) {
   );
 }
 
-export function EmbedWidget({ widget, params, refreshKey }: WidgetProps) {
+export function EmbedWidget(props: WidgetProps) {
+  // a preview as role (CWBA-164) can't load a page as the role: it would load as the administrator
+  if (usePreview()) return <Centered><span className="max-w-sm text-center">{t('widget.previewHidden')}</span></Centered>;
+  return <EmbedContent {...props} />;
+}
+
+function EmbedContent({ widget, params, refreshKey }: WidgetProps) {
   const hosts = useEmbedHosts();
   // dashboard filters passed to repository content (CWBA-200); matching by label needs the report's own choices
   const needsDefinition = hasParameterDefinition(widget.path) && (widget.contentParams ?? []).some((m) => (m.send ?? 'match') === 'match');

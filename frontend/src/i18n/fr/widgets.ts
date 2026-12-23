@@ -23,6 +23,7 @@ export const widgets: Shape<typeof en> = {
     chooseAnalysis: 'Choisissez une analyse enregistrée dans les paramètres de ce widget.',
     chooseReport: 'Choisissez un rapport enregistré dans les paramètres de ce widget.',
     chooseContent: 'Choisissez un contenu du référentiel ou une adresse web dans les paramètres de ce widget.',
+    previewHidden: "Ce contenu n’est pas affiché dans un aperçu en tant que rôle : il se chargerait en votre nom, pas en celui du rôle.",
     configureFilter: 'Configurez ce filtre dans ses paramètres.',
     tooMany: 'Cela sélectionne {count} points. Sélectionnez-en au plus {max} à la fois, ou une plage de périodes.',
     clearFilterOn: 'Retirer le filtre sur {member}',
