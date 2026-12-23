@@ -29,6 +29,7 @@ public class DashboardBackgroundAction implements IStreamingAction, IStreamProce
   private OutputStream out;
   private Map<String, Object> varArgs = new HashMap<>();
   private boolean ok;
+  private String failureReason;
 
   @Override
   public void setInputStream( InputStream inputStream ) {
@@ -59,6 +60,31 @@ public class DashboardBackgroundAction implements IStreamingAction, IStreamProce
       throw new IllegalStateException( "No output stream was provided to the Studio Dashboards action" );
     }
     JsonNode f = Json.parse( new String( in.readAllBytes(), StandardCharsets.UTF_8 ) );
+    // a smart alert (CWBA-158): sends only when something is unusual, only to the owner
+    if ( SmartAlert.present( varArgs ) ) {
+      SmartAlert.Config alert;
+      try {
+        alert = SmartAlert.parse( varArgs );
+      } catch ( SmartAlert.Refused e ) {
+        AlertRunner.suppress( varArgs );
+        failureReason = e.getMessage();
+        throw new IllegalArgumentException( e.getMessage() );
+      }
+      AlertRunner.Result r = AlertRunner.run( alert, f, varArgs, AlertRunner.PLATFORM, AlertState.server(), SmartAlert.Sources.PLATFORM, () -> {
+        DashboardRenderer d = new DashboardRenderer();
+        d.today = ScheduleClock.today( varArgs );
+        return d;
+      }, ScheduleClock.today( varArgs ) );
+      if ( r.failure != null ) {
+        failureReason = r.failure;
+        LOG.warn( "Studio Dashboards: the alert on '" + Json.text( f, "title", "dashboard" ) + "' didn't run: " + r.failure );
+        throw new IllegalStateException( r.failure );
+      }
+      AlertRunner.write( r.pdf, out );
+      out.flush();
+      ok = true;
+      return;
+    }
     DashboardRenderer renderer = new DashboardRenderer();
     renderer.today = ScheduleClock.today( varArgs );
     renderer.pdf( f, StudioParams.parse( varArgs.get( StudioParams.JOB_PARAM ) ), out );
@@ -85,5 +111,10 @@ public class DashboardBackgroundAction implements IStreamingAction, IStreamProce
   @Override
   public boolean isExecutionSuccessful() {
     return ok;
+  }
+
+  /** Why the run failed, in plain words for the schedule's owner (CWBA-504); the scheduler finds it by its name. */
+  public String getFailureReason() {
+    return ok ? null : failureReason;
   }
 }

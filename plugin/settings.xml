@@ -81,4 +81,26 @@
   <pdf-chart-timeout-seconds>10</pdf-chart-timeout-seconds>
   <pdf-chart-max-instructions>2000000000</pdf-chart-max-instructions>
   <pdf-chart-max-cells>50000</pdf-chart-max-cells>
+  <!--
+    Smart alerts (CWBA-158): a user's own schedule of a dashboard that sends only when a chart's latest period is
+    unusual (or a KPI tile crosses a number), only to that user, with values as that user can see them.
+      alert-threshold-low / -medium / -high   robust z score a value must reach at each sensitivity
+      alert-min-history       earlier periods a series needs before it can be judged
+      alert-recent-periods    periods the baseline uses when there aren't enough earlier seasons
+      alert-min-seasons       earlier seasons (same week or month in earlier years) needed for a seasonal baseline
+      alert-flat-change       for a flat history: the change (a fraction, 0.5 = 50%) that counts as unusual
+      alert-max-per-user      alert schedules a user may have; those beyond it don't run
+      alert-evaluations-per-hour   alert runs per user per hour, Test runs included
+      alert-previews-per-hour      Test runs per user per hour
+  -->
+  <alert-threshold-low>5</alert-threshold-low>
+  <alert-threshold-medium>3.5</alert-threshold-medium>
+  <alert-threshold-high>2.5</alert-threshold-high>
+  <alert-min-history>8</alert-min-history>
+  <alert-recent-periods>12</alert-recent-periods>
+  <alert-min-seasons>3</alert-min-seasons>
+  <alert-flat-change>0.5</alert-flat-change>
+  <alert-max-per-user>20</alert-max-per-user>
+  <alert-evaluations-per-hour>60</alert-evaluations-per-hour>
+  <alert-previews-per-hour>20</alert-previews-per-hour>
 </settings>
