@@ -1,6 +1,8 @@
 package org.pentaho.studio.dashboards;
 
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.core.MediaType;
@@ -8,6 +10,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
+import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.util.Json;
 import org.springframework.security.core.context.SecurityContext;
@@ -23,6 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <p>Each query runs in the caller's Pentaho session and Spring Security context, through the owning plugin's own
  * query code, so catalog permissions, Mondrian roles and report-model security apply unchanged.</p>
+ *
+ * <p>Results are kept in the {@link ResultCache} (CWBA-161), per user and roles; administrators can see and clear it
+ * at {@code GET/DELETE .../api/query/cache}.</p>
  */
 @Path( "/studio-dashboards/api/query" )
 public class QueryResource {
@@ -64,12 +70,53 @@ public class QueryResource {
     return p;
   }
 
+  /** settings.xml: {@code result-cache-seconds} (300; 0 = off), {@code result-cache-megabytes} (64), {@code result-cache-entry-kilobytes} (2048), {@code result-cache-scope} (user | session). */
+  static final String TTL_SETTING = "result-cache-seconds";
+  static final String SIZE_SETTING = "result-cache-megabytes";
+  static final String ENTRY_SETTING = "result-cache-entry-kilobytes";
+  static final String SCOPE_SETTING = "result-cache-scope";
+
+  static long longSetting( String name, long dflt ) {
+    try {
+      long v = Long.parseLong( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, name, "" ).trim() );
+      return v >= 0 ? v : dflt;
+    } catch ( RuntimeException e ) {
+      return dflt;
+    }
+  }
+
+  static ResultCache.Settings cacheSettings() {
+    return new ResultCache.Settings( longSetting( TTL_SETTING, 300 ) * 1000L, longSetting( SIZE_SETTING, 64 ) << 20,
+      longSetting( ENTRY_SETTING, 2048 ) << 10 );
+  }
+
+  private static volatile ResultCache cache;
+  private static volatile boolean cachePerSession;
+
+  /** The plugin's result cache; made again when result-cache-scope changes, so entries of the other scope go. */
+  static ResultCache cache() {
+    boolean perSession = "session".equalsIgnoreCase( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, SCOPE_SETTING, "user" ).trim() );
+    ResultCache c = cache;
+    if ( c == null || perSession != cachePerSession ) {
+      synchronized ( QueryResource.class ) {
+        c = cache;
+        if ( c == null || perSession != cachePerSession ) {
+          c = new ResultCache( new PlatformSources( perSession ), QueryResource::cacheSettings, System::currentTimeMillis );
+          cachePerSession = perSession;
+          cache = c;
+        }
+      }
+    }
+    return c;
+  }
+
   /** Stops the worker threads when the plugin unloads. */
   static synchronized void shutdown() {
     if ( pool != null ) {
       pool.shutdownNow();
       pool = null;
     }
+    cache = null;
   }
 
   @POST
@@ -83,6 +130,7 @@ public class QueryResource {
     }
     IPentahoSession session = PentahoSessionHolder.getSession();
     SecurityContext security = SecurityContextHolder.getContext();
+    ResultCache results = cache();
     StreamingOutput stream = out -> batch.run( pool(), PluginQueries::run, task -> () -> {
       // pool threads are ours: set the caller's context for this task, and clear it after
       PentahoSessionHolder.setSession( session );
@@ -93,7 +141,30 @@ public class QueryResource {
         PentahoSessionHolder.removeSession();
         SecurityContextHolder.clearContext();
       }
-    }, out, LIMITS );
+    }, out, LIMITS, results );
     return Response.ok( stream, "application/x-ndjson" ).header( "Cache-Control", "no-store" ).header( "X-Accel-Buffering", "no" ).build();
+  }
+
+  /** The result cache's size and hit counts: {@code {entries, bytes, hits, misses, seconds}}. Administrators only. */
+  @GET
+  @Path( "/cache" )
+  public Response cacheStats() {
+    if ( !LoadTimeQueries.isAdmin() ) {
+      return Json.error( 403, "Only administrators can see the result cache" );
+    }
+    java.util.Map<String, Object> m = new java.util.LinkedHashMap<>( cache().stats() );
+    m.put( "seconds", cacheSettings().ttlMs / 1000 );
+    return Json.ok( m );
+  }
+
+  /** Empties the result cache, so every widget runs its query again. Administrators only. */
+  @DELETE
+  @Path( "/cache" )
+  public Response clearCache() {
+    if ( !LoadTimeQueries.isAdmin() ) {
+      return Json.error( 403, "Only administrators can clear the result cache" );
+    }
+    cache().clear();
+    return Response.noContent().build();
   }
 }
