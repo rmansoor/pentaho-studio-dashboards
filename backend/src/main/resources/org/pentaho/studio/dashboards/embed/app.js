@@ -12,6 +12,10 @@
  * analysis by clicking a row label. Every value and drill step is checked again on the server. The PDF stays one
  * click away.
  *
+ * CWBA-837: a chart widget comes with its chart, drawn on the server from the same rows with the shared chart code,
+ * and is shown as an image (an SVG in an <img> runs nothing); its rows stay one click away for reading and drilling.
+ * A filter that depends on others asks for its values with theirs, and the server narrows the list.
+ *
  * Messages to the parent, always to the site the token was issued for:
  *   {type:'helix-embed-ready'}            (to any parent: it carries nothing; the host answers with the launch token)
  *   {type:'helix-embed-started', nonce}   the token was accepted
@@ -43,6 +47,8 @@
     pdf: 'PDF',
     more: 'More values exist; search to narrow the list.',
     page: 'Page',
+    chart: 'Chart: ',
+    showData: 'Show the data',
   };
 
   function start(win, doc, fetchFn) {
@@ -156,7 +162,7 @@
           if (!r.ok) return load(); // a server without the interactive view: the PDF
           return r.json().then(function (layout) {
             if (!layout || !Array.isArray(layout.pages)) return load();
-            live = { layout: layout, params: {}, drill: {}, cells: {}, page: 0 };
+            live = { layout: layout, params: {}, drill: {}, cells: {}, page: 0, fillers: {}, charts: {} };
             (layout.parameters || []).forEach(function (p) {
               live.params[p.name] = (p.defaults || []).slice();
             });
@@ -248,6 +254,10 @@
           for (var i = 0; i < count; i++) {
             var input = el('input');
             if (i === 0) input.id = id;
+            if (p.range && input.type !== 'date') {
+              input.min = String(p.range.min);
+              input.max = String(p.range.max);
+            }
             else input.setAttribute('aria-label', (p.label || p.name) + ' 2');
             input.type = p.type === 'number' || p.type === 'scenario' ? 'number' : 'date';
             input.value = now[i] ? String(now[i].u).replace(/^n:/, '') : '';
@@ -279,7 +289,15 @@
           select.multiple = true;
           var note = el('p', 'more');
           var fill = function () {
-            post('values', state.token, { param: p.name, search: search.value || '' })
+            var ask = { param: p.name, search: search.value || '' };
+            var deps = p.dependsOn || [];
+            if (deps.length) {
+              ask.parents = {};
+              deps.forEach(function (d) {
+                ask.parents[d] = live.params[d] || [];
+              });
+            }
+            post('values', state.token, ask)
               .then(function (r) {
                 if (r.status === 401) return end();
                 if (!r.ok) return;
@@ -289,6 +307,16 @@
                     chosen[v.u] = true;
                   });
                   select.replaceChildren();
+                  // a choice the narrowed list no longer offers is dropped (pruneSelection in cascade.ts)
+                  var offered = {};
+                  (j.values || []).forEach(function (v) {
+                    offered[v.u] = true;
+                  });
+                  if (!search.value) {
+                    live.params[p.name] = (live.params[p.name] || []).filter(function (v) {
+                      return offered[v.u];
+                    });
+                  }
                   (j.values || []).forEach(function (v) {
                     var o = el('option', null, v.c);
                     o.value = v.u;
@@ -301,6 +329,7 @@
               .catch(function () {});
           };
           search.addEventListener('change', fill);
+          live.fillers[p.name] = fill;
           select.addEventListener('change', function () {
             live.params[p.name] = Array.prototype.filter
               .call(select.options, function (o) {
@@ -309,6 +338,10 @@
               .map(function (o) {
                 return { u: o.value, c: o.textContent };
               });
+            // the filters that depend on this one ask again for their values
+            params.forEach(function (q) {
+              if ((q.dependsOn || []).indexOf(p.name) >= 0 && live.fillers[q.name]) live.fillers[q.name]();
+            });
           });
           box.append(search, select, note);
           fill();
@@ -426,7 +459,20 @@
       table.append(tbody);
       var scroll = el('div', 'scroll');
       scroll.append(table);
-      parts.push(scroll);
+      if (live.charts[id]) win.URL.revokeObjectURL(live.charts[id]);
+      delete live.charts[id];
+      if (typeof answer.chart === 'string' && answer.chart.indexOf('<svg') === 0) {
+        live.charts[id] = win.URL.createObjectURL(new Blob([answer.chart], { type: 'image/svg+xml' }));
+        var img = el('img', 'chart');
+        img.src = live.charts[id];
+        img.alt = TEXT.chart + (cell.widget.title || '');
+        parts.push(img);
+        var data = el('details', 'data');
+        data.append(el('summary', null, TEXT.showData), scroll);
+        parts.push(data);
+      } else {
+        parts.push(scroll);
+      }
       if (t.truncated || t.notice) parts.push(el('p', 'more', t.notice || ''));
       cell.body.replaceChildren.apply(cell.body, parts);
     }
