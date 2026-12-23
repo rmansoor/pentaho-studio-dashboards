@@ -5,6 +5,7 @@ import { CONTEXT, getJson, send } from '@studio/common/lib/api';
 import { Button, Modal, toast } from '@studio/common/components/ui';
 import { dashboardTexts as t } from '../i18n/dashboard';
 import { EmbedSitesAdmin } from './EmbedSitesAdmin';
+import { EmbedGrantsAdmin } from './EmbedGrantsAdmin';
 
 /** CWBA-715: whether sites on other domains may show this server's dashboards, as the signed-in user sees it. */
 export interface EmbedStatus {
@@ -59,6 +60,7 @@ export function EmbedSitesDialog({ open, onClose, status, path = null }: { open:
       )}
       <p className="text-sm text-ink-soft">{t('embedSites.stopHint')}</p>
       {status.admin && open && <EmbedSitesAdmin path={path} />}
+      {status.admin && open && <EmbedGrantsAdmin path={path} />}
     </Modal>
   );
 }

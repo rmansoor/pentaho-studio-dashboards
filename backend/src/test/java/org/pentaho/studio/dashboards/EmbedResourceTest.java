@@ -33,7 +33,7 @@ class EmbedResourceTest {
   static final String NONCE = "n0nce-n0nce-n0nce-1";
 
   /** A server in memory: one dashboard, users who may read it, a renderer that counts. */
-  static final class Fake implements EmbedResource.Platform {
+  static class Fake implements EmbedResource.Platform {
     String user = "alice";
     boolean admin;
     int minutes = 10;
