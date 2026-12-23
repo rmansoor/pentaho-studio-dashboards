@@ -3,6 +3,7 @@ import { analysisExec, type LevelBinding } from '@studio/common/analyzer/exec';
 import { olapApi } from '@studio/common/lib/api';
 import { readWidgetFile } from './prptReports';
 import type { AnalysisSpec, CubeMeta, DashboardSpec, DashboardWidget, ReportSpec } from '@studio/common/lib/types';
+import { metricIds, metricsApi, resolveMetrics } from './metrics';
 import { reportExec, type ColumnBinding } from '@studio/common/report/reportModel';
 import { kpiProblem, kpiSpec } from './kpi';
 import { canWindow, dateColumnOf, periodKpiConfig, timeLevelOf, windowMeasuresOver, type DashboardTime } from './time';
@@ -63,7 +64,12 @@ export async function dashboardExec(spec: DashboardSpec, qc: QueryClient) {
     // what-if sliders (CWBA-148) reach any analysis whose formulas use them, bound or not
     if (!bound.length && !kpiTile && !time && !scenarios && !inline) continue;
     try {
-      const file: AnalysisSpec | ReportSpec = inline ?? (await qc.fetchQuery({ queryKey: ['file', w.path], queryFn: () => readWidgetFile<AnalysisSpec | ReportSpec>(w.path!), staleTime: 60_000 }));
+      const read: AnalysisSpec | ReportSpec = inline ?? (await qc.fetchQuery({ queryKey: ['file', w.path], queryFn: () => readWidgetFile<AnalysisSpec | ReportSpec>(w.path!), staleTime: 60_000 }));
+      // certified metrics (CWBA-160): the catalog's current formulas; a metric not available leaves the widget out
+      const file: AnalysisSpec | ReportSpec =
+        read.kind === 'analysis' && metricIds(read).length
+          ? resolveMetrics(read, (await qc.fetchQuery({ queryKey: ['metrics', read.catalog, read.cube], queryFn: () => metricsApi.list(read.catalog, read.cube), staleTime: 60_000 })).metrics)
+          : read;
       if (file.kind === 'analysis') {
         const meta = await qc.fetchQuery({ queryKey: ['cube', file.catalog, file.cube], queryFn: () => olapApi.cube(file.catalog, file.cube), staleTime: 10 * 60_000 });
         const bindings: LevelBinding[] = bound.flatMap((b) =>
