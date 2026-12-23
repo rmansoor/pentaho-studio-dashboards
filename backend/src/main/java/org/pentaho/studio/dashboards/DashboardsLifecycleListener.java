@@ -28,5 +28,6 @@ public class DashboardsLifecycleListener implements IPluginLifecycleListener {
   public void unLoaded() throws PluginLifecycleException {
     // registrations are in-memory and disappear with the server
     QueryResource.shutdown();
+    EventsResource.shutdown();
   }
 }

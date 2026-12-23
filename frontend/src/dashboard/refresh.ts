@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DashboardSpec, DashboardWidget } from '@studio/common/lib/types';
 import { dashboardTexts as t } from '../i18n/dashboard';
+import { useDashboardEvents } from './events';
 import { wantFresh } from './batch';
 
 /** Widgets whose content comes from a query or another page, so refreshing them means something. */
@@ -96,6 +97,8 @@ export function useDashboardRefresh(spec: Pick<DashboardSpec, 'widgets' | 'refre
     if (!active) return;
     return startRefresh(JSON.parse(planKey) as RefreshPlan, (t) => (t === 'all' ? refreshAll() : refreshWidgets(t)));
   }, [planKey, active, refreshAll, refreshWidgets]);
+  // event-driven refresh (CWBA-159): named events refresh everything, source changes only the widgets concerned
+  useDashboardEvents(spec, refreshAll, refreshWidgets, active);
   const keyFor = useCallback<RefreshKeys>((id) => all + (ticks[id] ?? 0), [all, ticks]);
   return { keyFor, refreshAll, refreshWidget: (id: string) => refreshWidgets([id]), plan };
 }

@@ -38,6 +38,8 @@
   <bean class="org.pentaho.studio.dashboards.FileResource"/>
   <!-- CWBA-140: a dashboard's widget queries in one request, through the owning plugins' <ext>.query beans -->
   <bean class="org.pentaho.studio.dashboards.QueryResource"/>
+  <!-- CWBA-159: dashboard events over server-sent events (event-driven refresh, live tiles) -->
+  <bean class="org.pentaho.studio.dashboards.EventsResource"/>
   <!-- Administrators' load-time queries (CWBA-189) -->
   <bean class="org.pentaho.studio.dashboards.LoadTimeQueryResource"/>
   <!-- The natural-language widget builder (CWBA-151) -->

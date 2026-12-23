@@ -51,6 +51,8 @@ export const en = {
     timeLevelMissing: 'The time level is not in this cube.',
     yearAgoLevel: 'A year-ago comparison needs a year, quarter, month or day level.',
     enterTarget: 'Enter a target.',
+    liveWaiting: 'Waiting for live data…',
+    liveTrend: 'Live: last {count, plural, one {# point} other {# points}}',
   },
   pager: {
     rows: 'Rows {from}–{to} of {total}',
