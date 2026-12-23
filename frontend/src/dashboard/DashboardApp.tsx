@@ -1004,17 +1004,15 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
         title={saveAsWidget?.query?.kind === 'report' ? t('files.saveTable') : t('files.saveChart')}
         initialPath={file.path ?? undefined}
         defaultName={saveAsWidget ? `${safeName(saveAsWidget.title)}.${saveAsWidget.query ? extOf(saveAsWidget.query, quickPrpt.data === true) : 'xview'}` : undefined}
-        onChoose={(p) => {
+        onChoose={async (p) => {
           const w = saveAsWidget;
-          setSaveAsWidget(null);
           if (!w?.query) return;
-          saveInlineAs(w.query, p, w.title)
-            .then((saved) => {
-              // the widget now shows the file, so other dashboards can share it; its filters and links stay
-              set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === w.id ? { ...x, path: saved, query: undefined } : x)) }));
-              toast(t('toast.savedAs', { file: saved.split('/').pop() }));
-            })
-            .catch((e) => toast(e instanceof Error ? e.message : String(e), 'error'));
+          // a refusal comes back to the dialog, which keeps the name and says why (CWBA-830)
+          const saved = await saveInlineAs(w.query, p, w.title);
+          setSaveAsWidget(null);
+          // the widget now shows the file, so other dashboards can share it; its filters and links stay
+          set((s) => ({ ...s, widgets: s.widgets.map((x) => (x.id === w.id ? { ...x, path: saved, query: undefined } : x)) }));
+          toast(t('toast.savedAs', { file: saved.split('/').pop() }));
         }}
       />
       <FieldsPanel open={fieldsOpen && edit} onClose={() => setFieldsOpen(false)} spec={spec} />
@@ -1169,7 +1167,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
         />
       )}
       <ScheduleDialog open={scheduleOpen} onClose={() => setScheduleOpen(false)} path={file.dirty ? null : file.path} title={spec.title} params={scheduleParams} />
-      <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xboard']} title={t('files.saveDashboard')} initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
+      <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xboard']} title={t('files.saveDashboard')} initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={file.saveAsTo} />
     </div>
     </CommentsContext.Provider>
     </FreshnessContext.Provider>
