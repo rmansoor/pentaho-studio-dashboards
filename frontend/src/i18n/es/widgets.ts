@@ -420,6 +420,7 @@ export const widgets: Shape<typeof en> = {
       indexing: "Contando los paneles que la usan…",
       none: "No se usa en ningún panel que pueda abrir.",
       count: "{count, plural, one {Se usa en # panel} other {Se usa en # paneles}}",
+      analysisCount: "{count, plural, one {Se usa en # análisis guardado} other {Se usa en # análisis guardados}}",
       firstListed: "Se muestran los primeros {listed}.",
       more: "{count, plural, one {…y # más que no puede abrir} other {…y # más que no puede abrir}}",
       unchecked: "{count, plural, one {# más no se comprobó} other {# más no se comprobaron}}",

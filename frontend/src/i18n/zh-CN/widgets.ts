@@ -420,6 +420,7 @@ export const widgets: Shape<typeof en> = {
       indexing: "正在统计使用它的仪表板…",
       none: "在您能打开的仪表板中均未使用。",
       count: "{count, plural, other {用于 # 个仪表板}}",
+      analysisCount: "{count, plural, other {用于 # 个已保存的分析}}",
       firstListed: "仅显示前 {listed} 个。",
       more: "{count, plural, other {…另有 # 个您无法打开}}",
       unchecked: "{count, plural, other {另有 # 个未检查}}",

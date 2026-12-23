@@ -420,6 +420,7 @@ export const en = {
       indexing: "Counting the dashboards that use it…",
       none: "Not used in any dashboard you can open.",
       count: "{count, plural, one {Used in # dashboard} other {Used in # dashboards}}",
+      analysisCount: "{count, plural, one {Used in # saved analysis} other {Used in # saved analyses}}",
       firstListed: "Showing the first {listed}.",
       more: "{count, plural, one {…and # more you can’t open} other {…and # more you can’t open}}",
       unchecked: "{count, plural, one {# more wasn’t checked} other {# more weren’t checked}}",

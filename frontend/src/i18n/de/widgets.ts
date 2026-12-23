@@ -420,6 +420,7 @@ export const widgets: Shape<typeof en> = {
       indexing: "Dashboards, die sie verwenden, werden gezählt…",
       none: "In keinem Dashboard verwendet, das Sie öffnen können.",
       count: "{count, plural, one {In # Dashboard verwendet} other {In # Dashboards verwendet}}",
+      analysisCount: "{count, plural, one {In # gespeicherten Analyse verwendet} other {In # gespeicherten Analysen verwendet}}",
       firstListed: "Die ersten {listed} werden angezeigt.",
       more: "{count, plural, one {…und # weiteres, das Sie nicht öffnen können} other {…und # weitere, die Sie nicht öffnen können}}",
       unchecked: "{count, plural, one {# weiteres wurde nicht geprüft} other {# weitere wurden nicht geprüft}}",

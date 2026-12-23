@@ -129,7 +129,8 @@ test('a metric shows where it is used: the dashboards the reader can open, asked
     asks++;
     // the first answer comes while the server is still building its index
     return json(route, asks === 1 ? { metric: 'm-avg', indexing: true }
-      : { metric: 'm-avg', asOf: Date.now(), partial: false, count: 2, dashboards: [{ path: '/public/One.xboard', title: 'One' }, { path: '/home/suzy/Two.xboard', title: 'Two' }], more: 4 });
+      : { metric: 'm-avg', asOf: Date.now(), partial: false, count: 2, dashboards: [{ path: '/public/One.xboard', title: 'One' }, { path: '/home/suzy/Two.xboard', title: 'Two' }], more: 4,
+        analysisCount: 1, analyses: [{ path: '/public/Avg.xview', title: 'Average price by year' }], analysisMore: 0 });
   }));
   await page.goto(dashboardUrl('/public/One.xboard', 'edit'));
   await page.getByRole('button', { name: 'Metrics catalog' }).click();
@@ -141,6 +142,9 @@ test('a metric shows where it is used: the dashboards the reader can open, asked
   await expect(row.getByText('Used in 2 dashboards')).toBeVisible({ timeout: 10_000 });
   await expect(row.getByRole('link', { name: 'Two' })).toHaveAttribute('href', /:home:suzy:Two\.xboard\/xboard\.view$/);
   await expect(row.getByText('…and 4 more you can’t open')).toBeVisible();
+  // saved analyses come as their own group (CWBA-814)
+  await expect(row.getByText('Used in 1 saved analysis')).toBeVisible();
+  await expect(row.getByRole('link', { name: 'Average price by year' })).toHaveAttribute('href', /:public:Avg\.xview\/xview\.view$/);
   await row.getByRole('button', { name: 'Hide where it’s used' }).click();
   await expect(row.getByText('Used in 2 dashboards')).toHaveCount(0);
 });
