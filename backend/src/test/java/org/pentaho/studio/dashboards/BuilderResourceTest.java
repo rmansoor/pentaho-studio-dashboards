@@ -89,6 +89,20 @@ class BuilderResourceTest {
     assertEquals( InlineTables.TABLE_ROWS + 1, q.path( "limit" ).asInt() );
   }
 
+  /** CWBA-529: a filter says what it compares; each row's value (NONE) and a total both reach the query as written. */
+  @Test
+  void aFilterKeepsWhatItCompares() {
+    FakeReports reports = new FakeReports();
+    String filters = "[{\"column\":\"AMOUNT\",\"op\":\"GT\",\"values\":[\"5\"],\"aggregation\":\"NONE\"},"
+      + "{\"column\":\"AMOUNT\",\"op\":\"GT\",\"values\":[\"100\"],\"aggregation\":\"AVERAGE\"},"
+      + "{\"column\":\"REGION\",\"op\":\"IN\",\"values\":[\"EMEA\"]}]";
+    assertEquals( 200, resource( reports ).runTable( table( COLS, "", filters, false ) ).status );
+    JsonNode f = reports.ran.get( 0 ).path( "filters" );
+    assertEquals( "NONE", f.path( 0 ).path( "aggregation" ).asText() );
+    assertEquals( "AVERAGE", f.path( 1 ).path( "aggregation" ).asText() );
+    assertFalse( f.path( 2 ).has( "aggregation" ), "a filter without a choice is passed on without one" );
+  }
+
   @Test
   void theServerCapsRowsAndSaysWhenItCut() {
     FakeReports reports = new FakeReports();

@@ -121,7 +121,7 @@ final class InlineTables {
         throw new InvalidSpec( "Calculated columns aren't available in dashboard tables yet." );
       }
       String column = field( c, model, "column" );
-      String agg = aggregation( Json.text( c, "aggregation", "NONE" ), false );
+      String agg = aggregation( Json.text( c, "aggregation", "NONE" ) );
       outCols.addObject().put( "column", column ).put( "aggregation", agg );
       String sort = c.path( "sort" ).isNull() ? "" : Json.text( c, "sort", "" );
       if ( !sort.isEmpty() ) {
@@ -166,8 +166,9 @@ final class InlineTables {
     return column;
   }
 
-  static String aggregation( String agg, boolean having ) throws InvalidSpec {
-    if ( !AGGREGATIONS.contains( agg ) || ( having && "NONE".equals( agg ) ) ) {
+  /** One of the fixed list. A filter may name NONE too: each row's value, which Studio Reporting stores (CWBA-529). */
+  static String aggregation( String agg ) throws InvalidSpec {
+    if ( !AGGREGATIONS.contains( agg ) ) {
       throw new InvalidSpec( "Unknown aggregation " + clip( agg ) + "." );
     }
     return agg;
@@ -212,7 +213,7 @@ final class InlineTables {
     out.set( "values", vals );
     String agg = f.path( "aggregation" ).isNull() ? "" : Json.text( f, "aggregation", "" );
     if ( !agg.isEmpty() ) {
-      out.put( "aggregation", aggregation( agg, true ) );
+      out.put( "aggregation", aggregation( agg ) );
     }
     return out;
   }
