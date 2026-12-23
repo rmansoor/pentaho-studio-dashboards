@@ -100,7 +100,7 @@ export function drawingSpec(c: ModelChartSpec): AnalysisSpec {
     measures: c.measures.map((m) => ({ id: measureKey(m), kind: 'base', base: `m:${m.column}:${m.agg}`, caption: m.caption, additive: aggAdds(m.agg) })),
     filters: [],
     view: c.view,
-    options: { showEmpty: false, grandTotalRows: false, grandTotalCols: false, legend: c.options.legend, dataLabels: c.options.dataLabels, palette: c.options.palette, emptyCellText: '', autoRefresh: false },
+    options: { showEmpty: false, grandTotalRows: false, grandTotalCols: false, legend: c.options.legend, dataLabels: c.options.dataLabels, palette: c.options.palette, ...(c.options.mapCountry ? { mapCountry: c.options.mapCountry } : {}), emptyCellText: '', autoRefresh: false },
   };
 }
 

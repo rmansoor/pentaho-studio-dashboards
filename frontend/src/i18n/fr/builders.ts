@@ -167,6 +167,8 @@ export const builders: Shape<typeof en> = {
     valuesPlaceholder: 'Valeurs, séparées par des virgules',
   },
   chart: {
+    mapCountry: 'Pays',
+    mapCountryPick: 'Choisissez un pays',
     sortAZ: 'Trier A → Z',
     sortZA: 'Trier Z → A',
     clearSort: 'Effacer le tri',
