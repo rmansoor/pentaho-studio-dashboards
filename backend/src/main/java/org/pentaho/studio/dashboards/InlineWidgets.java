@@ -123,6 +123,18 @@ final class InlineWidgets {
       // conditional formatting over every row the table holds, as on screen, though the PDF shows the first ones
       t.effects.putAll( InlineTableStyle.evaluate( spec, rows ) );
       t.truncated = res.path( "truncated" ).asBoolean( false );
+      if ( InlineTotals.wanted( spec ) ) {
+        // group and grand totals with their small charts (CWBA-797); exact ones only for a table that isn't cut short
+        Map<Integer, Map<String, List<JsonNode>>> exact = Map.of();
+        if ( !t.truncated ) {
+          try {
+            exact = InlineTotals.exactTotals( spec, body, reports );
+          } catch ( PluginQueries.Failure e ) {
+            exact = Map.of(); // those totals stay empty, as on screen while they can't load
+          }
+        }
+        InlineTotals.apply( t, spec, rows, types, formats, exact );
+      }
       t.view = "table";
       return t;
     } catch ( InvalidSpec e ) {
