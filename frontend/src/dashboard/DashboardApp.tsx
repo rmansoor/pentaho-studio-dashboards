@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useConsoleModal } from '@studio/common/lib/consoleModal';
 import {
   BarChart3,
   Copy,
@@ -469,6 +470,8 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   // on a phone, filters go into a sheet instead of the grid
   const sheet = useMemo(() => (bp === 'sm' ? placedWidgets(spec, pageId, 'lg').filter(({ widget }) => isSheetWidget(widget.type)).map(({ widget }) => widget) : []), [spec, pageId, bp]);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // CWBA-829: the phone filters sheet covers the page, so the Helix console is blocked behind it too.
+  useConsoleModal(sheetOpen && !edit && sheet.length > 0);
   const page = spec.pages.find((p) => p.id === pageId) ?? spec.pages[0];
   const layout: Layout = useMemo(() => placed.map(({ item, widget }) => ({ ...item, minW: Math.min(2, COLS[bp]), minH: widget.type === 'section' ? 1 : 2 })), [placed, bp]);
   const store = (l: Layout) => set((s) => setLayout(s, pageId, bp, l.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }))));

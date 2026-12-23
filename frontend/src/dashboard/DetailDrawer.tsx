@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useConsoleModal } from '@studio/common/lib/consoleModal';
 import { Download, X } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -49,6 +50,8 @@ export const toCsv = (columns: string[], rows: unknown[][]) => [columns, ...rows
  * The detail drawer (CWBA-146): a side panel with the rows behind a clicked number, the first 500, with CSV export.
  */
 export function DetailDrawer({ source, title, note, onClose }: { source: DetailSource | null; title: string; note?: string; onClose: () => void }) {
+  // CWBA-829: the Helix console dims and blocks its chrome while this drawer covers the page.
+  useConsoleModal(source !== null);
   if (!source) return null;
   return createPortal(
     <div className="fixed inset-0 z-40 flex justify-end bg-black/20" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
