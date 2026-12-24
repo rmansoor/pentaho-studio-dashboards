@@ -943,13 +943,17 @@ public class DashboardRenderer {
     };
   }
 
-  /** The row axis of a KPI tile's query: its time level, or none for a total. */
+  /**
+   * The row axis of a KPI tile's query: its time level, or none for a total. The level asks for captions with their
+   * year ("May 2005", CWBA-850), so the tile's period reads as it does in the browser (periodCaption in kpi.ts).
+   */
   static ArrayNode kpiRows( JsonNode kpi ) {
     ArrayNode rows = JsonNodeFactory.instance.arrayNode();
     String level = kpi.path( "compareLevel" ).asText( "" );
     int cut = level.lastIndexOf( "].[" );
     if ( cut > 0 ) {
-      rows.addObject().put( "level", level ).put( "hierarchy", level.substring( 0, cut + 1 ) ).put( "caption", level.substring( cut + 3, level.length() - 1 ) );
+      rows.addObject().put( "level", level ).put( "hierarchy", level.substring( 0, cut + 1 ) ).put( "caption", level.substring( cut + 3, level.length() - 1 ) )
+        .put( "withYear", true );
     }
     return rows;
   }
