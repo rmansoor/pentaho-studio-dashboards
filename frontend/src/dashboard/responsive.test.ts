@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardLayoutItem, DashboardPage, DashboardWidget } from '@studio/common/lib/types';
-import { autoLayout, breakpointFor, isCustomLayout, layoutFor, resetLayout } from './responsive';
+import { autoLayout, barPrompts, breakpointFor, isCustomLayout, isFilterBar, layoutFor, oneRow, resetLayout, sheetFilters } from './responsive';
 
 // a 6-widget desktop page: filter bar on top, two KPIs and a chart, then a table and a report
 const LG: DashboardLayoutItem[] = [
@@ -69,3 +69,38 @@ describe('responsive layouts (CWBA-149)', () => {
     expect(isCustomLayout(back.pages[0], 'lg')).toBe(true);
   });
 });
+
+describe('filter bars (CWBA-849)', () => {
+  const prompt = (id: string, inline = true) => ({ id, type: 'prompt', title: id, showTitle: false, prompt: { parameter: id, control: 'dropdown', multi: true, source: { type: 'static', values: [] }, ...(inline ? { inline: true } : {}) } }) as DashboardWidget;
+  const bar = (layout: DashboardLayoutItem[], style: 'card' | 'tabs' = 'card') =>
+    ({ id: 'bar', type: 'container', title: 'Filters', showTitle: false, container: { style, tabs: [{ id: 't1', title: 'Filters', layout }] } }) as DashboardWidget;
+  const inner = [{ i: 'b', x: 4, y: 0, w: 4, h: 1 }, { i: 'a', x: 0, y: 0, w: 4, h: 1 }];
+  const map = (...ws: DashboardWidget[]) => new Map(ws.map((w) => [w.id, w]));
+
+  it('is a card container holding only filters with their label beside the box', () => {
+    expect(isFilterBar(bar(inner), map(prompt('a'), prompt('b')))).toBe(true);
+    expect(isFilterBar(bar(inner), map(prompt('a'), prompt('b', false)))).toBe(false);
+    expect(isFilterBar(bar(inner, 'tabs'), map(prompt('a'), prompt('b')))).toBe(false);
+    expect(isFilterBar(bar([]), map())).toBe(false);
+    expect(isFilterBar(bar([...inner, { i: 'k', x: 8, y: 0, w: 4, h: 1 }]), map(prompt('a'), prompt('b'), { id: 'k', type: 'kpi', title: 'k', showTitle: true } as DashboardWidget))).toBe(false);
+  });
+
+  it('lists its filters in reading order, and may be one row high', () => {
+    const byId = map(prompt('a'), prompt('b'));
+    expect(barPrompts(bar(inner), byId).map((x) => x.widget.id)).toEqual(['a', 'b']);
+    expect(oneRow(bar(inner), byId)).toBe(true);
+    expect(oneRow(prompt('a'), byId)).toBe(true);
+    expect(oneRow(prompt('c', false), byId)).toBe(false);
+  });
+
+  it('on a phone, leaves the grid and puts its filters in the filter sheet', () => {
+    const ws = [...widgets.filter((w) => w.id !== 'f'), prompt('a'), prompt('b'), bar(inner)];
+    const pg: DashboardPage = { id: 'p1', title: 'Page 1', layouts: { lg: [{ i: 'bar', x: 0, y: 0, w: 12, h: 1 }, ...LG.filter((it) => it.i !== 'f')] } };
+    expect(layoutFor({ widgets: ws }, pg, 'sm').map((it) => it.i)).not.toContain('bar');
+    expect(layoutFor({ widgets: ws }, pg, 'md').map((it) => it.i)).toContain('bar');
+    const byId = map(...ws);
+    expect(sheetFilters(bar(inner), byId).map((w) => w.id)).toEqual(['a', 'b']);
+    expect(sheetFilters(byId.get('k1')!, byId)).toEqual([]);
+  });
+});
+

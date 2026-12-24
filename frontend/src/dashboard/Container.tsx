@@ -30,7 +30,7 @@ export function ContainerBody({ widget, edit, bp, rowHeight, byId, renderCard, o
   if (!tab) return null;
   const items = tab.layout.filter((it) => byId.has(it.i));
   const shown = bp === 'lg' ? items : autoLayout(items, bp);
-  const layout: Layout = shown.map((it) => ({ ...it, minW: Math.min(2, COLS[bp]), minH: 2 }));
+  const layout: Layout = shown.map((it) => ({ ...it, minW: Math.min(2, COLS[bp]), minH: byId.get(it.i)?.prompt?.inline ? 1 : 2 }));
   const arrange = edit && bp === 'lg';
   return (
     <div className="flex h-full flex-col">

@@ -196,6 +196,7 @@ export const widgets: Shape<typeof en> = {
       scenario: 'Curseur de simulation',
     },
     several: 'Plusieurs valeurs',
+    inline: 'Afficher le libellé à côté du champ',
     scenarioHelp: 'Définit un nombre pour des scénarios. Dans une analyse, utilisez-le dans la formule d’une mesure calculée sous la forme Param("{name}", 0), où 0 est la valeur quand l’analyse s’exécute seule ; par exemple [Measures].[Sales] * (1 + Param("{name}", 0) / 100).',
     numberHelp: 'Filtre les colonnes de rapport liées à ce paramètre avec une plage de–à. Sur un rapport qui totalise la colonne, la plage s’applique aux totaux.',
     dateHelp: 'Filtre les colonnes de date liées des rapports et les niveaux de temps des analyses qui ont un format de date (année, trimestre, mois ou jour).',

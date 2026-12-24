@@ -196,6 +196,7 @@ export const widgets: Shape<typeof en> = {
       scenario: 'Was-wäre-wenn-Regler',
     },
     several: 'Mehrere Werte',
+    inline: 'Beschriftung neben dem Feld zeigen',
     scenarioHelp: 'Setzt eine Zahl für Szenarien. Verwenden Sie sie in einer Analyse in der Formel einer berechneten Kennzahl als Param("{name}", 0), wobei 0 der Wert ist, wenn die Analyse eigenständig läuft; zum Beispiel [Measures].[Sales] * (1 + Param("{name}", 0) / 100).',
     numberHelp: 'Filtert an diesen Parameter gebundene Berichtsspalten mit einem Von–bis-Bereich. Bei einem Bericht, der die Spalte summiert, gilt der Bereich für die Summen.',
     dateHelp: 'Filtert gebundene Datumsspalten von Berichten sowie Zeitebenen von Analysen mit Datumsformat (Jahr, Quartal, Monat oder Tag).',

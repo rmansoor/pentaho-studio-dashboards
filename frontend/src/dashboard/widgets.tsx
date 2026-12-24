@@ -692,6 +692,7 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
   }, [p, narrowed, offered, fresh, params, setParam]);
   const [text, setText] = useState('');
   if (!p) return <Centered>{t('widget.configureFilter')}</Centered>;
+  if (isValueControl(p.control) && p.inline) return <div className="flex h-full min-w-0 items-center overflow-hidden [&_.p-2]:p-0"><ValueControl prompt={p} value={params[p.parameter] ?? []} onChange={(v) => setParam(p.parameter, v)} label={widget.title} fallback={spec?.parameters.find((x) => x.name === p.parameter)?.defaults} /></div>;
   if (isValueControl(p.control)) return <ValueControl prompt={p} value={params[p.parameter] ?? []} onChange={(v) => setParam(p.parameter, v)} label={widget.title} fallback={spec?.parameters.find((x) => x.name === p.parameter)?.defaults} />;
   const cur = params[p.parameter] ?? [];
   const has = (v: ParamValue) => cur.some((c) => sameValue(c, v));
@@ -749,6 +750,8 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
         </div>
       );
   } })();
+  // beside its label (CWBA-849): one row, the search box (long lists) next to the control
+  if (p.inline) return <div className="flex h-full min-w-0 items-center gap-1 [&_.p-2]:p-0 [&_.pt-2]:pt-0 [&_.px-2]:px-0">{searchBox}<div className="min-w-0 flex-1">{body}</div></div>;
   return <div className="flex h-full flex-col">{searchBox}<div className="min-h-0 flex-1">{body}</div></div>;
 }
 

@@ -49,8 +49,10 @@ export interface StarterDoc {
 /** A dashboard widget whose `path` is a {@link StarterDoc} key until the documents are saved. */
 export interface StarterWidget {
   widget: Omit<DashboardWidget, 'id'>;
-  /** Placement on the 12-column desktop grid, relative to the top of the starter's area. */
+  /** Placement on the 12-column desktop grid, relative to the top of the starter's area (or of its container). */
   at: Omit<DashboardLayoutItem, 'i'>;
+  /** The index in the plan's widgets of the container this widget is in (CWBA-849); placed in the page when absent. */
+  in?: number;
 }
 
 export interface StarterPlan {
@@ -62,19 +64,43 @@ export interface StarterPlan {
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'filter';
 
+interface Cell {
+  widget: Omit<DashboardWidget, 'id'>;
+  w: number;
+  h: number;
+  /** A container's widgets, laid out side by side in its one tab. */
+  inner?: Cell[];
+}
+
 /** Lays widgets out in rows across the 12 columns; a row is as tall as its tallest widget. */
-function rows(groups: { widget: Omit<DashboardWidget, 'id'>; w: number; h: number }[][]): StarterWidget[] {
+function rows(groups: Cell[][]): StarterWidget[] {
   const out: StarterWidget[] = [];
+  const held: StarterWidget[] = [];
   let y = 0;
   for (const g of groups.filter((r) => r.length)) {
     let x = 0;
-    for (const { widget, w, h } of g) {
+    for (const { widget, w, h, inner } of g) {
       out.push({ widget, at: { x, y, w, h } });
+      let ix = 0;
+      for (const c of inner ?? []) {
+        held.push({ widget: c.widget, at: { x: ix, y: 0, w: c.w, h: c.h }, in: out.length - 1 });
+        ix += c.w;
+      }
       x += w;
     }
     y += Math.max(...g.map((c) => c.h));
   }
-  return out;
+  return [...out, ...held];
+}
+
+/**
+ * The starter's filters as one filter bar across the top (CWBA-849): a card container one row high, its filters
+ * side by side with their labels beside the boxes.
+ */
+function filterBar(prompts: Cell[]): Cell[] {
+  if (!prompts.length) return [];
+  const inner = prompts.map((p) => ({ ...p, widget: { ...p.widget, showTitle: false, prompt: { ...p.widget.prompt!, inline: true } }, w: Math.floor(12 / prompts.length), h: 1 }));
+  return [{ widget: { type: 'container', title: t('sheet.filters'), showTitle: false, container: { style: 'card', tabs: [{ id: 'filters', title: t('sheet.filters'), layout: [] }] } }, w: 12, h: 1, inner }];
 }
 
 // ------------------------------------------------------------------ cubes
@@ -234,7 +260,7 @@ export function cubeStarter(meta: CubeMeta, counts: Map<string, number> = new Ma
     title: `${meta.cube} overview`,
     docs,
     parameters,
-    widgets: rows([prompts, kpis, [...chart('trend', 12), ...chart('total', 12)], second]),
+    widgets: rows([filterBar(prompts), kpis, [...chart('trend', 12), ...chart('total', 12)], second]),
   };
 }
 
@@ -374,7 +400,7 @@ export function modelStarter(model: MetaModel, cardinality: Map<string, number>)
   };
   const top = [...table('by', 4), ...table('by2', 4), ...table('top', 4)];
   top.forEach((t) => (t.w = 12 / top.length));
-  return { title: `${model.name} overview`, docs, parameters, widgets: rows([prompts, top, table('detail', 12, 10)]) };
+  return { title: `${model.name} overview`, docs, parameters, widgets: rows([filterBar(prompts), top, table('detail', 12, 10)]) };
 }
 
 // ------------------------------------------------------------------ onto the dashboard
@@ -423,7 +449,17 @@ export function applyStarter(spec: DashboardSpec, plan: StarterPlan, paths: Reco
     ...(widget.bindings ? { bindings: widget.bindings.map((b) => ({ ...b, parameter: rename.get(b.parameter) ?? b.parameter })) } : {}),
     ...(widget.prompt ? { prompt: { ...widget.prompt, parameter: rename.get(widget.prompt.parameter) ?? widget.prompt.parameter } } : {}),
   }));
-  const lg = plan.widgets.map(({ at }, i) => ({ i: widgets[i].id, ...at }));
+  // a widget in a container goes into the container's tab, not the page (CWBA-849); tab ids are made fresh
+  plan.widgets.forEach(({ in: c }, i) => {
+    if (c === undefined || !widgets[c]?.container) return;
+    const box = widgets[c];
+    const tab = box.container!.tabs[0];
+    widgets[c] = { ...box, container: { ...box.container!, tabs: [{ ...tab, layout: [...tab.layout, { i: widgets[i].id, ...plan.widgets[i].at }] }, ...box.container!.tabs.slice(1)] } };
+  });
+  widgets.forEach((w, i) => {
+    if (w.container) widgets[i] = { ...w, container: { ...w.container, tabs: w.container.tabs.map((x) => ({ ...x, id: uid('t') })) } };
+  });
+  const lg = plan.widgets.flatMap(({ at, in: c }, i) => (c === undefined ? [{ i: widgets[i].id, ...at }] : []));
   const page = spec.pages.find((p) => p.id === pageId);
   const pageUsed = !page || page.layouts.lg.length > 0 || spec.widgets.length > 0;
   const target = pageUsed ? { id: uid('p'), title: plan.title, layouts: { lg } } : { ...page, layouts: { lg } };

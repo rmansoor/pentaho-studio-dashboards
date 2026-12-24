@@ -63,7 +63,7 @@ import { Button, Divider, Empty, ErrorBox, IconButton, Menu, Spinner, cx, toast,
 import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { DashboardBreakpoint, DashboardSpec, DashboardWidget, InlineQuery, ParamValue, WidgetType } from '@studio/common/lib/types';
-import { COLS, DEVICE_LABEL, DEVICE_WIDTH, breakpointFor, isCustomLayout, isSheetWidget, resetLayout } from './responsive';
+import { COLS, DEVICE_LABEL, DEVICE_WIDTH, breakpointFor, isCustomLayout, isFilterBar, barPrompts, oneRow, sheetFilters, resetLayout } from './responsive';
 import { addPage, deletePage, hiddenBySections, homeOf, movePage, moveToContainer, moveToPage, newContainer, pageFromHash, renamePage, setTabLayout, withPageInHash } from './pages';
 import { ContainerBody, INNER_HANDLE } from './Container';
 import { AssistantDialog } from './AssistantDialog';
@@ -468,12 +468,12 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
     return allPlaced.filter(({ widget }) => !hidden.has(widget.id));
   }, [allPlaced, edit, folded, spec.widgets]);
   // on a phone, filters go into a sheet instead of the grid
-  const sheet = useMemo(() => (bp === 'sm' ? placedWidgets(spec, pageId, 'lg').filter(({ widget }) => isSheetWidget(widget.type)).map(({ widget }) => widget) : []), [spec, pageId, bp]);
+  const sheet = useMemo(() => (bp === 'sm' ? placedWidgets(spec, pageId, 'lg').flatMap(({ widget }) => sheetFilters(widget, byId)) : []), [spec, pageId, bp, byId]);
   const [sheetOpen, setSheetOpen] = useState(false);
   // CWBA-829: the phone filters sheet covers the page, so the Helix console is blocked behind it too.
   useConsoleModal(sheetOpen && !edit && sheet.length > 0);
   const page = spec.pages.find((p) => p.id === pageId) ?? spec.pages[0];
-  const layout: Layout = useMemo(() => placed.map(({ item, widget }) => ({ ...item, minW: Math.min(2, COLS[bp]), minH: widget.type === 'section' ? 1 : 2 })), [placed, bp]);
+  const layout: Layout = useMemo(() => placed.map(({ item, widget }) => ({ ...item, minW: Math.min(2, COLS[bp]), minH: oneRow(widget, byId) ? 1 : 2 })), [placed, bp, byId]);
   const store = (l: Layout) => set((s) => setLayout(s, pageId, bp, l.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }))));
   // desktop keeps every change (as before); tablet and phone are stored only once the designer moves something, so
   // the automatic arrangement isn't saved by merely looking at it
@@ -592,7 +592,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   const keyArrange = (w: DashboardWidget, e: React.KeyboardEvent) => {
     if (!isArrow(e.key)) return;
     e.preventDefault();
-    const next = nudge(placed.map(({ item }) => item), w.id, e.key, e.shiftKey, COLS[bp], { w: Math.min(2, COLS[bp]), h: w.type === 'section' ? 1 : 2 });
+    const next = nudge(placed.map(({ item }) => item), w.id, e.key, e.shiftKey, COLS[bp], { w: Math.min(2, COLS[bp]), h: oneRow(w, byId) ? 1 : 2 });
     if (!next) {
       setAnnounced(t('a11y.edge', { title: w.title }));
       return;
@@ -637,6 +637,34 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
               {title}
             </button>
           )}
+        </div>
+      );
+    }
+    const menuButton = (x: DashboardWidget) => <Menu items={widgetMenu(x)} align="end" trigger={<button aria-label={t('widgetMenu.menu', { title: x.title })} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-ink"><MoreVertical size={15} /></button>} />;
+    // a filter with its label beside the box, in one row with no title bar (CWBA-849); in a filter bar it has no card
+    if (w.type === 'prompt' && w.prompt?.inline) {
+      return (
+        <div key={w.id} data-widget-id={w.id} data-inline-prompt className={cx('flex h-full min-w-0 items-center gap-2', !inner && 'rounded-[14px] border border-line bg-surface px-2 shadow-sm', flash === w.id && 'ring-2 ring-accent')}>
+          {edit && !inner && grip(w, handle, inner)}
+          <span className="max-w-[45%] shrink-0 truncate text-sm font-medium text-ink-soft">{edit ? w.title : interpolateTitle(w.title, params)}</span>
+          <div className="h-8 min-w-0 flex-1">
+            <WidgetBody widget={w} params={onButton ? promptParams : widgetParams} setParam={onButton ? holdParam : setParam} sourceOf={sourceOf} refreshKey={keyFor(w.id)} spec={widgetSpec} time={time} compareParams={compareParams} />
+          </div>
+          {edit && menuButton(w)}
+        </div>
+      );
+    }
+    // a filter bar: its filters side by side in one row, wrapping when the page is narrow (CWBA-849)
+    if (isFilterBar(w, byId)) {
+      return (
+        <div key={w.id} data-widget-id={w.id} data-filter-bar className={cx('flex items-center gap-1 overflow-auto rounded-[14px] border border-line bg-surface px-2 shadow-sm', flash === w.id && 'ring-2 ring-accent')}>
+          {edit && grip(w, handle, inner)}
+          <div role="group" aria-label={w.title} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 py-0.5">
+            {barPrompts(w, byId).map(({ widget, w: cols }) => (
+              <div key={widget.id} className="h-8 min-w-[12rem]" style={{ flex: `1 1 calc(${((cols / 12) * 100).toFixed(2)}% - 1rem)` }}>{renderCard(widget, true)}</div>
+            ))}
+          </div>
+          {edit && menuButton(w)}
         </div>
       );
     }

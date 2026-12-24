@@ -149,4 +149,30 @@ class DashboardLayoutTest {
     }
     assertTrue( text.getTextFromPage( 3 ).contains( "Third page text" ) );
   }
+
+  @Test
+  void aFilterBarPrintsNothingAndAPageWithOnlyABarIsSkipped() throws Exception {
+    // CWBA-849: a container holding only filters (the starter's filter bar) has nothing to put on paper
+    JsonNode dash = Json.parse( "{\"kind\":\"dashboard\",\"version\":2,\"title\":\"Bars\",\"rowHeight\":40,\"parameters\":[],"
+      + "\"widgets\":[{\"id\":\"bar\",\"type\":\"container\",\"title\":\"Filter bar title\",\"showTitle\":true,\"container\":{\"style\":\"card\",\"tabs\":["
+      + "{\"id\":\"a\",\"title\":\"Filters\",\"layout\":[{\"i\":\"f1\",\"x\":0,\"y\":0,\"w\":6,\"h\":1},{\"i\":\"f2\",\"x\":6,\"y\":0,\"w\":6,\"h\":1}]}]}},"
+      + "{\"id\":\"bar2\",\"type\":\"container\",\"title\":\"Second bar\",\"showTitle\":true,\"container\":{\"style\":\"card\",\"tabs\":["
+      + "{\"id\":\"b\",\"title\":\"Filters\",\"layout\":[{\"i\":\"f3\",\"x\":0,\"y\":0,\"w\":12,\"h\":1}]}]}},"
+      + "{\"id\":\"f1\",\"type\":\"prompt\",\"title\":\"Years\",\"prompt\":{\"parameter\":\"y\",\"inline\":true}},"
+      + "{\"id\":\"f2\",\"type\":\"prompt\",\"title\":\"Line\",\"prompt\":{\"parameter\":\"l\",\"inline\":true}},"
+      + "{\"id\":\"f3\",\"type\":\"prompt\",\"title\":\"Region\",\"prompt\":{\"parameter\":\"r\",\"inline\":true}},"
+      + "{\"id\":\"t1\",\"type\":\"text\",\"title\":\"One\",\"showTitle\":false,\"text\":\"Under the bar\"}],"
+      + "\"pages\":[{\"id\":\"p1\",\"title\":\"Overview\",\"layouts\":{\"lg\":[{\"i\":\"bar\",\"x\":0,\"y\":0,\"w\":12,\"h\":1},{\"i\":\"t1\",\"x\":0,\"y\":1,\"w\":12,\"h\":3}]}},"
+      + "{\"id\":\"p2\",\"title\":\"Only filters\",\"layouts\":{\"lg\":[{\"i\":\"bar2\",\"x\":0,\"y\":0,\"w\":12,\"h\":1}]}}]}" );
+    DashboardRenderer r = new DashboardRenderer( ( file, params ) -> new TableData(), path -> {
+      throw new Json.BadRequest( "no files in this test" );
+    } );
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    r.pdf( dash, StudioParams.none(), out );
+    com.lowagie.text.pdf.PdfReader reader = new com.lowagie.text.pdf.PdfReader( out.toByteArray() );
+    assertEquals( 1, reader.getNumberOfPages() );
+    String one = new com.lowagie.text.pdf.parser.PdfTextExtractor( reader ).getTextFromPage( 1 );
+    assertTrue( one.contains( "Under the bar" ), one );
+    assertTrue( !one.contains( "Filter bar title" ), one );
+  }
 }

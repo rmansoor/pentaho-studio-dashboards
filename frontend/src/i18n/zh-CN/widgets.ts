@@ -196,6 +196,7 @@ export const widgets: Shape<typeof en> = {
       scenario: '假设分析滑块',
     },
     several: '多个值',
+    inline: '在输入框旁显示标签',
     scenarioHelp: '为情景设置一个数字。在分析中，可在计算度量的公式中以 Param("{name}", 0) 使用它，其中 0 是分析单独运行时的值；例如 [Measures].[Sales] * (1 + Param("{name}", 0) / 100)。',
     numberHelp: '用起止范围筛选绑定到此参数的报表列。对于汇总该列的报表，范围应用于合计值。',
     dateHelp: '筛选已绑定的报表日期列，以及带日期格式（年、季度、月或日）的分析时间级别。',

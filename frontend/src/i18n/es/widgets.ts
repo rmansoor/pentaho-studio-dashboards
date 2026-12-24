@@ -196,6 +196,7 @@ export const widgets: Shape<typeof en> = {
       scenario: 'Control de hipótesis',
     },
     several: 'Varios valores',
+    inline: 'Mostrar la etiqueta junto al cuadro',
     scenarioHelp: 'Establece un número para escenarios. En un análisis, úselo en la fórmula de una medida calculada como Param("{name}", 0), donde 0 es el valor cuando el análisis se ejecuta por sí solo; por ejemplo [Measures].[Sales] * (1 + Param("{name}", 0) / 100).',
     numberHelp: 'Filtra las columnas de informe vinculadas a este parámetro con un rango desde–hasta. En un informe que totaliza la columna, el rango se aplica a los totales.',
     dateHelp: 'Filtra las columnas de fecha de informe vinculadas y los niveles de tiempo de análisis que tienen formato de fecha (año, trimestre, mes o día).',
