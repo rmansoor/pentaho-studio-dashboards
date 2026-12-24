@@ -306,7 +306,7 @@ public class DashboardRenderer {
     boolean any = false;
     for ( int pi = 0; pi < pages.size(); pi++ ) {
       DashboardLayout.Page page = pages.get( pi );
-      List<DashboardLayout.Placed> widgets = withoutPrompts( page.widgets );
+      List<DashboardLayout.Placed> widgets = withoutPrompts( dash, page.widgets );
       if ( widgets.isEmpty() ) {
         continue;
       }
@@ -479,14 +479,30 @@ public class DashboardRenderer {
   static final float EMBED_CHART_WIDTH = 480;
   static final float EMBED_CHART_HEIGHT = 280;
 
-  private static List<DashboardLayout.Placed> withoutPrompts( List<DashboardLayout.Placed> placed ) {
+  /** The widgets a PDF draws: no filters, and no filter bars (containers that hold only filters, CWBA-849). */
+  private static List<DashboardLayout.Placed> withoutPrompts( JsonNode dash, List<DashboardLayout.Placed> placed ) {
     List<DashboardLayout.Placed> out = new ArrayList<>();
     for ( DashboardLayout.Placed p : placed ) {
-      if ( !"prompt".equals( Json.text( p.widget, "type", "" ) ) ) {
+      String type = Json.text( p.widget, "type", "" );
+      if ( !"prompt".equals( type ) && !( "container".equals( type ) && onlyFilters( dash, p.widget ) ) ) {
         out.add( p );
       }
     }
     return out;
+  }
+
+  /** Whether a container holds filters and nothing else, so it has nothing to draw on paper. */
+  private static boolean onlyFilters( JsonNode dash, JsonNode container ) {
+    boolean any = false;
+    for ( DashboardLayout.Tab t : DashboardLayout.tabs( dash, container ) ) {
+      for ( DashboardLayout.Placed inner : t.widgets ) {
+        if ( !"prompt".equals( Json.text( inner.widget, "type", "" ) ) ) {
+          return false;
+        }
+        any = true;
+      }
+    }
+    return any;
   }
 
   /** One page's widgets on a 12-column table, in reading order, wrapping to a new row when a widget does not fit. */
@@ -737,7 +753,7 @@ public class DashboardRenderer {
           List<DashboardLayout.Tab> tabs = DashboardLayout.tabs( dash, w );
           boolean titled = "tabs".equals( Json.text( w.path( "container" ), "style", "" ) ) && tabs.size() > 1;
           for ( DashboardLayout.Tab t : tabs ) {
-            List<DashboardLayout.Placed> inner = withoutPrompts( t.widgets );
+            List<DashboardLayout.Placed> inner = withoutPrompts( dash, t.widgets );
             if ( titled ) {
               Paragraph p = PdfText.paragraph( t.title, FontFactory.getFont( FontFactory.HELVETICA_BOLD, 9, Font.NORMAL, TableRenderer.SOFT ) );
               p.setSpacingBefore( 4 );

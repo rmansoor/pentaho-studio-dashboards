@@ -38,6 +38,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('PromptWidget controls', () => {
+  it('beside its label (CWBA-849): one row, the search box next to the control, still filtering', async () => {
+    const many: ParamValue[] = Array.from({ length: 20 }, (_, i) => ({ u: `[Markets].[T${i}]`, c: `T${i}` }));
+    io.fetch.mockResolvedValue({ values: many, truncated: false });
+    const spy = setup({ control: 'dropdown', inline: true });
+    const select = await screen.findByRole('combobox', { name: 'Territory' });
+    const row = select.closest('.items-center') as HTMLElement;
+    expect(row.className).not.toContain('flex-col');
+    expect(row.querySelector('input[type="search"]')).toBeTruthy();
+    fireEvent.change(select, { target: { value: '[Markets].[T3]' } });
+    expect(last(spy)).toEqual([many[3]]);
+  });
+
   it('buttons: picks one value, picks it again to clear, and "All" clears', async () => {
     const spy = setup({ control: 'buttons' });
     fireEvent.click(await screen.findByRole('button', { name: 'EMEA' }));

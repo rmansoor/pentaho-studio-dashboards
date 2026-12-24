@@ -4,6 +4,7 @@ import { buildMdx } from '@studio/common/lib/mdx';
 import { depthLookup } from '@studio/common/analyzer/useAnalysis';
 import { META, dashboard, widget } from './testFixtures';
 import { newDashboard } from './spec';
+import { isFilterBar } from './responsive';
 import { PROMPT_MAX, TEXT_CAP, applyStarter, levelCounts, levelsToCount, cubeStarter, modelStarter, textCardinality, textColumns, trendLevel } from './starter';
 
 const level = (h: string, name: string, depth: number, cardinality: number) => ({ uniqueName: `[${h}].[${name}]`, name, caption: name, depth, levelType: 'Regular', cardinality });
@@ -35,7 +36,7 @@ describe('a cube starter', () => {
     expect(doc('by')).toMatchObject({ view: 'bar', rows: [{ level: '[Markets].[Territory]' }], measures: [{ sort: 'DESC' }] });
     expect(doc('trend').measures[0].sort).toBeUndefined();
     expect(doc('top')).toMatchObject({ title: 'Top 10 customers by sales', rows: [{ level: '[Customers].[Customer]' }], filters: [{ kind: 'topN', count: 10, measure: '[Measures].[Sales]' }] });
-    expect(plan.widgets.map((w) => w.widget.type)).toEqual(['prompt', 'prompt', 'prompt', 'kpi', 'kpi', 'analysis', 'analysis', 'analysis']);
+    expect(plan.widgets.map((w) => w.widget.type)).toEqual(['container', 'kpi', 'kpi', 'analysis', 'analysis', 'analysis', 'prompt', 'prompt', 'prompt']);
     // years, then the first small dimensions; customers have too many members for a dropdown
     expect(plan.parameters.map((p) => p.label)).toEqual(['Years', 'Territory', 'Line']);
     expect(plan.widgets.filter((w) => w.widget.type === 'kpi').map((w) => w.widget.kpi)).toEqual([
@@ -45,7 +46,7 @@ describe('a cube starter', () => {
   });
 
   it('binds every data widget to every filter, and saves each analysis with its query', () => {
-    for (const w of plan.widgets.filter((x) => x.widget.type !== 'prompt')) expect(w.widget.bindings?.map((b) => b.parameter)).toEqual(plan.parameters.map((p) => p.name));
+    for (const w of plan.widgets.filter((x) => x.widget.type !== 'prompt' && x.widget.type !== 'container')) expect(w.widget.bindings?.map((b) => b.parameter)).toEqual(plan.parameters.map((p) => p.name));
     for (const d of plan.docs) expect((d.spec as AnalysisSpec).exec).toBeTruthy();
     // filtering the trend by year (same hierarchy as its rows) still makes one valid query
     const filtered: AnalysisSpec = { ...doc('trend'), filters: [{ id: 'p', kind: 'members', mode: 'include', level: '[Time].[Years]', hierarchy: '[Time]', caption: 'Years', members: [{ u: '[Time].[2004]', c: '2004' }] }] };
@@ -54,13 +55,25 @@ describe('a cube starter', () => {
 
   it('lays the widgets out in rows across the 12 columns without overlaps', () => {
     const cells = new Set<string>();
-    for (const { at } of plan.widgets) {
+    for (const { at } of plan.widgets.filter((w) => w.in === undefined)) {
       expect(at.x + at.w).toBeLessThanOrEqual(12);
       for (let x = at.x; x < at.x + at.w; x++) for (let y = at.y; y < at.y + at.h; y++) {
         expect(cells.has(`${x},${y}`)).toBe(false);
         cells.add(`${x},${y}`);
       }
     }
+  });
+
+  it('puts its filters in one filter bar across the top, one row high, labels beside the boxes (CWBA-849)', () => {
+    const bar = plan.widgets[0];
+    expect(bar.widget).toMatchObject({ type: 'container', showTitle: false, container: { style: 'card' } });
+    expect(bar.at).toEqual({ x: 0, y: 0, w: 12, h: 1 });
+    const inBar = plan.widgets.filter((w) => w.in === 0);
+    expect(inBar.map((w) => w.widget.title)).toEqual(['Years', 'Territory', 'Line']);
+    expect(inBar.map((w) => w.at)).toEqual([{ x: 0, y: 0, w: 4, h: 1 }, { x: 4, y: 0, w: 4, h: 1 }, { x: 8, y: 0, w: 4, h: 1 }]);
+    for (const w of inBar) expect(w.widget.prompt).toMatchObject({ inline: true, control: 'dropdown', multi: true });
+    // the KPI row starts right under the bar
+    expect(Math.min(...plan.widgets.filter((w) => w.widget.type === 'kpi').map((w) => w.at.y))).toBe(1);
   });
 
   it('counts members where Mondrian doesn’t know, and leads with sales even when quantity comes first', async () => {
@@ -154,8 +167,21 @@ describe('putting a starter on the dashboard', () => {
     const { spec, pageId } = applyStarter(empty, plan, paths, empty.pages[0].id);
     expect(pageId).toBe(empty.pages[0].id);
     expect(spec.title).toBe('SteelWheelsSales overview');
-    expect(spec.pages[0].layouts.lg).toHaveLength(plan.widgets.length);
+    expect(spec.pages[0].layouts.lg).toHaveLength(plan.widgets.filter((w) => w.in === undefined).length);
     expect(spec.widgets.find((w) => w.type === 'kpi')?.path).toBe('/home/admin/trend.xview');
+  });
+
+  it('places the bar on the page and its filters in the bar, which draws as a filter bar (CWBA-849)', () => {
+    const empty = newDashboard();
+    const { spec } = applyStarter(empty, plan, paths, empty.pages[0].id);
+    const byId = new Map(spec.widgets.map((w) => [w.id, w]));
+    const bar = spec.widgets.find((w) => w.type === 'container')!;
+    const prompts = spec.widgets.filter((w) => w.type === 'prompt');
+    expect(bar.container!.tabs[0].layout.map((it) => it.i)).toEqual(prompts.map((w) => w.id));
+    expect(spec.pages[0].layouts.lg.map((it) => it.i)).not.toContain(prompts[0].id);
+    expect(spec.pages[0].layouts.lg.find((it) => it.i === bar.id)).toMatchObject({ y: 0, h: 1, w: 12 });
+    expect(isFilterBar(bar, byId)).toBe(true);
+    expect(bar.container!.tabs[0].id).not.toBe('filters');
   });
 
   it('adds a page to a dashboard that has widgets, keeping its title and its filters', () => {

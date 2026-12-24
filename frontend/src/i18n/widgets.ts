@@ -196,6 +196,7 @@ export const en = {
       scenario: 'What-if slider',
     },
     several: 'Several values',
+    inline: 'Show the label beside the box',
     scenarioHelp: 'Sets one number for scenarios. In an analysis, use it in a calculated measure’s formula as Param("{name}", 0), where 0 is the value when the analysis runs on its own; for example [Measures].[Sales] * (1 + Param("{name}", 0) / 100).',
     numberHelp: 'Filters report columns bound to this parameter with a from–to range. On a report that totals the column, the range applies to the totals.',
     dateHelp: 'Filters bound report date columns, and analysis time levels that have a date format (year, quarter, month or day).',

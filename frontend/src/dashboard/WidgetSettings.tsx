@@ -230,6 +230,7 @@ function PromptSettings({ w, patch, paramNames }: { w: DashboardWidget; patch: (
         <Field label={t('prompt.control')}><Select value={p.control} onChange={(control) => set({ control, ...(isValueControl(control) ? { multi: false, source: { type: 'static', values: [] } } : {}) })} options={CONTROLS.map((value) => ({ value, label: t(`prompt.controls.${value}`) }))} /></Field>
         {!isValueControl(p.control) && <div className="pt-5"><Toggle checked={p.multi || p.control === 'checkbox'} onChange={(multi) => set({ multi })} label={t('prompt.several')} /></div>}
       </div>
+      <div className="mt-2"><Toggle checked={!!p.inline} onChange={(inline) => set({ inline: inline || undefined })} label={t('prompt.inline')} /></div>
       {isValueControl(p.control) && (
         <p className="mb-2 text-xs text-ink-soft">
           {p.control === 'scenario'
