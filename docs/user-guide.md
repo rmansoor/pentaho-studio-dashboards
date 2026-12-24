@@ -93,9 +93,9 @@ The blue **New** button at the top right creates any type of content:
 
 - **New folder** and **Upload files**
 - **Database connection**
-- **Studio Analysis**, **Studio Dashboard** and **Studio Report**
+- **Analysis**, **Dashboard** and **Report** (the Studio tools)
 
-![The New menu](images/console-new-menu.jpg)
+![The New menu (an older picture: the items now read Analysis, Dashboard and Report)](images/console-new-menu.jpg)
 
 The Studio items also appear in the classic user console under **File → New**.
 
@@ -407,7 +407,7 @@ session kept alive all day.
 
 ## Building a dashboard
 
-Choose **New → Studio Dashboard**, or switch an existing dashboard to **Edit**. An empty dashboard offers **Start from
+Choose **New → Dashboard**, or switch an existing dashboard to **Edit**. An empty dashboard offers **Start from
 a cube or model**.
 
 ![A dashboard in Edit mode](images/dashboard-edit.jpg)
@@ -1493,7 +1493,7 @@ permissions and row security as anywhere else in Helix.
 | Task | Where |
 | --- | --- |
 | Find anything | ⌘K / Ctrl+K |
-| New analysis, report or dashboard | **New** button → Studio Analysis / Report / Dashboard |
+| New analysis, report or dashboard | **New** button → Analysis / Report / Dashboard |
 | A first dashboard in one click | Edit → **Add widget → Start from a cube or model…** |
 | A chart without saving an analysis | Edit → **Add widget → Chart or table from data…** |
 | Shared filter across widgets | Edit → **Add widget → Filter for a level or column of this data…** |
