@@ -88,7 +88,8 @@ class DashboardRendererTest {
   @Test
   void kpiTileQueriesRunOverTheirTimeLevelNotTheAnalysisRows() {
     JsonNode rows = DashboardRenderer.kpiRows( Json.parse( "{\"measure\":\"m\",\"compareLevel\":\"[Time].[Months]\"}" ) );
-    assertEquals( "[{\"level\":\"[Time].[Months]\",\"hierarchy\":\"[Time]\",\"caption\":\"Months\"}]", rows.toString() );
+    // CWBA-850: with the year in each caption ("May 2005"), so the PDF tile reads as the browser's
+    assertEquals( "[{\"level\":\"[Time].[Months]\",\"hierarchy\":\"[Time]\",\"caption\":\"Months\",\"withYear\":true}]", rows.toString() );
     assertEquals( "[Time.Weekly]", DashboardRenderer.kpiRows( Json.parse( "{\"compareLevel\":\"[Time.Weekly].[Week]\"}" ) ).get( 0 ).path( "hierarchy" ).asText() );
     assertEquals( 0, DashboardRenderer.kpiRows( Json.parse( "{\"measure\":\"m\"}" ) ).size() );
   }
