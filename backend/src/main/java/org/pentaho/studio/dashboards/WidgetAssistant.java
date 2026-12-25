@@ -2,6 +2,7 @@ package org.pentaho.studio.dashboards;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.pentaho.studio.common.ai.AiSettings;
 import org.pentaho.studio.util.Json;
 
 import java.util.ArrayList;
@@ -22,7 +23,6 @@ final class WidgetAssistant {
   private WidgetAssistant() {
   }
 
-  static final String DEFAULT_MODEL = "claude-opus-5-5";
   /** Longest request accepted, and most names put into a schema (beyond that, names are checked after). */
   static final int MAX_REQUEST = 1000;
   static final int MAX_ENUM = 500;
@@ -43,13 +43,17 @@ final class WidgetAssistant {
 
   // ------------------------------------------------------------------ settings
 
-  /** The language-model services the assistant can use. */
+  /** The language-model services this plugin's own settings named before the shared provider (CWBA-967). */
   static final String ANTHROPIC = "anthropic";
   static final String OPENAI = "openai";
+  /** Fields of the provider, model and key, which are set for all assistants in the Console now. */
+  static final List<String> SHARED_FIELDS = List.of( "provider", "model", "apiKey", "clearKey", "anthropicKey", "openaiKey" );
 
   /**
-   * What administrators set: on or off, the service (Anthropic or OpenAI), the model, and an API key per service. Keys
-   * are never sent back to the browser. Only Anthropic has a default model; for OpenAI the administrator names one.
+   * What administrators set here: on or off, and whether insights and questions may send aggregated values. The AI
+   * provider, model and key are shared by all assistants and set in the Console, under Administration, AI providers
+   * (CWBA-967); {@link #ai} holds that setting as read. The service, model and keys this file held before are kept as
+   * they are: the Console imported them once (CWBA-969), and they stay for a rollback.
    */
   static final class Settings {
     final boolean enabled;
@@ -67,59 +71,75 @@ final class WidgetAssistant {
      * results of the queries it runs (aggregated values with their labels) to the service.
      */
     final boolean askSendsData;
-
-    Settings( boolean enabled, String provider, String model, String anthropicKey, String openaiKey ) {
-      this( enabled, provider, model, anthropicKey, openaiKey, false );
-    }
-
-    Settings( boolean enabled, String provider, String model, String anthropicKey, String openaiKey, boolean insightsSendData ) {
-      this( enabled, provider, model, anthropicKey, openaiKey, insightsSendData, false );
-    }
+    /** The AI provider shared by all assistants; not set up until read. */
+    final AiSettings ai;
 
     Settings( boolean enabled, String provider, String model, String anthropicKey, String openaiKey, boolean insightsSendData, boolean askSendsData ) {
+      this( enabled, provider, model, anthropicKey, openaiKey, insightsSendData, askSendsData, AiSettings.none() );
+    }
+
+    private Settings( boolean enabled, String provider, String model, String anthropicKey, String openaiKey, boolean insightsSendData, boolean askSendsData,
+                      AiSettings ai ) {
       this.insightsSendData = insightsSendData;
       this.askSendsData = askSendsData;
       this.enabled = enabled;
-      this.provider = OPENAI.equals( provider ) ? OPENAI : ANTHROPIC;
-      this.model = model == null || model.isBlank() ? ( ANTHROPIC.equals( this.provider ) ? DEFAULT_MODEL : "" ) : model.trim();
-      this.anthropicKey = anthropicKey == null ? "" : anthropicKey.trim();
-      this.openaiKey = openaiKey == null ? "" : openaiKey.trim();
+      this.provider = provider == null ? "" : provider;
+      this.model = model == null ? "" : model;
+      this.anthropicKey = anthropicKey == null ? "" : anthropicKey;
+      this.openaiKey = openaiKey == null ? "" : openaiKey;
+      this.ai = ai == null ? AiSettings.none() : ai;
     }
 
-    /** Anthropic, with its key. */
-    Settings( boolean enabled, String model, String apiKey ) {
-      this( enabled, ANTHROPIC, model, apiKey, null );
+    /** On or off, with the switches off. */
+    static Settings of( boolean enabled ) {
+      return new Settings( enabled, null, null, null, null, false, false );
     }
 
     static Settings parse( String json ) {
       if ( json == null || json.isBlank() ) {
-        return new Settings( false, null, null );
+        return of( false );
       }
       JsonNode n = Json.parse( json );
       // "apiKey": the Anthropic key, as first stored
-      return new Settings( n.path( "enabled" ).asBoolean( false ), Json.text( n, "provider", ANTHROPIC ), Json.text( n, "model", null ),
+      return new Settings( n.path( "enabled" ).asBoolean( false ), Json.text( n, "provider", null ), Json.text( n, "model", null ),
         Json.text( n, "anthropicKey", Json.text( n, "apiKey", null ) ), Json.text( n, "openaiKey", null ), n.path( "insightsSendData" ).asBoolean( false ),
         n.path( "askSendsData" ).asBoolean( false ) );
     }
 
-    /** The key of the chosen service. */
-    String key() {
-      return OPENAI.equals( provider ) ? openaiKey : anthropicKey;
+    /** These settings with the shared provider setting as read. */
+    Settings withAi( AiSettings shared ) {
+      return new Settings( enabled, provider, model, anthropicKey, openaiKey, insightsSendData, askSendsData, shared );
     }
 
+    /** Turned on here, and the shared provider is set up. */
     boolean ready() {
-      return enabled && !key().isEmpty() && !model.isEmpty();
+      return enabled && ai.ready();
     }
 
-    /** As stored (with the keys). */
+    /** As stored: this plugin's switches, and the earlier service, model and keys as they were. */
     String toJson() {
       ObjectNode o = Json.MAPPER.createObjectNode();
-      o.put( "enabled", enabled ).put( "provider", provider ).put( "model", model ).put( "anthropicKey", anthropicKey ).put( "openaiKey", openaiKey )
-        .put( "insightsSendData", insightsSendData ).put( "askSendsData", askSendsData );
+      o.put( "enabled", enabled );
+      if ( !provider.isEmpty() ) {
+        o.put( "provider", provider );
+      }
+      if ( !model.isEmpty() ) {
+        o.put( "model", model );
+      }
+      if ( !anthropicKey.isEmpty() ) {
+        o.put( "anthropicKey", anthropicKey );
+      }
+      if ( !openaiKey.isEmpty() ) {
+        o.put( "openaiKey", openaiKey );
+      }
+      o.put( "insightsSendData", insightsSendData ).put( "askSendsData", askSendsData );
       return o.toString();
     }
 
-    /** As the browser sees it: whether keys are saved, not the keys. */
+    /**
+     * As the browser sees it: whether the assistant, insights and questions can be used; for administrators also this
+     * plugin's switches and the shared provider's name and model (never a key).
+     */
     Map<String, Object> view( boolean admin ) {
       Map<String, Object> m = new LinkedHashMap<>();
       m.put( "enabled", ready() );
@@ -129,34 +149,32 @@ final class WidgetAssistant {
         m.put( "insightsSendData", insightsSendData );
         m.put( "askSendsData", askSendsData );
         m.put( "on", enabled );
-        m.put( "provider", provider );
-        m.put( "model", model );
-        m.put( "hasKey", !key().isEmpty() );
-        m.put( "keys", Map.of( ANTHROPIC, !anthropicKey.isEmpty(), OPENAI, !openaiKey.isEmpty() ) );
+        m.put( "ai", ai.summary() );
       }
       return m;
     }
 
+    /** What restoring a saved copy would put back: this plugin's switches (the AI provider is the Console's). */
+    Map<String, Object> restoreView() {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put( "on", enabled );
+      m.put( "insightsSendData", insightsSendData );
+      m.put( "askSendsData", askSendsData );
+      return m;
+    }
+
     /**
-     * These settings with an update from the admin form. The key in the update (and clearKey) belong to the update's
-     * service; a blank key keeps the saved one. Switching service without naming a model takes that service's default.
+     * These settings with an update from the admin form: "enabled", "insightsSendData" and "askSendsData"; the fields
+     * left out stay. An update naming the provider, model or key is refused: those are set in the Console.
      */
     Settings with( JsonNode update ) {
-      String p = Json.text( update, "provider", provider );
-      if ( !ANTHROPIC.equals( p ) && !OPENAI.equals( p ) ) {
-        throw new IllegalArgumentException( "Unknown service " + p );
+      for ( String f : SHARED_FIELDS ) {
+        if ( update.has( f ) ) {
+          throw new IllegalArgumentException( "The AI provider, model and key are set for all assistants in the Console, under Administration, AI providers." );
+        }
       }
-      String m = Json.text( update, "model", p.equals( provider ) ? model : null );
-      String key = Json.text( update, "apiKey", "" );
-      boolean clear = update.path( "clearKey" ).asBoolean( false );
-      String a = ANTHROPIC.equals( p ) ? ( clear ? "" : key.isBlank() ? anthropicKey : key ) : anthropicKey;
-      String o = OPENAI.equals( p ) ? ( clear ? "" : key.isBlank() ? openaiKey : key ) : openaiKey;
-      Settings next = new Settings( update.path( "enabled" ).asBoolean( enabled ), p, m, a, o, update.path( "insightsSendData" ).asBoolean( insightsSendData ),
-        update.path( "askSendsData" ).asBoolean( askSendsData ) );
-      if ( next.enabled && next.model.isEmpty() ) {
-        throw new IllegalArgumentException( "Name the OpenAI model to use" );
-      }
-      return next;
+      return new Settings( update.path( "enabled" ).asBoolean( enabled ), provider, model, anthropicKey, openaiKey,
+        update.path( "insightsSendData" ).asBoolean( insightsSendData ), update.path( "askSendsData" ).asBoolean( askSendsData ), ai );
     }
   }
 

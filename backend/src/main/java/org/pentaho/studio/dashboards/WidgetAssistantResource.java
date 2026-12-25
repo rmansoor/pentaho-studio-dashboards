@@ -15,6 +15,9 @@ import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.studio.common.PluginQueries;
+import org.pentaho.studio.common.ai.AiSettings;
+import org.pentaho.studio.common.ai.AiSettingsStore;
+import org.pentaho.studio.common.ai.Providers;
 import org.pentaho.studio.util.Json;
 
 import java.util.Map;
@@ -25,12 +28,11 @@ import java.util.function.Supplier;
 /**
  * The natural-language widget builder's endpoints (CWBA-151).
  * <ul>
- * <li>{@code GET status}: whether the assistant is on (administrators also see the model and whether a key is saved).</li>
- * <li>{@code PUT settings}: administrators turn it on or off, choose the service (Anthropic or OpenAI) and model and
- * save its API key, kept in an administrator's settings file on the server's file system ({@link SettingsFile}). The
- * provider is asked first whether the key works and can use the model (CWBA-207); if not, nothing is saved.</li>
- * <li>{@code POST models}: {@code {provider, apiKey?}} to the models that key, or the saved one, can use
- * (administrators).</li>
+ * <li>{@code GET status}: whether the assistant is on (administrators also see this plugin's switches and the shared AI
+ * provider's name and model, never a key).</li>
+ * <li>{@code PUT settings}: administrators turn it, worded insights and questions on or off, kept in an administrator's
+ * settings file on the server's file system ({@link SettingsFile}). The AI provider, model and key are shared by all
+ * assistants and set in the Console, under Administration, AI providers (CWBA-967).</li>
  * <li>{@code POST widget}: {@code {request, source, previous?, error?}} to a widget description. {@code source} only
  * names the cube ({@code {kind: "olap", catalog, cube}}) or reporting model ({@code {kind: "meta", domain, model}});
  * the server describes it itself, as the user, through the owning plugin, so the model gets metadata only (names,
@@ -50,7 +52,7 @@ public class WidgetAssistantResource {
   private final Supplier<String> user;
   private final Describer describer;
   private final Quota quota;
-  private final ProviderModels providers;
+  private final Shared shared;
 
   /** Calls one user may make in an hour (widget and insight requests together). */
   static final int HOURLY_LIMIT = 30;
@@ -62,32 +64,52 @@ public class WidgetAssistantResource {
     JsonNode describe( String kind, JsonNode source ) throws PluginQueries.Failure;
   }
 
-  public WidgetAssistantResource() {
-    this( SETTINGS, LoadTimeQueries::isAdmin, WidgetAssistantResource::model, WidgetAssistantResource::sessionUser, WidgetAssistantResource::describeInPlugin, QUOTA, new ProviderModels() );
+  /** Where the AI provider shared by all assistants comes from (tests give their own). */
+  interface Shared {
+    AiSettings read() throws Exception;
+
+    /** Why the shared setting can't be used, or null. */
+    default String problem() {
+      return null;
+    }
   }
 
+  /** One store for the plugin: it caches the shared file for a few seconds. */
+  static final AiSettingsStore SHARED_STORE = new AiSettingsStore();
+  static final Shared SHARED = new Shared() {
+    @Override
+    public AiSettings read() throws Exception {
+      return SHARED_STORE.read();
+    }
+
+    @Override
+    public String problem() {
+      return SHARED_STORE.problem();
+    }
+  };
+
+  public WidgetAssistantResource() {
+    this( SETTINGS, LoadTimeQueries::isAdmin, WidgetAssistantResource::model, WidgetAssistantResource::sessionUser, WidgetAssistantResource::describeInPlugin, QUOTA,
+      SHARED );
+  }
+
+  /** Without a source to describe: for the settings. */
   WidgetAssistantResource( LoadTimeQueries.Store store, BooleanSupplier admin, Function<WidgetAssistant.Settings, WidgetAssistant.Model> models, Supplier<String> user,
-                           ProviderModels providers ) {
+                           Shared shared ) {
     this( store, admin, models, user, ( k, s ) -> {
       throw new PluginQueries.Failure( 501, "no describer" );
-    }, new Quota( HOURLY_LIMIT, System::currentTimeMillis ), providers );
-  }
-
-  /** Without a provider to ask: for what never saves a key. */
-  WidgetAssistantResource( LoadTimeQueries.Store store, BooleanSupplier admin, Function<WidgetAssistant.Settings, WidgetAssistant.Model> models, Supplier<String> user,
-                           Describer describer, Quota quota ) {
-    this( store, admin, models, user, describer, quota, null );
+    }, new Quota( HOURLY_LIMIT, System::currentTimeMillis ), shared );
   }
 
   WidgetAssistantResource( LoadTimeQueries.Store store, BooleanSupplier admin, Function<WidgetAssistant.Settings, WidgetAssistant.Model> models, Supplier<String> user,
-                           Describer describer, Quota quota, ProviderModels providers ) {
+                           Describer describer, Quota quota, Shared shared ) {
     this.store = store;
     this.admin = admin;
     this.models = models;
     this.user = user;
     this.describer = describer;
     this.quota = quota;
-    this.providers = providers;
+    this.shared = shared;
   }
 
   /** Through {@code xview.query} or {@code xtable.query}, in this request's session: the plugin's own checks apply. */
@@ -130,9 +152,14 @@ public class WidgetAssistantResource {
     }
   }
 
-  /** The chosen service's model, with its key. */
+  /** The shared provider's model. */
   static WidgetAssistant.Model model( WidgetAssistant.Settings s ) {
-    return WidgetAssistant.OPENAI.equals( s.provider ) ? new OpenAiWidgetModel( s.openaiKey, s.model ) : new ClaudeWidgetModel( s.anthropicKey, s.model );
+    return new SharedWidgetModel( Providers.open( s.ai ) );
+  }
+
+  /** This plugin's settings, with the shared provider setting, for what runs outside a request (the PDF's insights). */
+  static WidgetAssistant.Settings current() throws Exception {
+    return new WidgetAssistantResource().settings();
   }
 
   private static String sessionUser() {
@@ -142,7 +169,19 @@ public class WidgetAssistantResource {
 
   /** Settings that only an administrator could have written; anything else counts as off. */
   WidgetAssistant.Settings settings() throws Exception {
-    return store.trusted() ? WidgetAssistant.Settings.parse( store.read() ) : WidgetAssistant.Settings.parse( null );
+    WidgetAssistant.Settings own = store.trusted() ? WidgetAssistant.Settings.parse( store.read() ) : WidgetAssistant.Settings.parse( null );
+    return own.withAi( sharedSetting() );
+  }
+
+  /** The shared provider setting; not set up when it can't be read (the assistant is then off). */
+  private AiSettings sharedSetting() {
+    try {
+      AiSettings ai = shared.read();
+      return ai == null ? AiSettings.none() : ai;
+    } catch ( Exception e ) {
+      LOG.warn( "Widget assistant: couldn't read the shared AI provider setting", e );
+      return AiSettings.none();
+    }
   }
 
   @GET
@@ -154,7 +193,7 @@ public class WidgetAssistantResource {
 
   LoadTimeQueryResource.Reply status( boolean isAdmin ) {
     try {
-      return new LoadTimeQueryResource.Reply( 200, settings().view( isAdmin ) );
+      return new LoadTimeQueryResource.Reply( 200, withProblem( settings().view( isAdmin ), isAdmin ) );
     } catch ( Exception e ) {
       LOG.warn( "Widget assistant: couldn't read its settings", e );
       return new LoadTimeQueryResource.Reply( 200, Map.of( "enabled", false ) );
@@ -169,6 +208,15 @@ public class WidgetAssistantResource {
     return save( body, admin.getAsBoolean() ).response();
   }
 
+  /** For administrators, why the shared provider setting can't be used, if so. */
+  private Map<String, Object> withProblem( Map<String, Object> view, boolean isAdmin ) {
+    String problem = isAdmin ? shared.problem() : null;
+    if ( problem != null ) {
+      view.put( "problem", problem );
+    }
+    return view;
+  }
+
   LoadTimeQueryResource.Reply save( String body, boolean isAdmin ) {
     if ( !isAdmin ) {
       return LoadTimeQueryResource.Reply.error( 403, "Only administrators can change the widget assistant" );
@@ -177,79 +225,25 @@ public class WidgetAssistantResource {
     try {
       update = Json.parse( body );
     } catch ( RuntimeException e ) {
-      // its message could quote the request, key included
+      // its message could quote the request, a key included
       return LoadTimeQueryResource.Reply.error( 400, "Couldn't save the settings: the request couldn't be read" );
     }
+    WidgetAssistant.Settings next;
     try {
-      WidgetAssistant.Settings saved = settings();
-      WidgetAssistant.Settings next = saved.with( update );
-      if ( needsCheck( saved, next ) ) {
-        providers.check( next.provider, next.key(), next.model );
-      }
-      store.write( next.toJson() );
-      LOG.info( "Widget assistant: " + user.get() + " turned it " + ( next.enabled ? "on" : "off" ) + " (" + next.provider + " model " + next.model + ")" );
-      return new LoadTimeQueryResource.Reply( 200, next.view( true ) );
-    } catch ( ProviderModels.Failure e ) {
-      LOG.info( "Widget assistant: refused settings from " + user.get() + ": the provider's check failed (status " + e.providerStatus + ")" );
-      return LoadTimeQueryResource.Reply.error( 422, e.getMessage() + " Nothing was saved." );
+      next = settings().with( update );
+    } catch ( IllegalArgumentException e ) {
+      return LoadTimeQueryResource.Reply.error( 422, e.getMessage() );
     } catch ( Exception e ) {
       return LoadTimeQueryResource.Reply.error( 400, "Couldn't save the settings: " + e.getMessage() );
     }
-  }
-
-  /**
-   * Whether to ask the provider before saving. Not without a key, and not when the save only switches something off: a
-   * provider that is down must not keep the assistant, or sending data to it, on.
-   */
-  static boolean needsCheck( WidgetAssistant.Settings saved, WidgetAssistant.Settings next ) {
-    if ( next.key().isEmpty() ) {
-      return false;
-    }
-    boolean same = next.provider.equals( saved.provider ) && next.model.equals( saved.model ) && next.key().equals( saved.key() );
-    boolean switchesOff = saved.insightsSendData && !next.insightsSendData || saved.askSendsData && !next.askSendsData;
-    return !same || next.enabled && !switchesOff;
-  }
-
-  /** The longest key or name the models request may carry. */
-  static final int MAX_KEY = 1000;
-
-  @POST
-  @Path( "/models" )
-  @Consumes( MediaType.APPLICATION_JSON )
-  @Produces( MediaType.APPLICATION_JSON )
-  public Response models( String body ) {
-    return models( body, admin.getAsBoolean() ).response();
-  }
-
-  LoadTimeQueryResource.Reply models( String body, boolean isAdmin ) {
-    if ( !isAdmin ) {
-      return LoadTimeQueryResource.Reply.error( 403, "Only administrators can change the widget assistant" );
-    }
-    String provider;
-    String key;
     try {
-      JsonNode in = Json.parse( body );
-      provider = Json.text( in, "provider", "" );
-      key = Json.text( in, "apiKey", "" ).trim();
-      if ( !WidgetAssistant.OPENAI.equals( provider ) && !WidgetAssistant.ANTHROPIC.equals( provider ) || key.length() > MAX_KEY ) {
-        return LoadTimeQueryResource.Reply.error( 400, "Name the service, and a key" );
-      }
-      if ( key.isEmpty() ) {
-        WidgetAssistant.Settings s = settings();
-        key = WidgetAssistant.OPENAI.equals( provider ) ? s.openaiKey : s.anthropicKey;
-      }
+      store.write( next.toJson() );
     } catch ( Exception e ) {
-      // its message could quote the request, key included
-      return LoadTimeQueryResource.Reply.error( 400, "Couldn't read the request" );
+      return LoadTimeQueryResource.Reply.error( 400, "Couldn't save the settings: " + e.getMessage() );
     }
-    if ( key.isEmpty() ) {
-      return LoadTimeQueryResource.Reply.error( 422, "Enter a key first" );
-    }
-    try {
-      return new LoadTimeQueryResource.Reply( 200, Map.of( "models", providers.list( provider, key ) ) );
-    } catch ( ProviderModels.Failure e ) {
-      return LoadTimeQueryResource.Reply.error( 422, e.getMessage() );
-    }
+    LOG.info( "Widget assistant: " + user.get() + " turned it " + ( next.enabled ? "on" : "off" ) + " (worded insights " + ( next.insightsSendData ? "on" : "off" )
+      + ", questions " + ( next.askSendsData ? "on" : "off" ) + ")" );
+    return new LoadTimeQueryResource.Reply( 200, withProblem( next.view( true ), true ) );
   }
 
   @POST

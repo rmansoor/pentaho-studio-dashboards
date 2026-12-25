@@ -134,15 +134,15 @@ class InsightsTest {
     WidgetAssistantTest.MemoryStore store = new WidgetAssistantTest.MemoryStore();
     WidgetAssistantTest.Stub model = new WidgetAssistantTest.Stub( "{\"text\":\"EMEA leads at 50.0%.\"}" );
     WidgetAssistantResource r = new WidgetAssistantResource( store, () -> false, s -> model, () -> "suzy", ( k, src ) -> null,
-      new WidgetAssistantResource.Quota( 100, () -> 0L ) );
+      new WidgetAssistantResource.Quota( 100, () -> 0L ), WidgetAssistantTest.READY );
     String body = "{\"measure\":\"Sales\",\"unit\":null,\"facts\":[{\"kind\":\"top\",\"label\":\"EMEA\",\"value\":\"5,000\",\"share\":\"50.0\"}]}";
     assertEquals( 403, r.insight( body, false ).status );
     // the assistant on is not enough: wording insights sends values, so it has its own switch, off by default
-    store.json = new WidgetAssistant.Settings( true, null, "sk-test" ).toJson();
+    store.json = WidgetAssistant.Settings.of( true ).toJson();
     assertEquals( 403, r.insight( body, false ).status );
-    assertEquals( false, WidgetAssistant.Settings.parse( store.json ).view( false ).get( "insights" ) );
-    store.json = new WidgetAssistant.Settings( true, "anthropic", null, "sk-test", null, true ).toJson();
-    assertEquals( true, WidgetAssistant.Settings.parse( store.json ).view( false ).get( "insights" ) );
+    assertEquals( false, WidgetAssistant.Settings.parse( store.json ).withAi( WidgetAssistantTest.READY_AI ).view( false ).get( "insights" ) );
+    store.json = new WidgetAssistant.Settings( true, null, null, null, null, true, false ).toJson();
+    assertEquals( true, WidgetAssistant.Settings.parse( store.json ).withAi( WidgetAssistantTest.READY_AI ).view( false ).get( "insights" ) );
     assertEquals( Map.of( "text", "EMEA leads at 50.0%.", "worded", true ), r.insight( body, false ).body );
     // the template is the server's own, built from the checked facts
     model.answer = "{\"text\":\"EMEA leads at 51%.\"}";

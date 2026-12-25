@@ -837,21 +837,16 @@ See [Ask this dashboard](#ask-this-dashboard).
 
 ### Turning it on (administrators)
 
-![The assistant settings an administrator sees](images/dashboard-assistant-admin.jpg)
-
 Until an administrator turns it on, administrators see **Assistant settings** in the dialog and other people see that it
 is off. The administrator chooses:
 - **Let users ask for widgets**;
 - **Let the assistant word insights under charts** (off by default);
-- **Let viewers ask dashboards questions** (off by default);
-- the **Service**: Anthropic's Claude API or OpenAI's API;
-- the API key, which is never shown again after saving (**Remove the saved key** deletes it);
-- the **Model**, from a list of those the key can use. **Type a name…** takes any other model ID. An OpenAI model must
-  support structured outputs.
+- **Let viewers ask dashboards questions** (off by default).
 
-**Save** first asks the provider whether the key works and can use the model. If not, nothing is saved and the dialog
-says why. The check only looks the model up; it doesn't generate text and costs nothing. An OpenAI key with restricted
-permissions needs read access to models.
+The AI provider, its model and its key are shared by all assistants (Datasets, Studio Pipelines and Studio
+Dashboards). An administrator sets them in the Console, under **Administration › AI providers**. The settings show the
+provider and model in use, never a key, with a link to that page. Until a provider is set up there, the assistant stays
+off, even when it is turned on here.
 
 ---
 

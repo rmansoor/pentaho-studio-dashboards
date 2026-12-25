@@ -1,12 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Settings2, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button, Field, Modal, Toggle, cx, inputCls } from '@studio/common/components/ui';
 import { metaApi, olapApi } from '@studio/common/lib/api';
-import { AssistantModelField } from './AssistantModelField';
 import { SourceSelect } from './SourceSelect';
 import type { AnalysisSpec, InlineQuery, ReportSpec } from '@studio/common/lib/types';
-import { PROVIDERS, assistantApi, buildWidget, type AssistantStatus, type ModelList, type Provider } from './assistant';
+import { AI_PROVIDERS_PAGE, assistantApi, buildWidget, type AssistantStatus } from './assistant';
 import { buildersTexts as t } from '../i18n/builders';
 
 const examples = () => [t('assistant.examples.one'), t('assistant.examples.two'), t('assistant.examples.three')];
@@ -92,79 +91,54 @@ export function AssistantDialog({ open, onClose, onCreated }: {
   );
 }
 
-/** Administrators: on or off, the service and model, and its API key (write-only: a saved key is never shown). */
+/**
+ * Administrators: this plugin's switches. The AI provider, its model and key are shared by all assistants and set in
+ * the Console (CWBA-967); here they are shown, never a key, with a link to the Console's page.
+ */
 export function AssistantSettings({ status, onSaved }: { status: AssistantStatus; onSaved: (s: AssistantStatus) => void }) {
   const [on, setOn] = useState(!!status.on);
   const [insights, setInsights] = useState(!!status.insightsSendData);
   const [askOn, setAskOn] = useState(!!status.askSendsData);
-  const [provider, setProvider] = useState<Provider>(status.provider ?? 'anthropic');
-  const [model, setModel] = useState(status.model ?? PROVIDERS.anthropic.defaultModel);
-  const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const hasKey = !!status.keys?.[provider];
-  // the key as it was when its field was left: not asked for at every keystroke
-  const [enteredKey, setEnteredKey] = useState('');
-  const [list, setList] = useState<ModelList>({});
-  useEffect(() => {
-    if (!enteredKey && !hasKey) {
-      setList({});
-      return;
-    }
-    let on = true;
-    setList({ loading: true });
-    assistantApi.models(provider, enteredKey).then(
-      (models) => on && setList({ models }),
-      (e: unknown) => on && setList({ error: e instanceof Error ? e.message : String(e) }),
-    );
-    return () => {
-      on = false;
-    };
-  }, [provider, enteredKey, hasKey]);
-  const pickProvider = (p: Provider) => {
-    setProvider(p);
-    setModel(p === status.provider ? (status.model ?? '') : PROVIDERS[p].defaultModel);
-    setKey('');
-    setEnteredKey('');
-  };
-  const save = async (extra: { clearKey?: boolean } = {}) => {
+  const ai = status.ai;
+  const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      onSaved(await assistantApi.save({ enabled: on, provider, model, insightsSendData: insights, askSendsData: askOn, ...(key ? { apiKey: key } : {}), ...extra }));
-      setKey('');
-      setEnteredKey('');
+      onSaved(await assistantApi.save({ enabled: on, insightsSendData: insights, askSendsData: askOn }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   };
-  const service = provider === 'openai' ? t('settings.serviceOpenai') : t('settings.serviceAnthropic');
   return (
     <div className="mb-3 rounded-lg border border-line p-3">
       <p className="mb-2 text-sm font-semibold">{t('settings.title')}</p>
-      <p className="mb-3 text-xs text-ink-soft">{t('settings.intro', { service })}</p>
+      {status.problem && <p role="alert" className="mb-2 rounded-md bg-danger/10 px-2 py-1.5 text-sm text-danger">{status.problem}</p>}
+      <Field label={t('settings.provider')} hint={t('settings.providerHint')}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="assistant-provider">
+          {ai?.provider ? (
+            <span>
+              <strong>{ai.label ?? ai.provider}</strong>
+              {ai.model ? <span className="text-ink-soft"> · {ai.model}</span> : null}
+              {!ai.ready && <span className="text-[#b45309]"> · {t('settings.providerNotReady')}</span>}
+            </span>
+          ) : (
+            <span className="text-[#b45309]">{t('settings.providerNone')}</span>
+          )}
+          <a className="underline" href={AI_PROVIDERS_PAGE} target="_blank" rel="noopener noreferrer">{t('settings.openConsole')}</a>
+        </div>
+      </Field>
+      <p className="mb-3 text-xs text-ink-soft">{t('settings.intro')}</p>
       <Toggle checked={on} onChange={setOn} label={t('settings.letUsers')} />
       <Toggle checked={insights} onChange={setInsights} label={t('settings.letInsights')} />
-      <p className="mb-2 pl-6 text-xs text-ink-soft">{t('settings.insightsNote', { service })}</p>
+      <p className="mb-2 pl-6 text-xs text-ink-soft">{t('settings.insightsNote')}</p>
       <Toggle checked={askOn} onChange={setAskOn} label={t('settings.letAsk')} />
-      <p className="mb-2 pl-6 text-xs text-ink-soft">{t('settings.askNote', { service })}</p>
-      <Field label={t('settings.service')}>
-        <select className={inputCls} value={provider} onChange={(e) => pickProvider(e.target.value as Provider)}>
-          {(Object.keys(PROVIDERS) as Provider[]).map((p) => <option key={p} value={p}>{PROVIDERS[p].label}</option>)}
-        </select>
-      </Field>
-      <AssistantModelField key={provider} value={model} onChange={setModel} list={list} placeholder={provider === 'openai' ? t('settings.openaiModelName') : PROVIDERS.anthropic.defaultModel}
-        hint={provider === 'openai' ? t('settings.openaiHint') : undefined} />
-      <Field label={provider === 'openai' ? t('settings.openaiKey') : t('settings.anthropicKey')} hint={hasKey ? t('settings.keySaved') : t('settings.required')}>
-        <input type="password" autoComplete="off" className={inputCls} value={key} onChange={(e) => setKey(e.target.value)} onBlur={() => setEnteredKey(key.trim())} placeholder={hasKey ? t('settings.savedPlaceholder') : ''} />
-      </Field>
+      <p className="mb-2 pl-6 text-xs text-ink-soft">{t('settings.askNote')}</p>
       {error && <p role="alert" className="mb-2 text-sm text-danger">{error}</p>}
-      <div className="flex gap-2">
-        <Button variant="primary" disabled={busy || (on && !model.trim())} onClick={() => save()}>{busy ? t('settings.checking') : t('common.save')}</Button>
-        {hasKey && <Button variant="ghost" disabled={busy} onClick={() => save({ clearKey: true })}>{t('settings.removeKey')}</Button>}
-      </div>
+      <Button variant="primary" disabled={busy} onClick={() => save()}>{t('common.save')}</Button>
     </div>
   );
 }

@@ -88,8 +88,9 @@ class SettingsFileTest {
     String shown = org.pentaho.studio.util.Json.MAPPER.writeValueAsString( r.body );
     // every load-time query with its connection and full SQL, including one an author could have slipped in
     assertTrue( shown.contains( "\"name\":\"Sneaky\"" ) && shown.contains( "\"connection\":\"Hibernate\"" ) && shown.contains( "SELECT password FROM users" ), shown );
-    // the assistant's service, model and switches, and that it has a key, but never the key
-    assertTrue( shown.contains( "\"provider\":\"openai\"" ) && shown.contains( "\"model\":\"gpt-5.4-mini\"" ) && shown.contains( "\"askSendsData\":true" ) && shown.contains( "\"hasKey\":true" ), shown );
+    // the assistant's switches; its AI provider is set in the Console, so neither the service nor any key is shown
+    assertTrue( shown.contains( "\"on\":true" ) && shown.contains( "\"askSendsData\":true" ), shown );
+    assertFalse( shown.contains( "openai" ) || shown.contains( "gpt-5.4-mini" ), shown );
     assertFalse( shown.contains( "SECRET" ) || shown.contains( "sk-" ), "no key, whole or in part" );
     // nothing waits for the builder (no copy), so it isn't listed
     assertFalse( shown.contains( "dashboard-builder.json" ) );

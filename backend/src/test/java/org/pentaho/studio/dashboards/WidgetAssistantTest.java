@@ -25,13 +25,10 @@ class WidgetAssistantTest {
     + "\"columns\":[{\"id\":\"BC_CUSTOMER_W_TER_COUNTRY\",\"category\":\"BC_CUSTOMER_W_TER_\",\"caption\":\"Country\",\"dataType\":\"STRING\"},"
     + "{\"id\":\"BC_ORDERFACT_TOTAL\",\"category\":\"BC_ORDERFACT\",\"caption\":\"Total\",\"dataType\":\"NUMERIC\"}]}" );
 
-  /** Providers that accept every key and model, without a call (ProviderModelsTest has the checks). */
-  static final ProviderModels ANY_KEY = new ProviderModels() {
-    @Override
-    void check( String provider, String key, String model ) {
-      // accepted
-    }
-  };
+  /** The shared AI provider, set up (Claude with a model and a key); tests never call it. */
+  static final org.pentaho.studio.common.ai.AiSettings READY_AI =
+    new org.pentaho.studio.common.ai.AiSettings( "claude", "claude-opus-5-5", null, null, null, "sk-test", "admin", 1L );
+  static final WidgetAssistantResource.Shared READY = () -> READY_AI;
 
   /** A model that answers fixed JSON and records what it was asked. */
   static final class Stub implements WidgetAssistant.Model {
@@ -137,25 +134,62 @@ class WidgetAssistantTest {
     }
   }
 
-  @SuppressWarnings( "unchecked" )
   @Test
-  void onlyAdministratorsChangeTheSettingsAndTheKeyNeverLeaves() {
+  void onlyAdministratorsTurnItOnAndTheProviderIsTheSharedOne() {
     MemoryStore store = new MemoryStore();
-    WidgetAssistantResource r = new WidgetAssistantResource( store, () -> false, s -> new Stub( GOOD ), () -> "suzy", ANY_KEY );
-    assertEquals( 403, r.save( "{\"enabled\":true,\"apiKey\":\"sk-test\"}", false ).status );
-    LoadTimeQueryResource.Reply saved = r.save( "{\"enabled\":true,\"apiKey\":\"sk-test\",\"model\":\"claude-opus-5-5\"}", true );
+    WidgetAssistantResource r = new WidgetAssistantResource( store, () -> false, s -> new Stub( GOOD ), () -> "suzy", READY );
+    assertEquals( 403, r.save( "{\"enabled\":true}", false ).status );
+    LoadTimeQueryResource.Reply saved = r.save( "{\"enabled\":true}", true );
     assertEquals( 200, saved.status );
-    assertEquals( Map.of( "enabled", true, "insights", false, "ask", false, "askSendsData", false, "insightsSendData", false, "on", true, "provider", "anthropic", "model", "claude-opus-5-5",
-      "hasKey", true, "keys", Map.of( "anthropic", true, "openai", false ) ), saved.body );
-    assertTrue( store.json.contains( "sk-test" ) );
-    // users see only whether it's on; nobody sees the key
+    assertEquals( Map.of( "enabled", true, "insights", false, "ask", false, "askSendsData", false, "insightsSendData", false, "on", true,
+      "ai", READY_AI.summary() ), saved.body );
+    // users see only whether it's on; nobody sees the shared key
     assertEquals( Map.of( "enabled", true, "insights", false, "ask", false ), r.status( false ).body );
     assertFalse( String.valueOf( r.status( true ).body ).contains( "sk-test" ) );
-    // a blank key keeps the saved one; clearKey removes it, which turns the assistant off for users
-    r.save( "{\"enabled\":true,\"apiKey\":\"\"}", true );
-    assertTrue( store.json.contains( "sk-test" ) );
-    r.save( "{\"clearKey\":true}", true );
+    // the provider, model and key are set in the Console: a change naming them is refused and saves nothing
+    String before = store.json;
+    for ( String f : List.of( "provider", "model", "apiKey", "clearKey", "anthropicKey", "openaiKey" ) ) {
+      LoadTimeQueryResource.Reply refused = r.save( "{\"enabled\":false,\"" + f + "\":\"x\"}", true );
+      assertEquals( 422, refused.status, f );
+      assertTrue( String.valueOf( refused.body ).contains( "AI providers" ), f );
+    }
+    assertEquals( before, store.json );
+    // the switches change on their own
+    @SuppressWarnings( "unchecked" )
+    Map<String, Object> on = (Map<String, Object>) r.save( "{\"insightsSendData\":true}", true ).body;
+    assertEquals( true, on.get( "insights" ) );
+    assertEquals( false, on.get( "ask" ) );
+  }
+
+  @SuppressWarnings( "unchecked" )
+  @Test
+  void withoutASetUpSharedProviderItIsOffForUsersAndAdministratorsSeeWhy() {
+    MemoryStore store = new MemoryStore();
+    store.json = WidgetAssistant.Settings.of( true ).toJson();
+    WidgetAssistantResource.Shared none = new WidgetAssistantResource.Shared() {
+      @Override
+      public org.pentaho.studio.common.ai.AiSettings read() {
+        return org.pentaho.studio.common.ai.AiSettings.none();
+      }
+
+      @Override
+      public String problem() {
+        return "The shared AI provider setting couldn't be opened";
+      }
+    };
+    WidgetAssistantResource r = new WidgetAssistantResource( store, () -> false, s -> new Stub( GOOD ), () -> "suzy", none );
     assertEquals( Map.of( "enabled", false, "insights", false, "ask", false ), r.status( false ).body );
+    Map<String, Object> admin = (Map<String, Object>) r.status( true ).body;
+    assertEquals( true, admin.get( "on" ) );
+    assertEquals( false, ( (Map<String, Object>) admin.get( "ai" ) ).get( "ready" ) );
+    assertEquals( "The shared AI provider setting couldn't be opened", admin.get( "problem" ) );
+    // a shared setting that can't be read at all counts as not set up
+    WidgetAssistantResource broken = new WidgetAssistantResource( store, () -> false, s -> new Stub( GOOD ), () -> "suzy", () -> {
+      throw new IllegalStateException( "no repository" );
+    } );
+    assertEquals( Map.of( "enabled", false, "insights", false, "ask", false ), broken.status( false ).body );
+    String body = "{\"request\":\"sales by territory\",\"source\":{\"kind\":\"olap\",\"catalog\":\"SteelWheels\",\"cube\":\"SteelWheelsSales\"}}";
+    assertEquals( 403, r.widget( body, false ).status );
   }
 
   /** A cube's tree as GET olap/cube answers it: what the plugin describes for the user. */
@@ -182,13 +216,13 @@ class WidgetAssistantTest {
   @Test
   void theEndpointUsesOnlyTheServersDescriptionNeverTheBrowsers() {
     MemoryStore store = new MemoryStore();
-    store.json = new WidgetAssistant.Settings( true, null, "sk-test" ).toJson();
+    store.json = WidgetAssistant.Settings.of( true ).toJson();
     Stub model = new Stub( GOOD );
     List<String> described = new ArrayList<>();
     WidgetAssistantResource r = new WidgetAssistantResource( store, () -> false, s -> model, () -> "suzy", ( kind, src ) -> {
       described.add( kind + " " + src );
       return CUBE_META;
-    }, new WidgetAssistantResource.Quota( 30, () -> 0L ) );
+    }, new WidgetAssistantResource.Quota( 30, () -> 0L ), WidgetAssistantTest.READY );
     // a catalog sent by the browser (with "data" in it) is ignored: the model sees the server's description
     String body = "{\"request\":\"sales by territory\",\"source\":{\"kind\":\"olap\",\"catalog\":\"SteelWheels\",\"cube\":\"SteelWheelsSales\"},"
       + "\"catalog\":{\"kind\":\"olap\",\"levels\":[{\"u\":\"ROW DATA 123\"}]}}";
@@ -201,18 +235,18 @@ class WidgetAssistantTest {
     // a source the user can't open
     WidgetAssistantResource denied = new WidgetAssistantResource( store, () -> false, s -> model, () -> "suzy", ( kind, src ) -> {
       throw new org.pentaho.studio.common.PluginQueries.Failure( 403, "no" );
-    }, new WidgetAssistantResource.Quota( 30, () -> 0L ) );
+    }, new WidgetAssistantResource.Quota( 30, () -> 0L ), WidgetAssistantTest.READY );
     assertEquals( 403, denied.widget( body, false ).status );
   }
 
   @Test
   void eachUserHasAnHourlyLimitAndLongRequestsAreRefused() {
     MemoryStore store = new MemoryStore();
-    store.json = new WidgetAssistant.Settings( true, null, "sk-test" ).toJson();
+    store.json = WidgetAssistant.Settings.of( true ).toJson();
     long[] now = { 0 };
     String[] who = { "suzy" };
     WidgetAssistantResource r = new WidgetAssistantResource( store, () -> false, s -> new Stub( GOOD ), () -> who[ 0 ], ( kind, src ) -> CUBE_META,
-      new WidgetAssistantResource.Quota( 2, () -> now[ 0 ] ) );
+      new WidgetAssistantResource.Quota( 2, () -> now[ 0 ] ), WidgetAssistantTest.READY );
     String body = "{\"request\":\"sales by territory\",\"source\":{\"kind\":\"olap\",\"catalog\":\"SteelWheels\",\"cube\":\"SteelWheelsSales\"}}";
     assertEquals( 200, r.widget( body, false ).status );
     assertEquals( 200, r.widget( body, false ).status );
@@ -236,10 +270,10 @@ class WidgetAssistantTest {
     MemoryStore store = new MemoryStore();
     Stub model = new Stub( GOOD );
     WidgetAssistantResource r = new WidgetAssistantResource( store, () -> false, s -> model, () -> "suzy", ( kind, src ) -> CUBE_META,
-      new WidgetAssistantResource.Quota( 100, () -> 0L ) );
+      new WidgetAssistantResource.Quota( 100, () -> 0L ), WidgetAssistantTest.READY );
     String body = "{\"request\":\"sales by territory\",\"source\":{\"kind\":\"olap\",\"catalog\":\"SteelWheels\",\"cube\":\"SteelWheelsSales\"}}";
     assertEquals( 403, r.widget( body, false ).status );
-    store.json = new WidgetAssistant.Settings( true, null, "sk-test" ).toJson();
+    store.json = WidgetAssistant.Settings.of( true ).toJson();
     LoadTimeQueryResource.Reply ok = r.widget( body, false );
     assertEquals( 200, ok.status );
     // settings someone other than an administrator could have written count as off
@@ -252,62 +286,93 @@ class WidgetAssistantTest {
     // a failing model: users get a plain message, administrators the reason
     WidgetAssistantResource broken = new WidgetAssistantResource( store, () -> false, s -> ( a, b, c ) -> {
       throw new IllegalStateException( "401 invalid x-api-key" );
-    }, () -> "suzy", ( kind, src ) -> CUBE_META, new WidgetAssistantResource.Quota( 100, () -> 0L ) );
+    }, () -> "suzy", ( kind, src ) -> CUBE_META, new WidgetAssistantResource.Quota( 100, () -> 0L ), WidgetAssistantTest.READY );
     assertFalse( String.valueOf( broken.widget( body, false ).body ).contains( "401" ) );
     assertTrue( String.valueOf( broken.widget( body, true ).body ).contains( "401" ) );
     assertEquals( 400, r.widget( "not json", false ).status );
   }
 
   @Test
-  void anOpenAiKeyCanBeUsedInstead() throws Exception {
+  void theServiceAndKeysSavedHereBeforeStayInTheFileForARollback() {
     MemoryStore store = new MemoryStore();
-    WidgetAssistantResource r = new WidgetAssistantResource( store, () -> true, s -> new Stub( GOOD ), () -> "admin", ANY_KEY );
-    r.save( "{\"enabled\":true,\"apiKey\":\"sk-ant-test\"}", true );
-    // switching service needs a model name for OpenAI: there is no default to fall back on
-    assertEquals( 400, r.save( "{\"enabled\":true,\"provider\":\"openai\",\"apiKey\":\"sk-oai-test\"}", true ).status );
-    LoadTimeQueryResource.Reply saved = r.save( "{\"enabled\":true,\"provider\":\"openai\",\"model\":\"some-openai-model\",\"apiKey\":\"sk-oai-test\"}", true );
-    assertEquals( 200, saved.status );
-    assertEquals( Map.of( "enabled", true, "insights", false, "ask", false, "askSendsData", false, "insightsSendData", false, "on", true, "provider", "openai", "model", "some-openai-model",
-      "hasKey", true, "keys", Map.of( "anthropic", true, "openai", true ) ), saved.body );
-    WidgetAssistant.Settings s = WidgetAssistant.Settings.parse( store.json );
-    assertEquals( "sk-oai-test", s.key() );
-    assertEquals( "sk-ant-test", s.anthropicKey );
-    assertTrue( WidgetAssistantResource.model( s ) instanceof OpenAiWidgetModel );
-    // removing the OpenAI key keeps the Anthropic one; switching back takes Anthropic's default model
-    r.save( "{\"provider\":\"openai\",\"clearKey\":true}", true );
-    assertEquals( Map.of( "enabled", false, "insights", false, "ask", false ), r.status( false ).body );
-    r.save( "{\"provider\":\"anthropic\"}", true );
-    s = WidgetAssistant.Settings.parse( store.json );
-    assertEquals( WidgetAssistant.DEFAULT_MODEL, s.model );
-    assertTrue( WidgetAssistantResource.model( s ) instanceof ClaudeWidgetModel );
-    assertEquals( 400, r.save( "{\"provider\":\"elsewhere\"}", true ).status );
-    // settings stored before there was a choice: the key is Anthropic's
-    assertEquals( "sk-x", WidgetAssistant.Settings.parse( "{\"enabled\":true,\"apiKey\":\"sk-x\"}" ).key() );
+    store.json = "{\"enabled\":true,\"provider\":\"openai\",\"model\":\"gpt-x\",\"anthropicKey\":\"sk-ant-old\",\"openaiKey\":\"sk-oai-old\"}";
+    WidgetAssistantResource r = new WidgetAssistantResource( store, () -> true, s -> new Stub( GOOD ), () -> "admin", READY );
+    assertEquals( 200, r.save( "{\"askSendsData\":true}", true ).status );
+    JsonNode saved = Json.parse( store.json );
+    assertEquals( "openai", saved.path( "provider" ).asText() );
+    assertEquals( "gpt-x", saved.path( "model" ).asText() );
+    assertEquals( "sk-ant-old", saved.path( "anthropicKey" ).asText() );
+    assertEquals( "sk-oai-old", saved.path( "openaiKey" ).asText() );
+    assertTrue( saved.path( "askSendsData" ).asBoolean() );
+    // they are never shown, and the assistant uses the shared provider, not them
+    assertFalse( String.valueOf( r.status( true ).body ).contains( "sk-" ) );
+    assertTrue( WidgetAssistantResource.model( WidgetAssistant.Settings.parse( store.json ).withAi( READY_AI ) ) instanceof SharedWidgetModel );
+    // settings stored before there was a choice ("apiKey", Anthropic's) are kept as Anthropic's
+    assertTrue( WidgetAssistant.Settings.parse( "{\"enabled\":true,\"apiKey\":\"sk-x\"}" ).toJson().contains( "\"anthropicKey\":\"sk-x\"" ) );
   }
 
-  @SuppressWarnings( "unchecked" )
+  /** A shared provider that answers what it's given and records the request. */
+  static final class FakeProvider implements org.pentaho.studio.common.ai.ChatProvider {
+    final List<org.pentaho.studio.common.ai.Chat.Request> requests = new ArrayList<>();
+    org.pentaho.studio.common.ai.Chat.Stop stop = org.pentaho.studio.common.ai.Chat.Stop.END;
+    String text = "{\"title\":\"x\"}";
+
+    @Override
+    public String id() {
+      return "fake";
+    }
+
+    @Override
+    public org.pentaho.studio.common.ai.Chat.Reply chat( org.pentaho.studio.common.ai.Chat.Request request ) {
+      requests.add( request );
+      var blocks = text == null ? List.<org.pentaho.studio.common.ai.Chat.Block>of() : List.of( org.pentaho.studio.common.ai.Chat.Block.text( text ) );
+      return new org.pentaho.studio.common.ai.Chat.Reply( new org.pentaho.studio.common.ai.Chat.Assistant( blocks, "fake", null ), stop, null );
+    }
+  }
+
   @Test
-  void openAiRequestsUseAStrictSchemaAndItsAnswersAreRead() {
-    JsonNode b = Json.parse( OpenAiWidgetModel.body( "m", "sys", "usr", WidgetAssistant.schema( CUBE ) ) );
-    assertEquals( "json_schema", b.path( "response_format" ).path( "type" ).asText() );
-    assertTrue( b.path( "response_format" ).path( "json_schema" ).path( "strict" ).asBoolean() );
-    assertEquals( "[Measures].[Sales]", b.path( "response_format" ).path( "json_schema" ).path( "schema" ).path( "properties" ).path( "measures" ).path( "items" ).path( "enum" ).path( 0 ).asText() );
-    assertEquals( "system", b.path( "messages" ).path( 0 ).path( "role" ).asText() );
-    String ok = "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"title\\\":\\\"x\\\"}\",\"refusal\":null}}]}";
-    assertEquals( "{\"title\":\"x\"}", OpenAiWidgetModel.answer( 200, ok ) );
-    String refused = "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":null,\"refusal\":\"no\"}}]}";
-    assertTrue( assertThrows( IllegalStateException.class, () -> OpenAiWidgetModel.answer( 200, refused ) ).getMessage().contains( "declined" ) );
-    String cut = "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"{\"}}]}";
-    assertTrue( assertThrows( IllegalStateException.class, () -> OpenAiWidgetModel.answer( 200, cut ) ).getMessage().contains( "cut off" ) );
-    String bad = "{\"error\":{\"message\":\"Incorrect API key provided\"}}";
-    assertTrue( assertThrows( IllegalStateException.class, () -> OpenAiWidgetModel.answer( 401, bad ) ).getMessage().contains( "401: Incorrect API key" ) );
+  void theSharedModelAsksForTheSchemaAtLowEffortAndReportsPlainly() {
+    FakeProvider p = new FakeProvider();
+    SharedWidgetModel m = new SharedWidgetModel( p );
+    Map<String, Object> schema = WidgetAssistant.schema( CUBE );
+    assertEquals( "{\"title\":\"x\"}", m.complete( "sys", "usr", schema ) );
+    org.pentaho.studio.common.ai.Chat.Request req = p.requests.get( 0 );
+    assertEquals( "sys", req.system() );
+    assertEquals( List.of( new org.pentaho.studio.common.ai.Chat.User( "usr" ) ), req.messages() );
+    assertEquals( schema, req.outputSchema() );
+    assertEquals( org.pentaho.studio.common.ai.Chat.Effort.LOW, req.effort() );
+    assertTrue( req.tools().isEmpty() );
+    p.stop = org.pentaho.studio.common.ai.Chat.Stop.REFUSED;
+    assertTrue( assertThrows( IllegalStateException.class, () -> m.complete( "s", "u", schema ) ).getMessage().contains( "declined" ) );
+    p.stop = org.pentaho.studio.common.ai.Chat.Stop.CUT;
+    assertTrue( assertThrows( IllegalStateException.class, () -> m.complete( "s", "u", schema ) ).getMessage().contains( "cut off" ) );
+    p.stop = org.pentaho.studio.common.ai.Chat.Stop.END;
+    p.text = " ";
+    assertTrue( assertThrows( IllegalStateException.class, () -> m.complete( "s", "u", schema ) ).getMessage().contains( "no answer" ) );
+  }
+
+  @Test
+  void theWidgetEndpointWorksThroughTheSharedModel() {
+    MemoryStore store = new MemoryStore();
+    store.json = WidgetAssistant.Settings.of( true ).toJson();
+    FakeProvider p = new FakeProvider();
+    p.text = GOOD;
+    WidgetAssistantResource r = new WidgetAssistantResource( store, () -> false, s -> new SharedWidgetModel( p ), () -> "suzy", ( kind, src ) -> CUBE_META,
+      new WidgetAssistantResource.Quota( 30, () -> 0L ), READY );
+    String body = "{\"request\":\"sales by territory\",\"source\":{\"kind\":\"olap\",\"catalog\":\"SteelWheels\",\"cube\":\"SteelWheelsSales\"}}";
+    assertEquals( 200, r.widget( body, false ).status );
+    assertEquals( 1, p.requests.size() );
   }
 
   @Test
   void settingsDefaults() {
     WidgetAssistant.Settings s = WidgetAssistant.Settings.parse( null );
     assertFalse( s.enabled );
-    assertEquals( WidgetAssistant.DEFAULT_MODEL, s.model );
-    assertNull( s.view( false ).get( "model" ) );
+    assertFalse( s.ready() );
+    assertFalse( s.ai.ready() );
+    assertNull( s.view( false ).get( "ai" ) );
+    // turned on here, but no shared provider yet: still off
+    assertFalse( WidgetAssistant.Settings.of( true ).ready() );
+    assertTrue( WidgetAssistant.Settings.of( true ).withAi( READY_AI ).ready() );
   }
 }
