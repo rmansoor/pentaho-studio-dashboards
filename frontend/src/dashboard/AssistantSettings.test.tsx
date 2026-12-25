@@ -1,75 +1,62 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssistantSettings } from './AssistantDialog';
-import { assistantApi, type AssistantStatus } from './assistant';
+import { AI_PROVIDERS_PAGE, assistantApi, type AssistantStatus } from './assistant';
 
-const OFF: AssistantStatus = { enabled: false, on: true, provider: 'anthropic', model: 'claude-opus-5-5', keys: { anthropic: false, openai: false } };
-const SAVED: AssistantStatus = { ...OFF, enabled: true, keys: { anthropic: true, openai: false } };
+const SHARED = { provider: 'bedrock', label: 'AWS Bedrock', model: 'anthropic.claude-opus', ready: true };
+const OFF: AssistantStatus = { enabled: false, on: false, insightsSendData: false, askSendsData: false, ai: SHARED };
+const NONE: AssistantStatus = { ...OFF, ai: { provider: null, label: null, model: null, ready: false } };
 
-const models = vi.spyOn(assistantApi, 'models');
 const save = vi.spyOn(assistantApi, 'save');
-const model = () => screen.getByLabelText(/^Model(?! name)/) as HTMLSelectElement | HTMLInputElement;
-const options = () => [...model().querySelectorAll('option')].map((o) => o.textContent);
-
-function enterKey(label: RegExp, key: string) {
-  const field = screen.getByLabelText(label);
-  fireEvent.change(field, { target: { value: key } });
-  fireEvent.blur(field);
-}
 
 beforeEach(() => {
-  models.mockReset().mockResolvedValue([]);
-  save.mockReset();
+  save.mockReset().mockResolvedValue(OFF);
 });
 afterEach(cleanup);
 
-describe('assistant settings: the model and key (CWBA-207)', () => {
-  it("lists the saved key's models with the default selected", async () => {
-    models.mockResolvedValue(['claude-opus-5-5', 'claude-older']);
-    render(<AssistantSettings status={SAVED} onSaved={() => {}} />);
-    await waitFor(() => expect(options()).toEqual(['claude-opus-5-5', 'claude-older', 'Type a name…']));
-    expect(model().value).toBe('claude-opus-5-5');
-    expect(models).toHaveBeenCalledExactlyOnceWith('anthropic', '');
-  });
-
-  it('asks nothing without a key, and lists once a key was entered', async () => {
-    models.mockResolvedValue(['gpt-5.4', 'gpt-5.4-mini']);
+describe('assistant settings: the shared AI provider (CWBA-967)', () => {
+  it('shows the shared provider and model, read-only, with a link to the Console', () => {
     render(<AssistantSettings status={OFF} onSaved={() => {}} />);
-    fireEvent.change(screen.getByLabelText(/^Service/), { target: { value: 'openai' } });
-    expect(model().tagName).toBe('INPUT');
-    expect(models).not.toHaveBeenCalled();
-    enterKey(/^OpenAI API key/, 'sk-made-up');
-    await waitFor(() => expect(options()).toEqual(['Choose a model', 'gpt-5.4', 'gpt-5.4-mini', 'Type a name…']));
-    expect(models).toHaveBeenCalledExactlyOnceWith('openai', 'sk-made-up');
-    fireEvent.change(model(), { target: { value: 'gpt-5.4-mini' } });
-    save.mockResolvedValue(SAVED);
+    const shown = screen.getByTestId('assistant-provider');
+    expect(shown.textContent).toContain('AWS Bedrock');
+    expect(shown.textContent).toContain('anthropic.claude-opus');
+    expect(screen.getByRole('link', { name: 'Open AI providers in the Console' }).getAttribute('href')).toBe(AI_PROVIDERS_PAGE);
+    expect(AI_PROVIDERS_PAGE).toMatch(/\/console\/admin\?tab=ai-providers$/);
+    // nothing to choose or type here: no service list, model field or key field
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('says when no provider is set up yet, or something is missing', () => {
+    render(<AssistantSettings status={NONE} onSaved={() => {}} />);
+    expect(screen.getByTestId('assistant-provider').textContent).toContain('Not set up yet');
+    cleanup();
+    render(<AssistantSettings status={{ ...OFF, ai: { ...SHARED, ready: false } }} onSaved={() => {}} />);
+    expect(screen.getByTestId('assistant-provider').textContent).toContain('something it needs is missing');
+  });
+
+  it('shows why the shared setting cannot be used', () => {
+    render(<AssistantSettings status={{ ...OFF, problem: 'The shared AI provider setting couldn’t be opened' }} onSaved={() => {}} />);
+    expect(screen.getByRole('alert').textContent).toContain('couldn’t be opened');
+  });
+
+  it('saves only its own switches', async () => {
+    const saved: AssistantStatus = { ...OFF, enabled: true, on: true, askSendsData: true };
+    save.mockResolvedValue(saved);
+    const onSaved = vi.fn();
+    render(<AssistantSettings status={OFF} onSaved={onSaved} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Let users ask for widgets' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Let viewers ask dashboards questions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ provider: 'openai', model: 'gpt-5.4-mini', apiKey: 'sk-made-up' })));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+    expect(save).toHaveBeenCalledExactlyOnceWith({ enabled: true, insightsSendData: false, askSendsData: true });
   });
 
-  it('takes a typed name, and shows why the server refused it', async () => {
-    models.mockResolvedValue(['claude-opus-5-5']);
-    render(<AssistantSettings status={SAVED} onSaved={() => {}} />);
-    await waitFor(() => expect(model().tagName).toBe('SELECT'));
-    fireEvent.change(model(), { target: { value: [...model().querySelectorAll('option')].at(-1)!.value } });
-    fireEvent.change(screen.getByLabelText(/^Model name/), { target: { value: 'GPT-5.4 mini' } });
-    save.mockRejectedValue(new Error('The model "GPT-5.4 mini" isn\'t available to this key. Nothing was saved.'));
+  it('shows why the server refused a save', async () => {
+    save.mockRejectedValue(new Error('Couldn’t save the settings: disk full'));
+    render(<AssistantSettings status={OFF} onSaved={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect((await screen.findByRole('alert')).textContent).toContain("isn't available to this key");
-    expect((screen.getByLabelText(/^Model name/) as HTMLInputElement).value).toBe('GPT-5.4 mini');
-  });
-
-  it('keeps a saved name that is not on the list in view', async () => {
-    models.mockResolvedValue(['claude-opus-5-5']);
-    render(<AssistantSettings status={{ ...SAVED, model: 'GPT-5.4 mini' }} onSaved={() => {}} />);
-    expect(((await screen.findByLabelText(/^Model name/)) as HTMLInputElement).value).toBe('GPT-5.4 mini');
-  });
-
-  it('says why there is no list, and typing still works', async () => {
-    models.mockRejectedValue(new Error('The key was rejected by Anthropic.'));
-    render(<AssistantSettings status={SAVED} onSaved={() => {}} />);
-    await screen.findByText(/The key was rejected by Anthropic/);
-    fireEvent.change(model(), { target: { value: 'another' } });
-    expect(model().value).toBe('another');
+    expect((await screen.findByRole('alert')).textContent).toContain('disk full');
   });
 });

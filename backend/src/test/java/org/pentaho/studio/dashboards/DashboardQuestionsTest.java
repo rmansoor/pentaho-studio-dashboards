@@ -248,7 +248,7 @@ class DashboardQuestionsTest {
     store.json = new WidgetAssistant.Settings( true, "openai", "gpt-x", "", "sk-test", false, false ).toJson();
     Script m = new Script( QUERY_STEP );
     WidgetAssistantResource r = new WidgetAssistantResource( store, () -> false, s -> m, () -> "suzy", ( kind, src ) -> WidgetAssistantTest.CUBE_META,
-      new WidgetAssistantResource.Quota( 100, () -> 0L ) );
+      new WidgetAssistantResource.Quota( 100, () -> 0L ), WidgetAssistantTest.READY );
     String body = "{\"question\":\"Why did sales dip?\",\"source\":{\"kind\":\"olap\",\"catalog\":\"SteelWheels\",\"cube\":\"SteelWheelsSales\"},\"context\":{},\"steps\":[]}";
     WidgetAssistantResource.Quota quota = new WidgetAssistantResource.Quota( 2, () -> 0L );
     assertEquals( 403, r.ask( body, false, quota ).status );
@@ -260,7 +260,7 @@ class DashboardQuestionsTest {
     assertEquals( 429, r.ask( body, false, quota ).status, "each step counts toward the hourly asks" );
     assertEquals( 413, r.ask( "x".repeat( WidgetAssistantResource.MAX_ASK_BODY + 1 ), false, quota ).status );
     // the switch shows to administrators, and whether asking is on to everyone
-    WidgetAssistant.Settings s = WidgetAssistant.Settings.parse( store.json );
+    WidgetAssistant.Settings s = WidgetAssistant.Settings.parse( store.json ).withAi( WidgetAssistantTest.READY_AI );
     assertTrue( s.askSendsData );
     assertEquals( Boolean.TRUE, s.view( false ).get( "ask" ) );
     assertFalse( s.view( false ).containsKey( "askSendsData" ) );

@@ -806,8 +806,7 @@ public class DashboardRenderer {
       return template;
     }
     try {
-      WidgetAssistant.Settings s = WidgetAssistantResource.SETTINGS.trusted()
-        ? WidgetAssistant.Settings.parse( WidgetAssistantResource.SETTINGS.read() ) : WidgetAssistant.Settings.parse( null );
+      WidgetAssistant.Settings s = WidgetAssistantResource.current();
       if ( !s.ready() || !s.insightsSendData ) {
         return template;
       }

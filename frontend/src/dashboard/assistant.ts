@@ -1,7 +1,7 @@
 import { analysisExec } from '@studio/common/analyzer/exec';
 import { newSpec } from '@studio/common/analyzer/fields';
 import { depthLookup } from '@studio/common/analyzer/useAnalysis';
-import { ApiError, getJson, pluginApi, postJson, send } from '@studio/common/lib/api';
+import { ApiError, CONTEXT, getJson, pluginApi, postJson, send } from '@studio/common/lib/api';
 import { buildMdx } from '@studio/common/lib/mdx';
 import { newReport, queryBody, reportExec } from '@studio/common/report/reportModel';
 import { buildersTexts as t } from '../i18n/builders';
@@ -25,42 +25,35 @@ export interface AssistantStatus {
   ask?: boolean;
   /** Administrators: the switch behind `ask` (it sends query results to the service). */
   askSendsData?: boolean;
-  /** Administrators only: the switch, the service and model, whether the service's key (and each service's) is saved. */
+  /** Administrators only: this plugin's switch, and the AI provider shared by all assistants (never a key). */
   on?: boolean;
-  provider?: Provider;
-  model?: string;
-  hasKey?: boolean;
-  keys?: Record<Provider, boolean>;
+  ai?: SharedProvider;
+  /** Administrators: why the shared provider setting can't be used, if so. */
+  problem?: string;
 }
 
-/** The language-model services the assistant can use. */
-export type Provider = 'anthropic' | 'openai';
-export const PROVIDERS: Record<Provider, { label: string; defaultModel: string }> = {
-  anthropic: { label: 'Anthropic (Claude)', defaultModel: 'claude-opus-5-5' },
-  // OpenAI has no default here: the administrator names the model their account uses.
-  openai: { label: 'OpenAI', defaultModel: '' },
-};
-
-/** The models a key can use (CWBA-207), while they load and when they can't be had. */
-export interface ModelList {
-  models?: string[];
-  loading?: boolean;
-  error?: string;
+/** The AI provider shared by all assistants (CWBA-967), as the server summarizes it. */
+export interface SharedProvider {
+  provider: string | null;
+  label: string | null;
+  model: string | null;
+  ready: boolean;
 }
+
+/** Where administrators choose the provider and save its key: the Console's AI providers page. */
+export const AI_PROVIDERS_PAGE = `${CONTEXT}/console/admin?tab=ai-providers`;
 
 const base = () => `${pluginApi('dashboard')}/assistant`;
 
 export const assistantApi = {
   status: () => getJson<AssistantStatus>(`${base()}/status`),
-  async save(settings: { enabled: boolean; provider: Provider; model: string; insightsSendData: boolean; askSendsData?: boolean; apiKey?: string; clearKey?: boolean }): Promise<AssistantStatus> {
+  /** Administrators: this plugin's switches. The provider, model and key are set in the Console. */
+  async save(settings: { enabled: boolean; insightsSendData: boolean; askSendsData: boolean }): Promise<AssistantStatus> {
     const res = await send('PUT', `${base()}/settings`, { body: JSON.stringify(settings), headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new ApiError(res.status, (json as { error?: string }).error ?? `${res.status} ${res.statusText}`);
     return json as AssistantStatus;
   },
-  /** Administrators: the models the entered key, or else the saved one, can use. */
-  models: async (provider: Provider, apiKey: string) =>
-    (await postJson<{ models: string[] }>(`${base()}/models`, { provider, ...(apiKey ? { apiKey } : {}) })).models,
   /** The server describes `source` itself, as the user: the browser never says what the model sees. */
   widget: (body: { request: string; source: SourceRef; previous?: unknown; error?: string }, signal?: AbortSignal) =>
     postJson<{ answer: Answer }>(`${base()}/widget`, body, signal),

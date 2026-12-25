@@ -16,7 +16,7 @@ const list = (names: string[]) => new Intl.ListFormat(currentLocale(), { type: '
 
 type Preview =
   | { queries: { name: string; connection: string; sql: string }[] }
-  | { provider?: string; model?: string; on?: boolean; insightsSendData?: boolean; askSendsData?: boolean; hasKey?: boolean }
+  | { on?: boolean; insightsSendData?: boolean; askSendsData?: boolean }
   | { onlyCertified: boolean }
   | { error: string };
 interface Waiting {
@@ -101,12 +101,9 @@ function PreviewOf({ p }: { p: Preview }) {
   if ('onlyCertified' in p) return <p className="mt-1 text-xs">{t('restore.onlyCertified')} <b>{p.onlyCertified ? t('restore.isOn') : t('restore.isOff')}</b></p>;
   return (
     <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-xs">
-      <dt className="text-ink-soft">{t('restore.service')}</dt><dd>{p.provider ?? '—'}</dd>
-      <dt className="text-ink-soft">{t('restore.model')}</dt><dd>{p.model ?? '—'}</dd>
       <dt className="text-ink-soft">{t('restore.assistantOn')}</dt><dd>{p.on ? t('restore.yes') : t('restore.no')}</dd>
       <dt className="text-ink-soft">{t('restore.insightsSend')}</dt><dd>{p.insightsSendData ? t('restore.yes') : t('restore.no')}</dd>
       <dt className="text-ink-soft">{t('restore.askSends')}</dt><dd>{p.askSendsData ? t('restore.yes') : t('restore.no')}</dd>
-      <dt className="text-ink-soft">{t('restore.key')}</dt><dd>{p.hasKey ? t('restore.keySaved') : t('restore.keyNone')}</dd>
     </dl>
   );
 }

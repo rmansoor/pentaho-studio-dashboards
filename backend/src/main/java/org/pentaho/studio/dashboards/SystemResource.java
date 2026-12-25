@@ -97,8 +97,8 @@ public class SystemResource {
 
   /**
    * What a waiting copy holds, as an administrator reviews it: every load-time query's name, connection and full SQL
-   * (as written, even ones the list would reject); the assistant's service, model and switches, and whether it has a
-   * key (never the key); the builder's switch.
+   * (as written, even ones the list would reject); the assistant's switches (its AI provider is set in the Console, so a
+   * copy never restores one, and no key is shown); the builder's switch.
    */
   static Object preview( String name, String json ) {
     try {
@@ -117,7 +117,7 @@ public class SystemResource {
           return Map.of( "queries", qs );
         }
         case "widget-assistant.json":
-          return WidgetAssistant.Settings.parse( json ).view( true );
+          return WidgetAssistant.Settings.parse( json ).restoreView();
         case "dashboard-builder.json":
           return Map.of( "onlyCertified", in.path( "onlyCertified" ).asBoolean( false ) );
         default:
