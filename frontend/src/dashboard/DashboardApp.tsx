@@ -101,6 +101,7 @@ import { appliesOnButton, changed, drop, hold, shown } from './pending';
 import { backLink, go } from './links';
 import { ensureParam, initialParams, interpolateTitle, setParamType, type ParamState } from './params';
 import { ImportDialog } from './importer/ImportDialog';
+import { importFromHash, withoutImport } from './importer/importTarget';
 import { addWidget as addToSpec, duplicateWidget, migrateDashboard, newDashboard, placedWidgets, removeWidget, setDependsOn, setLayout, withDashboardRefresh } from './spec';
 import { REFRESH_CHOICES, refreshLabel, useDashboardRefresh } from './refresh';
 import { WidgetBody } from './widgets';
@@ -215,6 +216,13 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   const [settings, setSettings] = useState<DashboardWidget | null>(null);
   const [openDlg, setOpenDlg] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  // Files' "Import as Helix dashboard" (CWBA-1018): #import=<path> proposes an import, confirmed in the dialog. It is
+  // taken off the address at once, so a reload or Back doesn't ask again.
+  const [importSource, setImportSource] = useState<string | null>(() => {
+    const source = importFromHash(window.location.hash);
+    if (source) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${withoutImport(window.location.hash)}`);
+    return source;
+  });
   const [assistantOpen, setAssistantOpen] = useState(false);
   // "Chart or table from data…" (CWBA-299): adding a widget, or changing the data of the one with this id
   const [dataPick, setDataPick] = useState<{ widgetId?: string } | null>(null);
@@ -1141,7 +1149,16 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
           toast(t('toast.starter', { count: plan.widgets.length, source: plan.title.replace(/ overview$/, '') }));
         }}
       />
-      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onOpenDashboard={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
+      <ImportDialog
+        key={importSource ?? 'picker'}
+        open={importOpen || !!importSource}
+        source={importSource}
+        onClose={() => {
+          setImportOpen(false);
+          setImportSource(null);
+        }}
+        onOpenDashboard={(p) => window.location.assign(studioUrl(null, p, 'edit'))}
+      />
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title={t('files.open')} initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <SourceLoadDialog open={sourceLoadOpen} onClose={() => setSourceLoadOpen(false)} freshness={spec.freshness} onSave={(freshness) => set((s) => ({ ...s, freshness }))} />
       {kiosk && <KioskControls pages={spec.pages} pageId={pageId} />}
