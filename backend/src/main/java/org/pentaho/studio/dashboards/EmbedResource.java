@@ -79,6 +79,9 @@ public class EmbedResource {
   private static final Pattern NONCE = Pattern.compile( "[A-Za-z0-9_-]{16,128}" );
 
   /** What the resource needs from the server; replaceable in tests. */
+  /** CWBA-836: how checking the signed-in user's password again went. */
+  enum Reauth { OK, WRONG, NO_PASSWORD }
+
   interface Platform {
     /** The signed-in user, or null. */
     String user();
@@ -137,6 +140,19 @@ public class EmbedResource {
      */
     default <T> T live( String user, String path, String fileId, Live<T> work ) throws Exception {
       throw new SecurityException( "no interactive view on this server" );
+    }
+
+    /**
+     * CWBA-836: checks the signed-in user's password again. {@link Reauth#NO_PASSWORD} for a single sign-on session,
+     * which has no password here. The password is used once and never kept or logged.
+     */
+    default Reauth reauthenticate( String user, char[] password ) {
+      return Reauth.NO_PASSWORD;
+    }
+
+    /** CWBA-836: when the dashboard with this file id was last changed, as {@code user} reads it; 0 when unknown. */
+    default long lastModified( String user, String fileId ) {
+      return 0;
     }
   }
 
@@ -197,6 +213,7 @@ public class EmbedResource {
   private final EmbedGrants grants;
   final EmbedAccess access;
   private final EmbedGrantReplies grantReplies;
+  private final EmbedPersonReplies personReplies;
 
   public EmbedResource() {
     this( new ServerPlatform(), shared(), sharedKeys(), System::currentTimeMillis, EmbedDashboards.shared(), EmbedGrants.shared() );
@@ -221,6 +238,7 @@ public class EmbedResource {
     this.grants = grants;
     this.access = new EmbedAccess( p, state, keys, clock, sites, grants );
     this.grantReplies = new EmbedGrantReplies( p, state, keys, clock, grants, access );
+    this.personReplies = new EmbedPersonReplies( p, state, clock, grants, access, EmbedPersonReplies.Tries.SHARED );
   }
 
   private EmbedDashboards.Settings settings() {
@@ -417,6 +435,37 @@ public class EmbedResource {
   @Path( "/grants/{gid}/keys/{kid}" )
   public Response keyRevoke( @PathParam( "gid" ) String gid, @PathParam( "kid" ) String kid ) {
     return grantReplies.revokeKeyReply( gid, kid ).build();
+  }
+
+  // ---- CWBA-836: the person's side of a grant for a named person
+
+  @GET
+  @Path( "/mine" )
+  public Response mine() {
+    return personReplies.mineReply().build();
+  }
+
+  @POST
+  @Path( "/mine/{gid}/approve" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  public Response approve( @PathParam( "gid" ) String gid, String body ) {
+    return personReplies.approveReply( gid, body ).build();
+  }
+
+  @POST
+  @Path( "/mine/{gid}/decline" )
+  public Response decline( @PathParam( "gid" ) String gid ) {
+    return personReplies.declineReply( gid ).build();
+  }
+
+  @POST
+  @Path( "/mine/{gid}/end" )
+  public Response end( @PathParam( "gid" ) String gid ) {
+    return personReplies.endReply( gid ).build();
+  }
+
+  EmbedPersonReplies personReplies() {
+    return personReplies;
   }
 
   // ======== signed in: consent, revoke, rotate
@@ -669,7 +718,10 @@ public class EmbedResource {
       return Reply.error( 500, "The embeddings couldn't be stopped. An administrator can see why in the server log." );
     }
     AUDIT.info( "embed revoked-all user=" + whose + " by=" + user );
-    return Reply.json( 200, Map.of( "revoked", whose ) );
+    // CWBA-836: the person's grants end too, so their keys stop at once
+    int ended = personReplies.endAll( whose, user, whose.equals( user ) ? EmbedPersonReplies.STOPPED_BY_PERSON
+      : EmbedPersonReplies.STOPPED_BY_ADMIN );
+    return Reply.json( 200, Map.of( "revoked", whose, "grantsEnded", ended ) );
   }
 
   Reply rotateReply() {
@@ -1183,6 +1235,69 @@ public class EmbedResource {
         } );
       } catch ( Exception e ) {
         return false;
+      }
+    }
+
+    @Override
+    public Reauth reauthenticate( String user, char[] password ) {
+      org.springframework.security.core.Authentication now =
+        org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+      if ( now == null || user == null || !user.equals( now.getName() ) ) {
+        return Reauth.WRONG;
+      }
+      if ( singleSignOn( now ) ) {
+        return Reauth.NO_PASSWORD;
+      }
+      try {
+        org.springframework.security.authentication.AuthenticationManager manager = PentahoSystem.get(
+          org.springframework.security.authentication.AuthenticationManager.class, "authenticationManager",
+          PentahoSessionHolder.getSession() );
+        if ( manager == null ) {
+          return Reauth.WRONG;
+        }
+        org.springframework.security.core.Authentication checked = manager.authenticate(
+          org.springframework.security.authentication.UsernamePasswordAuthenticationToken.unauthenticated( user, new String( password ) ) );
+        return checked != null && checked.isAuthenticated() && user.equals( checked.getName() ) ? Reauth.OK : Reauth.WRONG;
+      } catch ( org.springframework.security.core.AuthenticationException e ) {
+        return Reauth.WRONG;
+      } catch ( RuntimeException e ) {
+        // never the exception itself: it may carry the request
+        LOG.warn( "Studio Dashboards: the password of " + user + " couldn't be checked again (" + e.getClass().getSimpleName() + ")" );
+        return Reauth.WRONG;
+      }
+    }
+
+    /** helix-sso's sign-in keeps the identity provider in the authentication's details (HelixOidcLoginFilter). */
+    static final String SSO_REGISTRATION_DETAIL = "helix.sso.registration";
+
+    /**
+     * A session signed in through an identity provider, which has no password here. helix-sso turns its sign-in into a
+     * plain user name and password token and names the provider in the details; other single sign-on modules keep
+     * their own OAuth 2, OpenID Connect or SAML authentication.
+     */
+    static boolean singleSignOn( org.springframework.security.core.Authentication a ) {
+      if ( a.getDetails() instanceof Map<?, ?> details && details.get( SSO_REGISTRATION_DETAIL ) != null ) {
+        return true;
+      }
+      for ( Class<?> c = a.getClass(); c != null; c = c.getSuperclass() ) {
+        String n = c.getName();
+        if ( n.contains( ".oauth2." ) || n.contains( ".saml2." ) || n.contains( "Oidc" ) ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    @Override
+    public long lastModified( String user, String fileId ) {
+      try {
+        return SecurityHelper.getInstance().runAsUser( user, () -> {
+          IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+          RepositoryFile f = repo.getFileById( fileId );
+          return f == null || f.getLastModifiedDate() == null ? 0L : f.getLastModifiedDate().getTime();
+        } );
+      } catch ( Exception e ) {
+        return 0;
       }
     }
 
