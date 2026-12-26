@@ -24,6 +24,8 @@ export interface PersonStanding {
   approved: number | null;
   ended: number | null;
   endedReason: string | null;
+  /** Approved, and ending within 10 days. */
+  endsSoon?: boolean;
 }
 
 export interface Grant {
@@ -179,7 +181,12 @@ function PersonState({ grant }: { grant: Grant }) {
     lapsed: t('embedGrants.person.lapsed', { date: day(p.requested + REQUEST_DAYS * DAY) }),
   }[p.standing];
   return (
-    <p data-testid="person-state" className={p.standing === 'approved' ? 'font-medium' : 'font-medium text-ink-soft'}>{text}</p>
+    <>
+      <p data-testid="person-state" className={p.standing === 'approved' ? 'font-medium' : 'font-medium text-ink-soft'}>{text}</p>
+      {p.standing === 'approved' && p.endsSoon && (
+        <p data-testid="person-ends-soon" className="font-medium">{t('embedGrants.person.endsSoon', { person: grant.identity, date: day(grant.expires) })}</p>
+      )}
+    </>
   );
 }
 

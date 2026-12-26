@@ -48,6 +48,12 @@ final class EmbedPersonReplies {
 
   static final String SSO_MESSAGE = "Approving needs a fresh sign-in, which this server can't do yet for single sign-on "
     + "accounts. Ask your administrator.";
+  static final String SSO_SIGN_IN_AGAIN = "To approve, sign in again at your identity provider. You'll come back here; then "
+    + "approve within 5 minutes.";
+  /** How recent a single sign-on sign-in must be to approve (CWBA-836 step 4b). */
+  static final long FRESH_MS = 5 * 60_000L;
+  /** Clock difference allowed between this server and the identity provider. */
+  static final long SKEW_MS = 60_000L;
   static final String ENDED_BY_PERSON = "ended by the person";
   static final String STOPPED_BY_PERSON = "stopped by the person (Stop all of them now)";
   static final String STOPPED_BY_ADMIN = "stopped by an administrator (Stop all of them now)";
@@ -91,9 +97,11 @@ final class EmbedPersonReplies {
   private final EmbedGrants grants;
   private final EmbedAccess access;
   private final Tries tries;
+  private final EmbedMail mail;
 
   EmbedPersonReplies( EmbedResource.Platform p, EmbedState state, LongSupplier clock, EmbedGrants grants, EmbedAccess access,
-                      Tries tries ) {
+                      Tries tries, EmbedMail mail ) {
+    this.mail = mail;
     this.p = p;
     this.state = state;
     this.clock = clock;
@@ -129,6 +137,8 @@ final class EmbedPersonReplies {
     Map<String, Object> out = new LinkedHashMap<>();
     out.put( "grants", rows );
     out.put( "reminderDays", REMINDER_DAYS );
+    // how approving signs in again: the password here, or a fresh sign-in at the identity provider
+    out.put( "signIn", p.singleSignOn() ? "sso" : "password" );
     return Reply.json( 200, out );
   }
 
@@ -211,7 +221,11 @@ final class EmbedPersonReplies {
 
   // ======== approve, decline, end
 
-  /** Approves a waiting grant: {@code {"seen": digest, "password": "…"}}, the password checked in this request. */
+  /**
+   * Approves a waiting grant: {@code {"seen": digest, "password": "…", "page": "<path>"}}. The password is checked in
+   * this request; a single sign-on user needs a sign-in at their identity provider in the last 5 minutes instead, and
+   * otherwise gets the address of a fresh sign-in that comes back to {@code page}.
+   */
   Reply approveReply( String gid, String body ) {
     String user = p.user();
     if ( user == null ) {
@@ -221,23 +235,25 @@ final class EmbedPersonReplies {
       return Reply.error( 404, "There's no such request" );
     }
     String seen;
+    String page;
     char[] password;
     try {
       JsonNode n = Json.parse( body == null ? "" : body );
       seen = Json.text( n, "seen", "" );
+      page = Json.text( n, "page", "" );
       JsonNode pw = n.get( "password" );
       password = pw == null || !pw.isTextual() ? new char[ 0 ] : pw.asText().toCharArray();
     } catch ( RuntimeException e ) {
       return Reply.error( 400, "Send what you saw and your password" );
     }
     try {
-      return approve( user, gid, seen, password );
+      return approve( user, gid, seen, page, password );
     } finally {
       Arrays.fill( password, '\0' );
     }
   }
 
-  private Reply approve( String user, String gid, String seen, char[] password ) {
+  private Reply approve( String user, String gid, String seen, String page, char[] password ) {
     long now = clock.getAsLong();
     long blocked = tries.blockedMinutes( user, now );
     if ( blocked > 0 ) {
@@ -263,6 +279,32 @@ final class EmbedPersonReplies {
       }
       modified.put( d.fileId(), p.lastModified( user, d.fileId() ) );
     }
+    if ( p.singleSignOn() ) {
+      // the gate is the time of the sign-in, even after a fresh sign-in was asked for: a provider may ignore it
+      long at = p.signedInAt();
+      if ( at <= 0 || now - at > FRESH_MS || at > now + SKEW_MS ) {
+        String url = p.freshSignInUrl( page );
+        if ( url == null ) {
+          return Reply.error( 403, SSO_MESSAGE );
+        }
+        AUDIT.info( "embed reauth needed user=" + user + " grant=" + gid + " via=sso" );
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put( "error", SSO_SIGN_IN_AGAIN );
+        out.put( "signInAgain", url );
+        return Reply.json( 403, out );
+      }
+      AUDIT.info( "embed reauth ok user=" + user + " grant=" + gid + " via=sso" );
+    } else {
+      Reply refused = passwordRefusal( user, gid, password, now );
+      if ( refused != null ) {
+        return refused;
+      }
+    }
+    return save( user, gid, seen, modified, now );
+  }
+
+  /** Checks the password again: null when it is right, else the reply that says why not. */
+  private Reply passwordRefusal( String user, String gid, char[] password, long now ) {
     if ( password.length == 0 ) {
       return Reply.error( 400, "Enter your password to approve." );
     }
@@ -279,6 +321,10 @@ final class EmbedPersonReplies {
     }
     tries.right( user );
     AUDIT.info( "embed reauth ok user=" + user + " grant=" + gid );
+    return null;
+  }
+
+  private Reply save( String user, String gid, String seen, Map<String, Long> modified, long now ) {
     EmbedGrants.Grant approved;
     try {
       synchronized ( grants ) {
@@ -302,6 +348,7 @@ final class EmbedPersonReplies {
     AUDIT.info( "embed grant-approved grant=" + gid + " user=" + user + " by=" + user + " digest=" + seen + " dashboards=["
       + dashboards + "] origins=" + approved.origins() + " maxHours=" + approved.maxHours() + " expires=" + approved.expires()
       + " ips=" + approved.ips() );
+    mail.approved( approved, user );
     return mineReply();
   }
 

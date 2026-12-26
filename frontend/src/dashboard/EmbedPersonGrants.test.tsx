@@ -94,7 +94,7 @@ describe('requests to show your dashboards as you', () => {
     expect(method).toBe('POST');
     expect(url).toMatch(/\/embed\/mine\/aaaaaaaaaaaa\/approve$/);
     expect(url).not.toContain('correct');
-    expect(JSON.parse(init.body)).toEqual({ seen: 'abc123', password: 'correct horse' });
+    expect(JSON.parse(init.body)).toEqual({ seen: 'abc123', password: 'correct horse', page: `${window.location.pathname}${window.location.search}` });
     expect(host.querySelector('[data-testid="my-grant-state"]')?.textContent).toBe(`You approved this on ${day(REQUESTED + DAY)}`);
     expect(host.querySelector('input[type="password"]')).toBeNull();
     expect(button('End')).toBeTruthy();
@@ -135,4 +135,31 @@ describe('requests to show your dashboards as you', () => {
     expect(host.querySelector('[data-testid="my-grant-state"]')?.textContent).toBe(`Ended on ${day(REQUESTED + 2 * DAY)}: ended by the person`);
     expect(button('End')).toBeUndefined();
   });
+
+  /* step 4b: single sign-on accounts approve after a fresh sign-in at their identity provider */
+  it('asks a single sign-on user for no password, and offers a fresh sign-in when the server wants one', async () => {
+    io.getJson.mockResolvedValue({ grants: [grant()], signIn: 'sso' });
+    io.send.mockResolvedValue(new Response(JSON.stringify({
+      error: 'To approve, sign in again at your identity provider. You’ll come back here; then approve within 5 minutes.',
+      signInAgain: '/pentaho/oauth2/authorization/kc?reauth=1&return=%2Fpentaho%2Fx',
+    }), { status: 403 }));
+    await show();
+    expect(host.querySelector('input[type="password"]')).toBeNull();
+    await act(async () => { host.querySelector('form')!.requestSubmit(); });
+    await settle();
+    expect(JSON.parse(io.send.mock.calls[0][2].body)).toEqual({ seen: 'abc123', page: `${window.location.pathname}${window.location.search}` });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('sign in again at your identity provider');
+    const again = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Sign in again')!;
+    expect(again.getAttribute('href')).toBe('/pentaho/oauth2/authorization/kc?reauth=1&return=%2Fpentaho%2Fx');
+  });
+
+  it('never follows a fresh sign-in address that leaves this server', async () => {
+    io.getJson.mockResolvedValue({ grants: [grant()], signIn: 'sso' });
+    io.send.mockResolvedValue(new Response(JSON.stringify({ error: 'no', signInAgain: 'https://evil.example/' }), { status: 403 }));
+    await show();
+    await act(async () => { host.querySelector('form')!.requestSubmit(); });
+    await settle();
+    expect([...host.querySelectorAll('a')].find((a) => a.textContent === 'Sign in again')).toBeUndefined();
+  });
 });
+

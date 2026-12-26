@@ -56,6 +56,22 @@ class EmbedGrantsTest {
     }
 
     @Override public long lastModified( String u, String id ) { return modified; }
+
+    /** CWBA-836 step 4b: the single sign-on sign-in time and the fresh sign-in address, mail and links. */
+    long signedInAt;
+    String freshSignIn;
+    java.util.Map<String, String> emails = new java.util.HashMap<>();
+    boolean mailWorks = true;
+    java.util.List<String[]> sent = new java.util.ArrayList<>();
+
+    @Override public boolean singleSignOn() { return singleSignOn; }
+    @Override public long signedInAt() { return signedInAt; }
+    @Override public String freshSignInUrl( String page ) { return freshSignIn == null ? null : freshSignIn + "&return=" + page; }
+    @Override public String email( String u ) { return emails.get( u ); }
+    @Override public EmbedMail.Mailer mailer() {
+      return mailWorks ? ( to, subject, body ) -> sent.add( new String[] { to, subject, body } ) : null;
+    }
+    @Override public String dashboardLink( String path ) { return "https://bi.example/pentaho/api/repos/:public:Sales.xboard/xboard.view"; }
   }
 
   final AtomicLong now = new AtomicLong( 1_800_000_000_000L );

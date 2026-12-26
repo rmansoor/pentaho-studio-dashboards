@@ -65,7 +65,13 @@ test('a site on another domain shows a dashboard after the user allows it', asyn
   const authorize = new URL(popup.url());
   expect(authorize.searchParams.get('origin')).toBe(SITE);
   expect(authorize.searchParams.get('path')).toBe('/public/Sales.xboard');
-  await popup.getByRole('button', { name: 'Allow' }).click();
+  // Allow closes the consent window at once, which can end Playwright's click before it returns (CWBA-1100):
+  // the click counts when the window closed, and any other failure still fails the test
+  const closed = popup.waitForEvent('close');
+  await popup.getByRole('button', { name: 'Allow' }).click().catch((e: Error) => {
+    if (!popup.isClosed()) throw e;
+  });
+  await closed;
 
   const frame = page.frameLocator('studio-dashboard iframe');
   await expect(frame.locator('object.pdf')).toHaveAttribute('data', /^blob:https:\/\/helix\.example\.test\//);
