@@ -474,6 +474,7 @@ export const dashboard: Shape<typeof en> = {
       approvedToast: 'Bestätigt. Ihr Administrator kann der Website jetzt ihren Schlüssel geben.',
       declinedToast: 'Abgelehnt.',
       endedToast: 'Beendet. Die Websites zeigen diese Dashboards nicht mehr in Ihrem Namen.',
+      signInAgain: 'Erneut anmelden',
     },
   },
   embedGrants: {
@@ -535,6 +536,7 @@ export const dashboard: Shape<typeof en> = {
       declined: 'Abgelehnt am {date}',
       ended: 'Beendet am {date}: {reason}',
       lapsed: 'Verfallen am {date}: niemand hat rechtzeitig zugestimmt',
+      endsSoon: 'Endet am {date}. Um sie zu behalten, bitten Sie {person}, eine neue Freigabe zu bestätigen.',
     },
   },
   kiosk: {

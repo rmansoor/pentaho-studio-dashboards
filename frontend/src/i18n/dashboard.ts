@@ -477,6 +477,7 @@ export const en = {
       approvedToast: 'Approved. Your administrator can now give the site its key.',
       declinedToast: 'Declined.',
       endedToast: 'Ended. The sites stopped showing these dashboards as you.',
+      signInAgain: 'Sign in again',
     },
   },
   embedGrants: {
@@ -538,6 +539,7 @@ export const en = {
       declined: 'Declined on {date}',
       ended: 'Ended on {date}: {reason}',
       lapsed: 'Lapsed on {date}: nobody approved it in time',
+      endsSoon: 'Ends on {date}. To keep it, ask {person} to approve a new grant.',
     },
   },
   kiosk: {

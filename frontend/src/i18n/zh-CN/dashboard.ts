@@ -474,6 +474,7 @@ export const dashboard: Shape<typeof en> = {
       approvedToast: '已批准。管理员现在可以为网站提供密钥。',
       declinedToast: '已拒绝。',
       endedToast: '已结束。这些网站不再以您的身份显示这些仪表板。',
+      signInAgain: '重新登录',
     },
   },
   embedGrants: {
@@ -535,6 +536,7 @@ export const dashboard: Shape<typeof en> = {
       declined: '已于 {date} 拒绝',
       ended: '已于 {date} 结束：{reason}',
       lapsed: '已于 {date} 失效：无人及时批准',
+      endsSoon: '将于 {date} 结束。如需保留，请让 {person} 批准新的授权。',
     },
   },
   kiosk: {

@@ -42,9 +42,11 @@ final class EmbedGrantReplies {
   private final LongSupplier clock;
   private final EmbedGrants grants;
   private final EmbedAccess access;
+  private final EmbedMail mail;
 
   EmbedGrantReplies( EmbedResource.Platform p, EmbedState state, EmbedKeys keys, LongSupplier clock, EmbedGrants grants,
-                     EmbedAccess access ) {
+                     EmbedAccess access, EmbedMail mail ) {
+    this.mail = mail;
     this.p = p;
     this.state = state;
     this.keys = keys;
@@ -262,6 +264,9 @@ final class EmbedGrantReplies {
     out.put( "approved", standing == EmbedGrants.Standing.APPROVED ? person.approval().at() : null );
     out.put( "ended", person.ended() > 0 ? person.ended() : null );
     out.put( "endedReason", person.endedReason().isEmpty() ? null : person.endedReason() );
+    // the administrator's reminder, as the person's (step 4)
+    out.put( "endsSoon", standing == EmbedGrants.Standing.APPROVED
+      && g.expires() - now <= EmbedPersonReplies.REMINDER_DAYS * EmbedGrants.DAY );
     return out;
   }
 
@@ -444,6 +449,10 @@ final class EmbedGrantReplies {
     AUDIT.info( "embed grant-" + event + " by=" + admin + " grant=" + id + " user=" + identity
       + ( forPerson ? " kind=person" : "" ) + " dashboards=" + dashboards.size() + " origins=" + origins
       + " maxHours=" + maxHours + " days=" + days + " ips=" + ( ips.isEmpty() ? "any" : ips.size() ) );
+    if ( forPerson && !"changed approval=kept".equals( event ) ) {
+      // the person hears of it when the server can mail them; their page shows it either way
+      mail.requested( next.grants().get( id ), admin, old != null );
+    }
     return listReply();
   }
 
