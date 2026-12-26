@@ -71,7 +71,7 @@ import { DataPicker } from './DataPicker';
 import { TableBuilder } from './TableBuilder';
 import { ChartBuilder } from './ChartBuilder';
 import { FieldsPanel } from './FieldsPanel';
-import { SettingsRestoreBar } from './SettingsRestoreBar';
+import { dashboardShows, SettingsRestoreBar } from './SettingsRestoreBar';
 import { FIELD_MIME, readDragged, startFromField } from './fieldStart';
 import { copyHere, extOf, savable, saveInlineAs } from './saveInline';
 import { isPrpt, quickReportsArePrpt } from './prptReports';
@@ -883,7 +883,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
           setPending({});
         }}
       />}
-      {edit && <SettingsRestoreBar />}
+      {edit && <SettingsRestoreBar shows={dashboardShows(spec.freshness?.sourceLoad)} />}
       {onButton && !kiosk && pendingNames.length > 0 && <ApplyBar count={pendingNames.length} onApply={applyPending} onReset={() => setPending({})} />}
 
       {(spec.pages.length > 1 || edit) && !kiosk && (
