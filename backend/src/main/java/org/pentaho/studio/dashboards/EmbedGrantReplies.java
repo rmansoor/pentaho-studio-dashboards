@@ -122,7 +122,17 @@ final class EmbedGrantReplies {
       issueAudit( "refused", g, kid, from, "site not allowed" );
       return Reply.error( 403, "This key may not show that dashboard on that site." );
     }
-    String problem = access.identityProblem( g.identity() );
+    String problem = null;
+    if ( g.forPerson() && grants.standing( g, now ) != EmbedGrants.Standing.APPROVED ) {
+      problem = "grant not approved by the person";
+    }
+    EmbedAccess.Problem who = problem == null ? access.identityProblem( g ) : null;
+    if ( who != null ) {
+      problem = who.reason();
+      if ( who.ends() ) {
+        access.endPersonGrant( g.id(), who.reason() );
+      }
+    }
     if ( problem == null && !p.enabled( g.identity() ) ) {
       problem = "identity disabled or gone";
     }
@@ -197,7 +207,8 @@ final class EmbedGrantReplies {
       Map<String, Object> row = new LinkedHashMap<>();
       row.put( "id", g.id() );
       row.put( "identity", g.identity() );
-      row.put( "identityProblem", access.identityProblem( g.identity() ) );
+      EmbedAccess.Problem problem = access.identityProblem( g );
+      row.put( "identityProblem", problem == null ? null : problem.reason() );
       List<Map<String, Object>> ds = new ArrayList<>();
       for ( EmbedGrants.Dashboard d : g.dashboards() ) {
         String nowPath = p.pathOf( d.fileId() );

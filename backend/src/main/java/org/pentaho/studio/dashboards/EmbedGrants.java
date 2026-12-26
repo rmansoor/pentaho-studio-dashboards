@@ -132,6 +132,8 @@ final class EmbedGrants {
   static final int REQUEST_DAYS = 14;
   /** What the approval HMAC is for, so the pepper's API-key hashes can never pass as one. */
   static final String APPROVAL_LABEL = "helix-embed-person-approval-v1";
+  /** The approval key is HMAC(pepper, this): API-key hashing and approvals never share a raw key. */
+  static final String APPROVAL_KEY_LABEL = "embed-approval-v1";
 
   /** Where a person grant stands, as saved. Lapsed isn't saved: it is a request older than {@link #REQUEST_DAYS}. */
   enum State {
@@ -429,18 +431,50 @@ final class EmbedGrants {
     Scope sc = a.scope();
     ObjectNode n = Json.MAPPER.createObjectNode().put( "label", APPROVAL_LABEL ).put( "grant", gid ).put( "at", a.at() )
       .put( "identity", sc.identity() );
-    sc.fileIds().forEach( n.putArray( "fileIds" )::add );
-    sc.origins().forEach( n.putArray( "origins" )::add );
+    // sorted here too, whatever order the file has them in
+    sc.fileIds().stream().sorted().forEach( n.putArray( "fileIds" )::add );
+    sc.origins().stream().sorted().forEach( n.putArray( "origins" )::add );
     n.put( "maxHours", sc.maxHours() ).put( "expires", sc.expires() );
-    sc.ips().forEach( n.putArray( "ips" )::add );
+    sc.ips().stream().sorted().forEach( n.putArray( "ips" )::add );
     ObjectNode m = n.putObject( "modified" );
     new java.util.TreeMap<>( a.modified() ).forEach( m::put );
     try {
       Mac mac = Mac.getInstance( "HmacSHA256" );
-      mac.init( new SecretKeySpec( pepper, "HmacSHA256" ) );
+      mac.init( new SecretKeySpec( approvalKey( pepper ), "HmacSHA256" ) );
       return mac.doFinal( n.toString().getBytes( StandardCharsets.UTF_8 ) );
     } catch ( GeneralSecurityException e ) {
       throw new IllegalStateException( "HmacSHA256 is not available", e );
+    }
+  }
+
+  /** The key approvals are signed with: derived from the pepper, never the pepper itself. */
+  static byte[] approvalKey( byte[] pepper ) {
+    try {
+      Mac mac = Mac.getInstance( "HmacSHA256" );
+      mac.init( new SecretKeySpec( pepper, "HmacSHA256" ) );
+      return mac.doFinal( APPROVAL_KEY_LABEL.getBytes( StandardCharsets.UTF_8 ) );
+    } catch ( GeneralSecurityException e ) {
+      throw new IllegalStateException( "HmacSHA256 is not available", e );
+    }
+  }
+
+  /**
+   * Ends a person grant now and saves, read and written under one lock: for a refusal that ends it (a role that can't
+   * be used, the person disabled or gone). The grant when it was ended now; null when there was nothing to end.
+   */
+  synchronized Grant endAndSave( String gid, String reason, long now ) {
+    Settings s = read();
+    Grant g = s.broken() ? null : s.grants().get( gid );
+    if ( g == null || !g.forPerson() || g.person().state() == State.ENDED ) {
+      return null;
+    }
+    try {
+      write( end( s, gid, reason, now ) );
+      return g;
+    } catch ( Invalid | IOException e ) {
+      LOG.error( "Studio Dashboards: embed grant " + gid + " should have ended (" + reason + ") but couldn't be saved: "
+        + e.getClass().getSimpleName() + ". It is refused anyway." );
+      return null;
     }
   }
 
@@ -546,6 +580,10 @@ final class EmbedGrants {
     Grant g = s.grants().get( gid );
     if ( g == null ) {
       throw new Invalid( "There's no such grant" );
+    }
+    if ( g.forPerson() && standing( g, now ) != Standing.APPROVED ) {
+      // CWBA-836: a person grant has keys only while the person's approval holds
+      throw new Invalid( g.identity() + " hasn't approved this grant, so it can't have API keys" );
     }
     if ( days < 1 || days > MAX_KEY_DAYS ) {
       throw new Invalid( "A key lasts between 1 and " + MAX_KEY_DAYS + " days" );
