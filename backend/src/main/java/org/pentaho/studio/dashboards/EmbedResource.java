@@ -1267,8 +1267,18 @@ public class EmbedResource {
       }
     }
 
-    /** A session signed in through an identity provider (OAuth 2, OpenID Connect or SAML), which has no password here. */
+    /** helix-sso's sign-in keeps the identity provider in the authentication's details (HelixOidcLoginFilter). */
+    static final String SSO_REGISTRATION_DETAIL = "helix.sso.registration";
+
+    /**
+     * A session signed in through an identity provider, which has no password here. helix-sso turns its sign-in into a
+     * plain user name and password token and names the provider in the details; other single sign-on modules keep
+     * their own OAuth 2, OpenID Connect or SAML authentication.
+     */
     static boolean singleSignOn( org.springframework.security.core.Authentication a ) {
+      if ( a.getDetails() instanceof Map<?, ?> details && details.get( SSO_REGISTRATION_DETAIL ) != null ) {
+        return true;
+      }
       for ( Class<?> c = a.getClass(); c != null; c = c.getSuperclass() ) {
         String n = c.getName();
         if ( n.contains( ".oauth2." ) || n.contains( ".saml2." ) || n.contains( "Oidc" ) ) {

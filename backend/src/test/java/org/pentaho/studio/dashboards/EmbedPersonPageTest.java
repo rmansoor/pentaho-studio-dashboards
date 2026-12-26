@@ -216,6 +216,20 @@ class EmbedPersonPageTest {
   }
 
   @Test
+  void helixSsoSessionsAreRecognisedByTheirDetails() {
+    // helix-sso signs in with a plain user name and password token, naming the provider in the details
+    org.springframework.security.authentication.UsernamePasswordAuthenticationToken sso =
+      org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated( ANA, null, List.of() );
+    sso.setDetails( Map.of( EmbedResource.ServerPlatform.SSO_REGISTRATION_DETAIL, "keycloak" ) );
+    assertTrue( EmbedResource.ServerPlatform.singleSignOn( sso ) );
+    org.springframework.security.authentication.UsernamePasswordAuthenticationToken form =
+      org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated( ANA, null, List.of() );
+    assertFalse( EmbedResource.ServerPlatform.singleSignOn( form ) );
+    form.setDetails( Map.of( "remoteAddress", "203.0.113.7" ) );
+    assertFalse( EmbedResource.ServerPlatform.singleSignOn( form ) );
+  }
+
+  @Test
   void aPersonWhoMayPublishCantApproveAndTheRequestEnds() throws Exception {
     requested();
     as( ANA );
