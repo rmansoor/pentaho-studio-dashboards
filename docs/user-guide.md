@@ -1174,6 +1174,7 @@ three ways, from simplest to most involved:
 | Same site | Signs in to Helix as themselves | An intranet beside the Helix server |
 | Another domain, viewer allows it | Signs in once in a small window and clicks **Allow** | A portal on another domain |
 | Another domain, service identity | Doesn't sign in | A public or partner site where every visitor may see the same thing |
+| Another domain, a named person's grant | Doesn't sign in; sees what one person sees, after that person approves | A partner portal that should show one person's own view |
 
 ### Same site
 
@@ -1261,7 +1262,37 @@ an **API key** to ask for a token, and every visitor sees exactly what one **ser
 - The key is shown once. It goes in the site's server, never in a web page.
 - Share only what may be public to that site's visitors.
 
-See [Service identities](#service-identities-api-keys) for the administrator's side.
+See [Embed grants](#embed-grants-api-keys) for the administrator's side.
+
+### A grant for a named person (no sign-in)
+
+Like a service identity, but the site's visitors see what **one named person** sees, with that person's data access.
+An administrator can only **ask**: nothing is shown until the person approves the grant themselves.
+
+**When you are asked.** Open any dashboard and choose **⋯ → Sites that show your dashboards**. **Requests to show your
+dashboards as you** shows one card per request:
+- who asked, and when;
+- each site in full, with its host in bold. A host with letters outside plain ASCII also shows its `xn--` form, so a
+  look-alike name can't pass as another;
+- the dashboards (each opens in a new tab, so you can see what would be shown);
+- what approving means: these sites show these dashboards with your data access, to anyone the site shows them to,
+  until the end date. The dashboards can change, but they only ever show data you can see yourself;
+- the session length, the end date and the addresses the site's server calls from.
+
+If the server can send mail and knows your address, you also get a mail when you are asked, and when you approve. A
+mail can't approve anything: it only tells you where to look.
+
+**Approve** asks for your password again. Five wrong passwords block approving for 15 minutes. If you sign in through
+your organization's identity provider instead, you approve within 5 minutes of signing in there: when it's longer,
+**Sign in again** takes you to the identity provider and back.
+
+**Decline** turns a request down. **End** stops an approved grant at once: the site's keys stop working on their next
+request. **Stop all of them now** also ends every grant of yours. Ending can't be undone; the administrator must ask
+again. Ten days before a grant ends, its card reminds you.
+
+A request that nobody answers lapses after 14 days. If an administrator widens an approved grant (another dashboard,
+site or address, longer sessions, or a later end), it waits for your approval again and its keys stop. Narrowing it
+keeps your approval.
 
 ---
 
@@ -1306,6 +1337,12 @@ See [Service identities](#service-identities-api-keys) for the administrator's s
 | Plain http sites can't be embedded unless an administrator lists them. | The web page is `http`. | Use an `https` address. |
 | This report was made or changed in Designer, so it can't show as a table here. | A `.prpt` that isn't a Quick report. | Show it with a **Helix file** widget. |
 | This report runs its own SQL or OLAP query, so it can't be copied into the dashboard. | **Make a copy here** can't copy it. | Keep the widget on the file. |
+| The password isn't right. | Approving an embed grant checks your password again. | Type it again. After five wrong tries, wait 15 minutes. |
+| This request changed after you opened it. Look at it again before you approve it. | An administrator changed the grant while you had it open. | Close and open **Sites that show your dashboards** again, and read it before you approve. |
+| To approve, sign in again at your identity provider. | Your single sign-on sign-in is more than 5 minutes old. | Choose **Sign in again**, then approve within 5 minutes. |
+| Approving needs a fresh sign-in, which this server can't do yet for single sign-on accounts. | The server's helix-sso version can't ask for a fresh sign-in. | Ask your administrator. You can still decline or end grants. |
+| You can't open every dashboard in this request any more, so it can't be approved. | A dashboard in the request isn't shared with you now. | Decline it, or ask your administrator to change it. |
+| A grant for a person needs the addresses the site's server calls from | An administrator's request without caller addresses. | Add the site server's address or block. |
 | You can't save files in that folder. | No write access there. | Save in your home folder or another folder you can write to. |
 | There's already a file named … there. | The name is taken. | Choose another name. |
 | Save the dashboard first. | Alerts need a saved dashboard. | Save, then try again. |
@@ -1336,7 +1373,7 @@ Administrators are users with **Administer Security**. Some settings are in the 
 | **Metrics catalog → Catalog settings** | **Certifying role** (besides administrators) and **Formula check time limit (seconds)** (30 by default). |
 | **Source load time… → Manage load-time queries…** | SQL that reads when a source was last loaded, for example `SELECT MAX(LOAD_TS) FROM ETL_AUDIT`. Each runs as one SELECT, for at most 10 s, at most once a minute. Pick a connection whose database user can only read. **Test** runs it. |
 | **⋯ → Sites that show your dashboards → Sites per dashboard** | Narrow which listed sites may show which dashboard (see below). |
-| **⋯ → Sites that show your dashboards → Service identities for sites (API keys)** | Grants for sites that show dashboards without sign-in (see below). |
+| **⋯ → Sites that show your dashboards → Embed grants for sites (API keys)** | Grants for sites that show dashboards without sign-in, for a service identity or a named person (see below). |
 | **Review settings saved before this update** | After an update, settings saved where authors could also change them stay off until an administrator reviews and restores them. |
 
 ### Sites per dashboard
@@ -1349,11 +1386,16 @@ narrow it:
 A site that is no longer on the server's list is ignored. If the settings file can't be read, no dashboard may be shown
 on another site until you **Start over with no sites per dashboard** or restore the file.
 
-### Service identities (API keys)
+### Embed grants (API keys)
+
+A grant lets a site's server show chosen dashboards without anyone signing in, using an API key. It is either for a
+**service identity** (every visitor sees what that user sees) or for a **named person**, who must approve it first.
+
+#### Service identities
 
 1. Create a user for the site and give it the **Service Identity** role. It must not have Administer Security or
    Publish.
-2. In **Service identities for sites (API keys)**, choose **Add a service identity**. Fill in the **Service identity
+2. In **Embed grants for sites (API keys)**, choose **Add a service identity**. Fill in the **Service identity
    (user name)**, the **Dashboards** (one path a line), the **Sites that may show them**, the **Session length
    (hours)**, how long the **Grant lasts (days)** and, recommended, the **Addresses the site's server calls from** (one
    address or block a line, such as `203.0.113.0/24`).
@@ -1372,6 +1414,33 @@ viewer-allowed token, as the service identity.
 - If the identity gains a privileged role, the grant shows "can't be used" and stops working.
 - If the key secret file (`embed-api-pepper`) is missing, no key works. Restore it from a backup, or revoke every key
   and make new ones.
+
+#### A grant for a named person
+
+1. Choose **Add a grant for a person**. Fill in the **Person (user name)**, the dashboards, the sites, the session
+   length, how long the grant lasts and the **Addresses the site's server calls from**, which a person's grant
+   requires. Choose **Send the request**.
+2. The grant shows **For** the person and "Waiting for … to approve". It can't have keys yet, and you can't approve for
+   the person. If the server can send mail and knows the person's address, they get a mail.
+3. When the person approves, the grant shows "Approved on …". Make a key as for a service identity.
+
+The server refuses a grant for a person who is disabled, holds the Service Identity role, holds Administer Security or
+Publish, or can't read every dashboard. A person may have 20 requests waiting; a request lapses after 14 days.
+
+- **Changing a grant.** Narrowing it (fewer dashboards, sites or addresses, shorter sessions, an earlier end) keeps
+  the approval and its keys. Anything wider asks the person again, and the keys stop at once.
+- **When it ends by itself.** It ends for good if the person ends it, declines it, or uses **Stop all of them now**;
+  if they gain Administer Security, Publish or the Service Identity role; or if they are disabled or removed.
+- **When the person's account changes.** If an administrator sets the person's password, changes their roles or their
+  single sign-on link, the grant waits for the person's approval again. If the account is removed, or a new account
+  takes the name, the grant ends.
+- **Reminders.** An approved grant ending within 10 days shows "Ends on …" in your list and on the person's card.
+  Renewing it is a new request.
+- **Single sign-on.** For a person who signs in through an identity provider, approving needs a sign-in there in the
+  last 5 minutes. This needs the helix-sso version that offers a fresh sign-in.
+- **Audit.** The embed audit log records each request, change, approval (with what was approved and each dashboard's
+  last-modified time), password check (only "ok" or "failed"), decline and end. It never records a key, token or
+  password.
 
 ### settings.xml
 
