@@ -5,6 +5,7 @@ import { metaApi } from '@studio/common/lib/api';
 import type { DashboardSpec, SourceLoadRef } from '@studio/common/lib/types';
 import { sourceLoadReady } from './freshness';
 import { LoadQueriesEditor } from './LoadQueriesEditor';
+import { LOAD_QUERIES, SettingsRestoreBar } from './SettingsRestoreBar';
 import { loadQueriesApi } from './loadQueries';
 import { dashboardTexts as t } from '../i18n/dashboard';
 
@@ -124,6 +125,8 @@ export function SourceLoadDialog({ open, onClose, freshness, onSave }: {
           {admin && kind === 'sql' && (
             <Button variant="ghost" onClick={() => setManaging(true)}>{t('sourceLoad.manage')}</Button>
           )}
+          {/* Queries saved before the update wait here for an administrator, where they are chosen (CWBA-1025). */}
+          {admin && kind === 'sql' && <SettingsRestoreBar shows={(name) => name === LOAD_QUERIES} />}
 
           {sourceLoadReady(src) && (
             <Field label={t('sourceLoad.measures')} hint={freshness?.staleAfterMinutes ? undefined : t('sourceLoad.thresholdHint')}>

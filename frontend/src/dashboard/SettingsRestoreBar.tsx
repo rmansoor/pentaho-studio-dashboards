@@ -12,6 +12,12 @@ const LABEL: Record<string, () => string> = {
   'dashboard-builder.json': () => t('restore.builder'),
 };
 const labelOf = (name: string) => LABEL[name]?.() ?? name;
+
+/** The saved load-time queries: they matter only where a dashboard reads one (CWBA-1025). */
+export const LOAD_QUERIES = 'load-time-queries.json';
+
+/** What a dashboard's bar shows: everything waiting, but the load-time queries only if the dashboard reads one. */
+export const dashboardShows = (sourceLoad: { kind?: string } | undefined) => (name: string) => name !== LOAD_QUERIES || sourceLoad?.kind === 'sql';
 const list = (names: string[]) => new Intl.ListFormat(currentLocale(), { type: 'unit' }).format(names);
 
 type Preview =
@@ -29,8 +35,11 @@ interface Waiting {
  * before they moved to the server's file system, waiting because nothing shows an administrator wrote them last. The
  * old copies could also have been changed by authors, so each is shown in full (never the assistant's key) and only
  * the ones ticked are restored.
+ *
+ * `shows` picks which waiting settings belong where the bar is (CWBA-1025): a dashboard shows the load-time queries only
+ * when it reads one, so a new dashboard doesn't speak of queries it has nothing to do with.
  */
-export function SettingsRestoreBar() {
+export function SettingsRestoreBar({ shows = () => true }: { shows?: (name: string) => boolean } = {}) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -45,7 +54,7 @@ export function SettingsRestoreBar() {
     },
     onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
   });
-  const waiting = pending.data?.pending ?? [];
+  const waiting = (pending.data?.pending ?? []).filter((w) => shows(w.name));
   if (!waiting.length) return null;
   const tick = (n: string, on: boolean) => setTicked((t) => { const x = new Set(t); if (on) x.add(n); else x.delete(n); return x; });
   return (
