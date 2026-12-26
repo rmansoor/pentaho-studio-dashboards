@@ -6,6 +6,7 @@ import { Button, Modal, toast } from '@studio/common/components/ui';
 import { dashboardTexts as t } from '../i18n/dashboard';
 import { EmbedSitesAdmin } from './EmbedSitesAdmin';
 import { EmbedGrantsAdmin } from './EmbedGrantsAdmin';
+import { EmbedPersonGrants } from './EmbedPersonGrants';
 
 /** CWBA-715: whether sites on other domains may show this server's dashboards, as the signed-in user sees it. */
 export interface EmbedStatus {
@@ -59,6 +60,7 @@ export function EmbedSitesDialog({ open, onClose, status, path = null }: { open:
         <p className="mb-3 text-sm text-ink-soft" data-testid="embed-sites-none">{t('embedSites.noneForThis')}</p>
       )}
       <p className="text-sm text-ink-soft">{t('embedSites.stopHint')}</p>
+      {open && <EmbedPersonGrants />}
       {status.admin && open && <EmbedSitesAdmin path={path} />}
       {status.admin && open && <EmbedGrantsAdmin path={path} />}
     </Modal>

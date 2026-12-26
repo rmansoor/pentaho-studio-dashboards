@@ -42,6 +42,20 @@ class EmbedGrantsTest {
     @Override public boolean serviceIdentity( String u ) { return services.contains( u ); }
     @Override public boolean privileged( String u ) { return privileged.contains( u ); }
     @Override public String pathAs( String u, String id ) { return readers.contains( u ) && fileId.equals( id ) ? PATH : null; }
+
+    /** CWBA-836: each user's password; a user signed in through single sign-on has none here. */
+    java.util.Map<String, String> passwords = new java.util.HashMap<>();
+    boolean singleSignOn;
+    long modified = 1_700_000_000_000L;
+
+    @Override public EmbedResource.Reauth reauthenticate( String u, char[] password ) {
+      if ( singleSignOn ) {
+        return EmbedResource.Reauth.NO_PASSWORD;
+      }
+      return u.equals( user ) && new String( password ).equals( passwords.get( u ) ) ? EmbedResource.Reauth.OK : EmbedResource.Reauth.WRONG;
+    }
+
+    @Override public long lastModified( String u, String id ) { return modified; }
   }
 
   final AtomicLong now = new AtomicLong( 1_800_000_000_000L );
