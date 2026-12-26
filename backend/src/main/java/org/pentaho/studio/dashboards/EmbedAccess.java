@@ -77,6 +77,9 @@ final class EmbedAccess {
       throw new EmbedTokens.Refused( "revoked" );
     }
     if ( !p.enabled( c.sub ) ) {
+      if ( c.gid != null ) {
+        endPersonGrant( c.gid, "the person was disabled or removed" );
+      }
       throw new EmbedTokens.Refused( "user disabled or gone" );
     }
     if ( c.gid != null ) {
@@ -108,20 +111,61 @@ final class EmbedAccess {
     if ( g.expires() <= now ) {
       throw new EmbedTokens.Refused( "grant expired" );
     }
+    if ( g.forPerson() && grants.standing( g, now ) != EmbedGrants.Standing.APPROVED ) {
+      throw new EmbedTokens.Refused( "grant not approved by the person" );
+    }
     if ( !g.identity().equals( c.sub ) || !g.has( c.fileId ) || !g.origins().contains( c.origin ) ) {
       throw new EmbedTokens.Refused( "no longer in the grant" );
     }
     if ( c.auth + g.maxHours() * 3_600_000L <= now ) {
       throw new EmbedTokens.Refused( "past the grant's session limit" );
     }
-    String why = identityProblem( c.sub );
+    Problem why = identityProblem( g );
     if ( why != null ) {
-      throw new EmbedTokens.Refused( why );
+      if ( why.ends() ) {
+        endPersonGrant( g.id(), why.reason() );
+      }
+      throw new EmbedTokens.Refused( why.reason() );
     }
     return g;
   }
 
-  /** Why this user can't be a grant's identity now; null when they can. */
+  /** Why a grant's user can't use it now, and whether that ends the grant for good (CWBA-836: person grants). */
+  record Problem( String reason, boolean ends ) {
+  }
+
+  /**
+   * Why this grant's user can't use it now; null when they can. A service grant needs a service identity without
+   * privileges. A person grant needs a person: never a service identity, never one with Administer Security, Publish or
+   * the administrator role, and enabled. For a person, each of those ends the grant: it doesn't come back when the role
+   * goes.
+   */
+  Problem identityProblem( EmbedGrants.Grant g ) {
+    if ( !g.forPerson() ) {
+      String why = identityProblem( g.identity() );
+      return why == null ? null : new Problem( why, false );
+    }
+    if ( p.serviceIdentity( g.identity() ) ) {
+      return new Problem( "the person holds the Service Identity role", true );
+    }
+    if ( p.privileged( g.identity() ) ) {
+      return new Problem( "the person is an administrator or may publish", true );
+    }
+    if ( !p.enabled( g.identity() ) ) {
+      return new Problem( "the person was disabled or removed", true );
+    }
+    return null;
+  }
+
+  /** Ends a person grant after a refusal that ends it, and audits it; a service grant is left as it is. */
+  void endPersonGrant( String gid, String reason ) {
+    EmbedGrants.Grant ended = grants == null ? null : grants.endAndSave( gid, reason, clock.getAsLong() );
+    if ( ended != null ) {
+      EmbedResource.AUDIT.info( "embed grant-ended grant=" + gid + " user=" + ended.identity() + " reason=\"" + reason + "\"" );
+    }
+  }
+
+  /** Why this user can't be a service grant's identity now; null when they can. */
   String identityProblem( String user ) {
     if ( !p.serviceIdentity( user ) ) {
       return "identity isn't a service identity";
