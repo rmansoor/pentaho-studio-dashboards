@@ -255,6 +255,9 @@ final class EmbedGrants {
     return shared;
   }
 
+  /** How old the grants file must be before its cached copy is trusted: more than the coarsest file clock (FAT, 2 s). */
+  static final long CACHE_SETTLE_MS = 3_000;
+
   private final Supplier<Path> file;
   private final Supplier<Path> pepperFile;
   private Settings cached;
@@ -279,7 +282,10 @@ final class EmbedGrants {
       }
       long modified = Files.getLastModifiedTime( f ).toMillis();
       long size = Files.size( f );
-      if ( cached != null && modified == cachedModified && size == cachedSize ) {
+      // a file changed within the clock's resolution can look unchanged (same time and size): trusted only once it is
+      // older than that, so a quick hand edit or a second save in the same second is never missed
+      if ( cached != null && modified == cachedModified && size == cachedSize
+        && System.currentTimeMillis() - modified > CACHE_SETTLE_MS ) {
         return cached;
       }
       Settings s;
@@ -476,6 +482,62 @@ final class EmbedGrants {
         + e.getClass().getSimpleName() + ". It is refused anyway." );
       return null;
     }
+  }
+
+  /**
+   * Sends every approved person grant that {@code which} picks back to requested, and saves, under one lock
+   * (CWBA-836): its keys and approval go, and the person must approve it again. The grants as they were before; empty
+   * when nothing changed. Throws when the grants can't be read or saved, so the caller can say so.
+   */
+  synchronized List<Grant> backToRequestedAndSave( java.util.function.Predicate<Grant> which, long now ) throws IOException {
+    Settings s = read();
+    if ( s.broken() ) {
+      throw new IOException( FILE + " can't be read" );
+    }
+    List<Grant> changed = new java.util.ArrayList<>();
+    Settings out = s;
+    for ( Grant g : s.grants().values() ) {
+      if ( g.forPerson() && g.person().state() == State.APPROVED && which.test( g ) ) {
+        out = out.with( g.with( Map.of() ).with( Person.request( now ) ) );
+        changed.add( g );
+      }
+    }
+    if ( !changed.isEmpty() ) {
+      write( out );
+    }
+    return changed;
+  }
+
+  /**
+   * Ends every person grant of {@code identity} that hasn't ended, and saves, under one lock (CWBA-836): for an account
+   * that was removed, or made again under the same name. The grants as they were before.
+   */
+  synchronized List<Grant> endAllOfAndSave( String identity, String reason, long now ) throws IOException {
+    Settings s = read();
+    if ( s.broken() ) {
+      throw new IOException( FILE + " can't be read" );
+    }
+    List<Grant> ended = new java.util.ArrayList<>();
+    Settings out = s;
+    for ( Grant g : s.grants().values() ) {
+      if ( g.forPerson() && g.identity().equals( identity ) && g.person().state() != State.ENDED ) {
+        try {
+          out = end( out, g.id(), reason, now );
+        } catch ( Invalid e ) {
+          continue; // not a person grant: can't happen here
+        }
+        ended.add( g );
+      }
+    }
+    if ( !ended.isEmpty() ) {
+      write( out );
+    }
+    return ended;
+  }
+
+  /** Whether any person grant is approved now: what a missed account change could leave standing. */
+  boolean anyApprovedPersonGrant( Settings s ) {
+    return s.grants().values().stream().anyMatch( g -> g.forPerson() && g.person().state() == State.APPROVED );
   }
 
   /** The person grants waiting for {@code identity} now. */
