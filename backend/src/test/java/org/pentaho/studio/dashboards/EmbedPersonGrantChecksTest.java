@@ -105,6 +105,25 @@ class EmbedPersonGrantChecksTest {
     assertEquals( 403, t.issue( key ).status );
   }
 
+  @Test
+  void anAdministratorWideningAnApprovedGrantStopsItsKeysAndLiveTokensAtOnce() throws Exception {
+    // CWBA-836 step 3 review: the save drops the keys, and every use needs the key on the grant and the approval
+    approved();
+    String key = t.key( GID );
+    String view = t.view( key );
+    assertEquals( 200, t.dashboard( view ).status );
+    EmbedResource.Reply saved = t.replies().saveReply( GID, "{\"kind\":\"person\",\"identity\":\"" + ANA + "\",\"dashboards\":[\""
+      + PATH + "\"],\"origins\":[\"" + HOST + "\"],\"maxHours\":4,\"days\":30,\"ips\":[\"" + IP + "\",\"203.0.113.99\"]}" );
+    assertEquals( 200, saved.status, saved.text() );
+    assertEquals( EmbedGrants.Standing.REQUESTED, standing() );
+    assertTrue( t.grants.read().grants().get( GID ).keys().isEmpty() );
+    assertEquals( 401, t.issue( key ).status, "the old key is gone: unknown key" );
+    EmbedResourceTest.refused( t.dashboard( view ) );
+    EmbedTokens.Refused why = assertThrows( EmbedTokens.Refused.class,
+      () -> t.r.access.check( view, EmbedTokens.VIEW, HOST, SERVER, "same-origin" ) );
+    assertEquals( "API key revoked, replaced or expired", why.getMessage() );
+  }
+
   // ---- a person, and only a person
 
   @Test

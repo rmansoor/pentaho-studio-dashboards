@@ -206,7 +206,11 @@ final class EmbedGrantReplies {
     for ( EmbedGrants.Grant g : s.grants().values() ) {
       Map<String, Object> row = new LinkedHashMap<>();
       row.put( "id", g.id() );
+      row.put( "kind", g.forPerson() ? "person" : "service" );
       row.put( "identity", g.identity() );
+      if ( g.forPerson() ) {
+        row.put( "person", personRow( g, now ) );
+      }
       EmbedAccess.Problem problem = access.identityProblem( g );
       row.put( "identityProblem", problem == null ? null : problem.reason() );
       List<Map<String, Object>> ds = new ArrayList<>();
@@ -243,8 +247,32 @@ final class EmbedGrantReplies {
   }
 
   /**
-   * Makes ({@code gid} null) or changes a grant: {@code {identity, dashboards:[paths or {fileId}], origins, maxHours,
-   * days, ips}}. A change keeps the grant's keys.
+   * Where a person grant stands, for the administrator's list (CWBA-836): {@code standing} (requested, approved,
+   * declined, ended, lapsed), when it was requested and when a request lapses, when it was approved, and when and why
+   * it ended.
+   */
+  private Map<String, Object> personRow( EmbedGrants.Grant g, long now ) {
+    EmbedGrants.Standing standing = grants.standing( g, now );
+    EmbedGrants.Person person = g.person();
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put( "standing", standing.name().toLowerCase( Locale.ROOT ) );
+    out.put( "requested", person.requested() );
+    out.put( "lapses", standing == EmbedGrants.Standing.REQUESTED
+      ? person.requested() + EmbedGrants.REQUEST_DAYS * EmbedGrants.DAY : null );
+    out.put( "approved", standing == EmbedGrants.Standing.APPROVED ? person.approval().at() : null );
+    out.put( "ended", person.ended() > 0 ? person.ended() : null );
+    out.put( "endedReason", person.endedReason().isEmpty() ? null : person.endedReason() );
+    return out;
+  }
+
+  /**
+   * Makes ({@code gid} null) or changes a grant: {@code {kind?, identity, dashboards:[paths or {fileId}], origins,
+   * maxHours, days, ips}}. A change keeps the grant's keys.
+   *
+   * <p>{@code kind: "person"} (CWBA-836) asks a named person for a grant: it waits for their approval, with no keys,
+   * and needs caller addresses. Changing an approved person grant keeps its approval only while it stays within what
+   * was approved; anything wider asks the person again and drops its keys. A grant that was declined, ended or lapsed
+   * can't be changed: a new request is needed.
    */
   Reply saveReply( String gid, String body ) {
     Reply no = notAdmin();
@@ -275,18 +303,43 @@ final class EmbedGrantReplies {
     } catch ( RuntimeException e ) {
       return Reply.error( 400, "Send {identity, dashboards, origins, maxHours, days, ips}" );
     }
+    String kind = Json.text( in, "kind", old != null && old.forPerson() ? "person" : "service" );
+    if ( !"service".equals( kind ) && !"person".equals( kind ) ) {
+      return Reply.error( 400, "A grant is for a service identity or for a person" );
+    }
+    boolean forPerson = "person".equals( kind );
+    if ( old != null && old.forPerson() != forPerson ) {
+      return Reply.error( 400, "A grant can't change between a service identity and a person. Make a new grant." );
+    }
+    if ( old != null && forPerson ) {
+      EmbedGrants.Standing standing = grants.standing( old, now );
+      if ( standing == EmbedGrants.Standing.DECLINED || standing == EmbedGrants.Standing.ENDED
+        || standing == EmbedGrants.Standing.LAPSED ) {
+        return Reply.error( 409, "This grant was " + standing.name().toLowerCase( Locale.ROOT )
+          + ", so it can't be changed. Ask " + old.identity() + " again with a new grant." );
+      }
+    }
     String identity = Json.text( in, "identity", "" ).trim();
     if ( identity.isEmpty() || identity.length() > 255 ) {
-      return Reply.error( 400, "Name the service identity" );
+      return Reply.error( 400, forPerson ? "Name the person" : "Name the service identity" );
     }
     if ( !p.enabled( identity ) ) {
       return Reply.error( 400, "There's no enabled user " + identity );
     }
-    if ( !p.serviceIdentity( identity ) ) {
-      return Reply.error( 400, identity + " isn't a service identity. Give them the Service Identity role first (Users & roles)." );
-    }
-    if ( p.privileged( identity ) ) {
-      return Reply.error( 400, identity + " is an administrator or may publish, so they can't be a grant's identity." );
+    if ( forPerson ) {
+      if ( p.serviceIdentity( identity ) ) {
+        return Reply.error( 400, identity + " has the Service Identity role. Make a service identity grant for them instead." );
+      }
+      if ( p.privileged( identity ) ) {
+        return Reply.error( 400, identity + " is an administrator or may publish, so a grant can't be for them." );
+      }
+    } else {
+      if ( !p.serviceIdentity( identity ) ) {
+        return Reply.error( 400, identity + " isn't a service identity. Give them the Service Identity role first (Users & roles)." );
+      }
+      if ( p.privileged( identity ) ) {
+        return Reply.error( 400, identity + " is an administrator or may publish, so they can't be a grant's identity." );
+      }
     }
     JsonNode ds = in.path( "dashboards" );
     if ( !ds.isArray() || ds.isEmpty() || ds.size() > EmbedGrants.MAX_DASHBOARDS ) {
@@ -358,17 +411,39 @@ final class EmbedGrantReplies {
     EmbedGrants.Grant g = new EmbedGrants.Grant( id, identity, List.copyOf( dashboards ), List.copyOf( origins ), maxHours,
       now + days * EmbedGrants.DAY, List.copyOf( ips ), old != null ? old.createdBy() : admin, old != null ? old.created() : now,
       old != null ? old.keys() : Map.of() );
-    Map<String, EmbedGrants.Grant> all = new LinkedHashMap<>( s.grants() );
-    all.put( id, g );
+    EmbedGrants.Settings next;
+    String event;
+    if ( forPerson ) {
+      // an approved grant that stays within what was approved keeps its approval and keys; anything else waits again
+      EmbedGrants.Grant kept = old != null && grants.standing( old, now ) == EmbedGrants.Standing.APPROVED
+        ? g.with( old.person() ) : null;
+      if ( kept != null && grants.standing( kept, now ) == EmbedGrants.Standing.APPROVED ) {
+        next = s.with( kept );
+        event = "changed approval=kept";
+      } else {
+        try {
+          next = grants.request( s, g, now );
+        } catch ( EmbedGrants.Invalid e ) {
+          return Reply.error( 400, e.getMessage() );
+        }
+        event = old == null ? "requested" : "changed approval=needed";
+      }
+    } else {
+      Map<String, EmbedGrants.Grant> all = new LinkedHashMap<>( s.grants() );
+      all.put( id, g );
+      next = new EmbedGrants.Settings( false, Collections.unmodifiableMap( all ) );
+      event = old == null ? "created" : "changed";
+    }
     try {
-      grants.write( new EmbedGrants.Settings( false, Collections.unmodifiableMap( all ) ) );
+      // requests nobody answered in time go with this save
+      grants.write( next.withoutLapsed( now ) );
     } catch ( IOException e ) {
       LOG.error( "Studio Dashboards: the embed grants couldn't be saved: " + e.getClass().getSimpleName() );
       return Reply.error( 500, "The grant couldn't be saved. An administrator can see why in the server log." );
     }
-    AUDIT.info( "embed grant-" + ( old == null ? "created" : "changed" ) + " by=" + admin + " grant=" + id + " user=" + identity
-      + " dashboards=" + dashboards.size() + " origins=" + origins + " maxHours=" + maxHours + " days=" + days
-      + " ips=" + ( ips.isEmpty() ? "any" : ips.size() ) );
+    AUDIT.info( "embed grant-" + event + " by=" + admin + " grant=" + id + " user=" + identity
+      + ( forPerson ? " kind=person" : "" ) + " dashboards=" + dashboards.size() + " origins=" + origins
+      + " maxHours=" + maxHours + " days=" + days + " ips=" + ( ips.isEmpty() ? "any" : ips.size() ) );
     return listReply();
   }
 
