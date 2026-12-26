@@ -199,5 +199,13 @@ describe('the embed grants', () => {
     expect(body.kind).toBe('person');
     expect(body.days).toBe(20);
   });
+
+  it('reminds the administrator when an approved grant ends within ten days', async () => {
+    const expires = Date.now() + 5 * DAY;
+    io.getJson.mockResolvedValue(list([{ ...person('approved', { endsSoon: true }), expires }]));
+    await show(null);
+    expect(host.querySelector('[data-testid="person-ends-soon"]')?.textContent)
+      .toBe(`Ends on ${day(expires)}. To keep it, ask bob to approve a new grant.`);
+  });
 });
 

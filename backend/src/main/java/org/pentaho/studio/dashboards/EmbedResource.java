@@ -154,6 +154,39 @@ public class EmbedResource {
     default long lastModified( String user, String fileId ) {
       return 0;
     }
+
+    /** CWBA-836 step 4b: whether the signed-in user signed in through an identity provider (no password here). */
+    default boolean singleSignOn() {
+      return false;
+    }
+
+    /**
+     * CWBA-836 step 4b: when the signed-in user last signed in at their identity provider (epoch ms), from the verified
+     * ID token's auth_time that helix-sso records; 0 when unknown, missing or not a number: then it isn't fresh.
+     */
+    default long signedInAt() {
+      return 0;
+    }
+
+    /** CWBA-836 step 4b: the address of a fresh sign-in at the user's identity provider, coming back to {@code page}. */
+    default String freshSignInUrl( String page ) {
+      return null;
+    }
+
+    /** CWBA-836 step 4b: the user's mail address, when one is known; null otherwise. */
+    default String email( String user ) {
+      return null;
+    }
+
+    /** CWBA-836 step 4b: sends mail, or null when the server's mail settings don't work. */
+    default EmbedMail.Mailer mailer() {
+      return null;
+    }
+
+    /** CWBA-836 step 4b: a full link to a dashboard's page; null when this server's address is unknown. */
+    default String dashboardLink( String path ) {
+      return null;
+    }
   }
 
   /** Work on one dashboard for the interactive view. */
@@ -237,8 +270,10 @@ public class EmbedResource {
     this.sites = sites;
     this.grants = grants;
     this.access = new EmbedAccess( p, state, keys, clock, sites, grants );
-    this.grantReplies = new EmbedGrantReplies( p, state, keys, clock, grants, access );
-    this.personReplies = new EmbedPersonReplies( p, state, clock, grants, access, EmbedPersonReplies.Tries.SHARED );
+    // the server sends mail in the background; tests see each mail as it is sent
+    EmbedMail mail = new EmbedMail( p, p instanceof ServerPlatform ? EmbedMail.BACKGROUND : Runnable::run );
+    this.grantReplies = new EmbedGrantReplies( p, state, keys, clock, grants, access, mail );
+    this.personReplies = new EmbedPersonReplies( p, state, clock, grants, access, EmbedPersonReplies.Tries.SHARED, mail );
   }
 
   private EmbedDashboards.Settings settings() {
@@ -1269,6 +1304,8 @@ public class EmbedResource {
 
     /** helix-sso's sign-in keeps the identity provider in the authentication's details (HelixOidcLoginFilter). */
     static final String SSO_REGISTRATION_DETAIL = "helix.sso.registration";
+    /** When the person last signed in at the identity provider (epoch ms), from the verified ID token (helix-sso). */
+    static final String SSO_AUTH_TIME_DETAIL = "helix.sso.auth_time";
 
     /**
      * A session signed in through an identity provider, which has no password here. helix-sso turns its sign-in into a
@@ -1299,6 +1336,91 @@ public class EmbedResource {
       } catch ( Exception e ) {
         return 0;
       }
+    }
+
+    /** The signed-in user's authentication details, when they are helix-sso's (plain strings); null otherwise. */
+    private static Map<?, ?> ssoDetails() {
+      org.springframework.security.core.Authentication a =
+        org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+      return a != null && a.getDetails() instanceof Map<?, ?> d && d.get( SSO_REGISTRATION_DETAIL ) != null ? d : null;
+    }
+
+    @Override
+    public boolean singleSignOn() {
+      org.springframework.security.core.Authentication a =
+        org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+      return a != null && singleSignOn( a );
+    }
+
+    @Override
+    public long signedInAt() {
+      Map<?, ?> d = ssoDetails();
+      Object v = d == null ? null : d.get( SSO_AUTH_TIME_DETAIL );
+      return parseTime( v );
+    }
+
+    /** A recorded sign-in time, or 0 when it is missing or not a whole positive number. */
+    static long parseTime( Object v ) {
+      if ( !( v instanceof String s ) || !s.matches( "[0-9]{1,15}" ) ) {
+        return 0;
+      }
+      return Long.parseLong( s );
+    }
+
+    @Override
+    public String freshSignInUrl( String page ) {
+      Map<?, ?> d = ssoDetails();
+      Object id = d == null ? null : d.get( SSO_REGISTRATION_DETAIL );
+      if ( !( id instanceof String reg ) || !reg.matches( "[A-Za-z0-9._-]{1,100}" ) ) {
+        return null;
+      }
+      String context = "";
+      try {
+        String base = PentahoSystem.getApplicationContext().getFullyQualifiedServerURL();
+        context = base == null ? "" : URI.create( base ).getPath();
+      } catch ( RuntimeException e ) {
+        // the context path stays empty
+      }
+      context = context == null ? "" : context.replaceAll( "/+$", "" );
+      String url = context + "/oauth2/authorization/" + reg + "?reauth=1";
+      // helix-sso checks the return again: a path under this server only
+      return page != null && page.startsWith( context + "/" ) && !page.startsWith( "//" )
+        ? url + "&return=" + java.net.URLEncoder.encode( page, StandardCharsets.UTF_8 ) : url;
+    }
+
+    @Override
+    public String email( String user ) {
+      try {
+        return org.pentaho.studio.common.UserEmail.of( user );
+      } catch ( RuntimeException e ) {
+        return null;
+      }
+    }
+
+    @Override
+    public EmbedMail.Mailer mailer() {
+      org.pentaho.platform.api.email.IEmailService service =
+        PentahoSystem.get( org.pentaho.platform.api.email.IEmailService.class, "IEmailService", PentahoSessionHolder.getSession() );
+      if ( service == null || !service.isValid() ) {
+        return null;
+      }
+      return ( to, subject, body ) -> {
+        org.pentaho.platform.util.Emailer e = new org.pentaho.platform.util.Emailer();
+        if ( !e.setup() ) {
+          throw new IllegalStateException( "the server's email settings couldn't be read" );
+        }
+        e.setTo( to );
+        e.setSubject( subject );
+        e.setBody( body );
+        if ( !e.send() ) {
+          throw new IllegalStateException( "the mail server refused the message" );
+        }
+      };
+    }
+
+    @Override
+    public String dashboardLink( String path ) {
+      return new CommentsPlatform().link( path );
     }
 
     @Override

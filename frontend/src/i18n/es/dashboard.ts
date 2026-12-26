@@ -474,6 +474,7 @@ export const dashboard: Shape<typeof en> = {
       approvedToast: 'Aprobado. Su administrador ya puede dar al sitio su clave.',
       declinedToast: 'Rechazado.',
       endedToast: 'Terminado. Los sitios dejaron de mostrar estos paneles en su nombre.',
+      signInAgain: 'Iniciar sesión de nuevo',
     },
   },
   embedGrants: {
@@ -535,6 +536,7 @@ export const dashboard: Shape<typeof en> = {
       declined: 'Rechazado el {date}',
       ended: 'Terminado el {date}: {reason}',
       lapsed: 'Caducado el {date}: nadie lo aprobó a tiempo',
+      endsSoon: 'Termina el {date}. Para mantenerlo, pida a {person} que apruebe un permiso nuevo.',
     },
   },
   kiosk: {

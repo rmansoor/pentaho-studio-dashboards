@@ -29,19 +29,39 @@ export interface MyGrant {
   seen: string;
 }
 
-const url = `${CONTEXT}/plugin/studio-dashboards/api/embed/mine`;
-
-async function post(to: string, body?: unknown): Promise<{ grants: MyGrant[] }> {
-  const res = await send('POST', to, body === undefined ? {} : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((json as { error?: string }).error ?? String(res.status));
-  return json as { grants: MyGrant[] };
+/** The person's grants, and how approving signs in again: their password, or a fresh single sign-on sign-in. */
+export interface MyGrants {
+  grants: MyGrant[];
+  signIn?: 'password' | 'sso';
 }
 
+const url = `${CONTEXT}/plugin/studio-dashboards/api/embed/mine`;
+
+/** A refusal; for single sign-on, with the address of a fresh sign-in that comes back to this page. */
+export class Refused extends Error {
+  constructor(message: string, readonly signInAgain: string | null) {
+    super(message);
+  }
+}
+
+async function post(to: string, body?: unknown): Promise<MyGrants> {
+  const res = await send('POST', to, body === undefined ? {} : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const j = json as { error?: string; signInAgain?: string };
+    throw new Refused(j.error ?? String(res.status), typeof j.signInAgain === 'string' && j.signInAgain.startsWith('/') ? j.signInAgain : null);
+  }
+  return json as MyGrants;
+}
+
+/** This page, to come back to after a fresh sign-in. */
+const here = () => `${window.location.pathname}${window.location.search}`;
+
 export const myGrantsApi = {
-  list: () => getJson<{ grants: MyGrant[] }>(url),
-  /** The password goes in this request's body only, and is checked in it. */
-  approve: (g: MyGrant, password: string) => post(`${url}/${encodeURIComponent(g.id)}/approve`, { seen: g.seen, password }),
+  list: () => getJson<MyGrants>(url),
+  /** The password goes in this request's body only, and is checked in it. A single sign-on user sends none. */
+  approve: (g: MyGrant, password: string) =>
+    post(`${url}/${encodeURIComponent(g.id)}/approve`, password ? { seen: g.seen, password, page: here() } : { seen: g.seen, page: here() }),
   decline: (g: MyGrant) => post(`${url}/${encodeURIComponent(g.id)}/decline`),
   end: (g: MyGrant) => post(`${url}/${encodeURIComponent(g.id)}/end`),
 };
@@ -69,18 +89,21 @@ function Site({ site }: { site: MyGrant['sites'][number] }) {
   );
 }
 
-function Card({ grant, onDone }: { grant: MyGrant; onDone: (g: { grants: MyGrant[] }) => void }) {
+function Card({ grant, sso, onDone }: { grant: MyGrant; sso: boolean; onDone: (g: MyGrants) => void }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const run = async (work: () => Promise<{ grants: MyGrant[] }>, done: string) => {
+  const [signInAgain, setSignInAgain] = useState<string | null>(null);
+  const run = async (work: () => Promise<MyGrants>, done: string) => {
     setBusy(true);
     setError(null);
+    setSignInAgain(null);
     try {
       onDone(await work());
       toast(done);
     } catch (e) {
       setError((e as Error).message);
+      if (e instanceof Refused) setSignInAgain(e.signInAgain);
     } finally {
       setPassword('');
       setBusy(false);
@@ -126,13 +149,18 @@ function Card({ grant, onDone }: { grant: MyGrant; onDone: (g: { grants: MyGrant
         <p className="text-xs text-ink-soft">{t('embedSites.person.lastUsed', { date: new Date(grant.lastUsed).toLocaleString(), ip: grant.lastIp ?? '' })}</p>
       )}
       {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
+      {signInAgain && (
+        <p className="mt-1"><a className="font-medium text-accent hover:underline" href={signInAgain}>{t('embedSites.person.signInAgain')}</a></p>
+      )}
       {waiting && (
         <form className="mt-2 flex flex-wrap items-end gap-2"
           onSubmit={(e) => { e.preventDefault(); void run(() => myGrantsApi.approve(grant, password), t('embedSites.person.approvedToast')); }}>
-          <label className="text-sm">{t('embedSites.person.password')}
-            <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 block rounded border border-line bg-surface px-2 py-1 text-sm" />
-          </label>
+          {!sso && (
+            <label className="text-sm">{t('embedSites.person.password')}
+              <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)}
+                className="mt-1 block rounded border border-line bg-surface px-2 py-1 text-sm" />
+            </label>
+          )}
           <Button type="submit" variant="primary" disabled={busy}>{t('embedSites.person.approve')}</Button>
           <Button type="button" disabled={busy}
             onClick={() => void run(() => myGrantsApi.decline(grant), t('embedSites.person.declinedToast'))}>{t('embedSites.person.decline')}</Button>
@@ -152,11 +180,12 @@ export function EmbedPersonGrants() {
   const client = useQueryClient();
   const q = useQuery({ queryKey: ['embed-mine'], queryFn: myGrantsApi.list, retry: false });
   const grants = q.data?.grants ?? [];
+  const sso = q.data?.signIn === 'sso';
   if (grants.length === 0) return null;
   return (
     <section className="mt-4 border-t border-line pt-3" aria-labelledby="my-grants-title">
       <h3 id="my-grants-title" className="mb-2 font-medium">{t('embedSites.person.title')}</h3>
-      <ul>{grants.map((g) => <Card key={g.id} grant={g} onDone={(d) => client.setQueryData(['embed-mine'], d)} />)}</ul>
+      <ul>{grants.map((g) => <Card key={g.id} grant={g} sso={sso} onDone={(d) => client.setQueryData(['embed-mine'], d)} />)}</ul>
     </section>
   );
 }
