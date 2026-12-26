@@ -5,6 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const io = vi.hoisted(() => ({ getJson: vi.fn(), postJson: vi.fn() }));
 vi.mock('@studio/common/lib/api', async (orig) => ({ ...(await orig<object>()), getJson: io.getJson, postJson: io.postJson }));
+// As the other dialog tests: the kit's Modal (Radix) would bring the linked kit's own React
+vi.mock('@studio/common/components/ui', async (orig) => ({
+  ...(await orig<typeof import('@studio/common/components/ui')>()),
+  Modal: ({ open, title, children, footer }: { open: boolean; title: string; children: React.ReactNode; footer?: React.ReactNode }) =>
+    open ? <div role="dialog" aria-label={title}>{children}{footer}</div> : null,
+}));
 
 const { LOAD_QUERIES, SettingsRestoreBar, dashboardShows } = await import('./SettingsRestoreBar');
 
