@@ -40,10 +40,25 @@ public class DashboardsLifecycleListener implements IPluginLifecycleListener {
     sweep.start();
     // removes the comments of dashboards that were deleted (CWBA-162), in the background
     CommentsPlatform.startSweeps();
+    // CWBA-836: person grants follow changes to the person's account; first catch up on what was missed
+    try {
+      EmbedAccountChanges accounts = EmbedAccountChanges.server();
+      accountListener = org.pentaho.platform.engine.core.system.PentahoSystem.registerObject( accounts,
+        org.pentaho.platform.api.engine.security.userroledao.IUserAccountListener.class );
+      accounts.checkOnStart();
+    } catch ( RuntimeException | LinkageError e ) {
+      LOG.error( "Studio Dashboards: embed person grants can't follow account changes: " + e.getClass().getSimpleName() );
+    }
   }
+
+  private static volatile org.pentaho.platform.api.engine.IPentahoObjectRegistration accountListener;
 
   @Override
   public void unLoaded() throws PluginLifecycleException {
+    if ( accountListener != null ) {
+      accountListener.remove();
+      accountListener = null;
+    }
     // registrations are in-memory and disappear with the server
     QueryResource.shutdown();
     EventsResource.shutdown();

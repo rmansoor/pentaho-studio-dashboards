@@ -195,6 +195,18 @@ class EmbedPersonGrantsTest {
     assertEquals( EmbedGrants.Standing.APPROVED, standing( grants.read() ) );
   }
 
+  /** A same-size rewrite with the same file time (a quick hand edit) is read again, not served from the cache. */
+  @Test
+  void aSameSizeEditInTheSameInstantIsNotMissed() throws Exception {
+    grants.write( approved() );
+    Path f = dir.resolve( EmbedGrants.FILE );
+    java.nio.file.attribute.FileTime t = Files.getLastModifiedTime( f );
+    assertEquals( EmbedGrants.Standing.APPROVED, standing( grants.read() ) );
+    Files.writeString( f, Files.readString( f ).replace( "aaaaaaaaaaaa", "cccccccccccc" ) );
+    Files.setLastModifiedTime( f, t ); // same size, same time
+    assertTrue( grants.read().grants().containsKey( "cccccccccccc" ) );
+  }
+
   @Test
   void widerThanApprovedIsARequestAgainNarrowerIsNot() throws Exception {
     EmbedGrants.Settings s = approved();
