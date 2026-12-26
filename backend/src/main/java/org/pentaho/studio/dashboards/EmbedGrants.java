@@ -90,8 +90,22 @@ final class EmbedGrants {
     }
   }
 
+  /**
+   * A grant: for a service identity ({@code person} null, CWBA-819), or for a named person (CWBA-836), who must approve
+   * it before it does anything.
+   */
   record Grant( String id, String identity, List<Dashboard> dashboards, List<String> origins, int maxHours, long expires,
-                List<String> ips, String createdBy, long created, Map<String, Key> keys ) {
+                List<String> ips, String createdBy, long created, Map<String, Key> keys, Person person ) {
+    /** A service identity's grant (CWBA-819). */
+    Grant( String id, String identity, List<Dashboard> dashboards, List<String> origins, int maxHours, long expires,
+           List<String> ips, String createdBy, long created, Map<String, Key> keys ) {
+      this( id, identity, dashboards, origins, maxHours, expires, ips, createdBy, created, keys, null );
+    }
+
+    boolean forPerson() {
+      return person != null;
+    }
+
     boolean has( String fileId ) {
       return dashboards.stream().anyMatch( d -> d.fileId().equals( fileId ) );
     }
@@ -102,7 +116,79 @@ final class EmbedGrants {
 
     Grant with( Map<String, Key> newKeys ) {
       return new Grant( id, identity, dashboards, origins, maxHours, expires, ips, createdBy, created,
-        Collections.unmodifiableMap( new LinkedHashMap<>( newKeys ) ) );
+        Collections.unmodifiableMap( new LinkedHashMap<>( newKeys ) ), person );
+    }
+
+    Grant with( Person newPerson ) {
+      return new Grant( id, identity, dashboards, origins, maxHours, expires, ips, createdBy, created, keys, newPerson );
+    }
+  }
+
+  // ---- CWBA-836: grants for a named person
+
+  /** Pending requests one person may have at once, so their status page can't be flooded. */
+  static final int MAX_PENDING_PER_PERSON = 20;
+  /** A request nobody answers lapses after this many days. */
+  static final int REQUEST_DAYS = 14;
+  /** What the approval HMAC is for, so the pepper's API-key hashes can never pass as one. */
+  static final String APPROVAL_LABEL = "helix-embed-person-approval-v1";
+
+  /** Where a person grant stands, as saved. Lapsed isn't saved: it is a request older than {@link #REQUEST_DAYS}. */
+  enum State {
+    REQUESTED, APPROVED, DECLINED, ENDED;
+
+    String json() {
+      return name().toLowerCase( Locale.ROOT );
+    }
+
+    static State of( String s ) {
+      for ( State x : values() ) {
+        if ( x.json().equals( s ) ) {
+          return x;
+        }
+      }
+      throw new IllegalArgumentException( "state" );
+    }
+  }
+
+  /** Where a grant stands now, all checks done: what the checks and the pages go by. */
+  enum Standing { SERVICE, REQUESTED, APPROVED, DECLINED, ENDED, LAPSED }
+
+  /**
+   * What a person approved: who, the dashboards (file ids), the sites, the session length, the end date and the caller
+   * addresses, each list sorted.
+   */
+  record Scope( String identity, List<String> fileIds, List<String> origins, int maxHours, long expires, List<String> ips ) {
+    static Scope of( Grant g ) {
+      return new Scope( g.identity(), sorted( g.dashboards().stream().map( Dashboard::fileId ).toList() ), sorted( g.origins() ),
+        g.maxHours(), g.expires(), sorted( g.ips() ) );
+    }
+
+    /**
+     * Whether the grant as it is now stays within what was approved: the same person, no new dashboard, site or address,
+     * no longer sessions, no later end. Narrowing needs no new approval; anything wider does.
+     */
+    boolean covers( Scope now ) {
+      return identity.equals( now.identity ) && fileIds.containsAll( now.fileIds ) && origins.containsAll( now.origins )
+        && ips.containsAll( now.ips ) && !now.ips.isEmpty() && now.maxHours <= maxHours && now.expires <= expires;
+    }
+
+    private static List<String> sorted( List<String> l ) {
+      return l.stream().sorted().distinct().toList();
+    }
+  }
+
+  /**
+   * One approval: when, what was approved, each dashboard's last-modified time then (for the audit), and an HMAC of all
+   * that under the pepper, so an approval can't be written by hand.
+   */
+  record Approval( long at, Scope scope, Map<String, Long> modified, String mac ) {
+  }
+
+  /** A person grant's own part: where it stands, since when it waits, its approval, and how it ended. */
+  record Person( State state, long requested, Approval approval, long ended, String endedReason ) {
+    static Person request( long now ) {
+      return new Person( State.REQUESTED, now, null, 0, "" );
     }
   }
 
@@ -113,6 +199,32 @@ final class EmbedGrants {
     boolean anyKeys() {
       return grants.values().stream().anyMatch( g -> !g.keys().isEmpty() );
     }
+
+    /** Keys or approvals: either stops working without the pepper, so it is never made again by itself. */
+    boolean anyKeysOrApprovals() {
+      return anyKeys() || grants.values().stream().anyMatch( g -> g.forPerson() && g.person().approval() != null );
+    }
+
+    Settings with( Grant g ) {
+      Map<String, Grant> all = new LinkedHashMap<>( grants );
+      all.put( g.id(), g );
+      return new Settings( false, Collections.unmodifiableMap( all ) );
+    }
+
+    /** Without the requests that lapsed: they are dropped with the next save. */
+    Settings withoutLapsed( long now ) {
+      Map<String, Grant> all = new LinkedHashMap<>();
+      grants.forEach( ( id, g ) -> {
+        if ( !lapsed( g, now ) ) {
+          all.put( id, g );
+        }
+      } );
+      return new Settings( broken, Collections.unmodifiableMap( all ) );
+    }
+  }
+
+  static boolean lapsed( Grant g, long now ) {
+    return g.forPerson() && g.person().state() == State.REQUESTED && now - g.person().requested() > REQUEST_DAYS * DAY;
   }
 
   /** A save refused, with a message for the administrator. */
@@ -262,6 +374,156 @@ final class EmbedGrants {
     return null;
   }
 
+  // ---- CWBA-836: where a person grant stands, and its changes
+
+  /**
+   * Where a grant stands now. A person grant counts as approved only while its approval's HMAC checks out under the
+   * pepper and the grant stays within what was approved; otherwise it is a request again (fail closed).
+   */
+  Standing standing( Grant g, long now ) {
+    if ( !g.forPerson() ) {
+      return Standing.SERVICE;
+    }
+    Person p = g.person();
+    switch ( p.state() ) {
+      case DECLINED:
+        return Standing.DECLINED;
+      case ENDED:
+        return Standing.ENDED;
+      case APPROVED:
+        if ( approvalHolds( g ) ) {
+          return Standing.APPROVED;
+        }
+        return Standing.REQUESTED;
+      default:
+        return lapsed( g, now ) ? Standing.LAPSED : Standing.REQUESTED;
+    }
+  }
+
+  private boolean approvalHolds( Grant g ) {
+    Approval a = g.person().approval();
+    if ( a == null ) {
+      return false;
+    }
+    byte[] pepper = pepper();
+    if ( pepper == null ) {
+      return false;
+    }
+    byte[] kept;
+    try {
+      kept = Base64.getDecoder().decode( a.mac() );
+    } catch ( IllegalArgumentException e ) {
+      kept = new byte[ 0 ];
+    }
+    if ( !MessageDigest.isEqual( kept, approvalMac( pepper, g.id(), a ) ) ) {
+      LOG.warn( "Studio Dashboards: the approval of embed grant " + g.id() + " doesn't verify, so it counts as a request again." );
+      return false;
+    }
+    if ( !a.scope().covers( Scope.of( g ) ) ) {
+      return false;
+    }
+    return true;
+  }
+
+  static byte[] approvalMac( byte[] pepper, String gid, Approval a ) {
+    Scope sc = a.scope();
+    ObjectNode n = Json.MAPPER.createObjectNode().put( "label", APPROVAL_LABEL ).put( "grant", gid ).put( "at", a.at() )
+      .put( "identity", sc.identity() );
+    sc.fileIds().forEach( n.putArray( "fileIds" )::add );
+    sc.origins().forEach( n.putArray( "origins" )::add );
+    n.put( "maxHours", sc.maxHours() ).put( "expires", sc.expires() );
+    sc.ips().forEach( n.putArray( "ips" )::add );
+    ObjectNode m = n.putObject( "modified" );
+    new java.util.TreeMap<>( a.modified() ).forEach( m::put );
+    try {
+      Mac mac = Mac.getInstance( "HmacSHA256" );
+      mac.init( new SecretKeySpec( pepper, "HmacSHA256" ) );
+      return mac.doFinal( n.toString().getBytes( StandardCharsets.UTF_8 ) );
+    } catch ( GeneralSecurityException e ) {
+      throw new IllegalStateException( "HmacSHA256 is not available", e );
+    }
+  }
+
+  /** The person grants waiting for {@code identity} now. */
+  int pending( Settings s, String identity, long now ) {
+    return (int) s.grants().values().stream()
+      .filter( g -> g.forPerson() && g.identity().equals( identity ) && standing( g, now ) == Standing.REQUESTED ).count();
+  }
+
+  /**
+   * A new request for a person, or a person grant changed so it needs approval again: it waits, with no keys. Refused
+   * without caller addresses, or when the person already has {@link #MAX_PENDING_PER_PERSON} requests waiting.
+   */
+  Settings request( Settings s, Grant g, long now ) throws Invalid {
+    if ( g.ips().isEmpty() ) {
+      throw new Invalid( "A grant for a person needs the addresses the site's server calls from" );
+    }
+    Grant old = s.grants().get( g.id() );
+    boolean alreadyWaiting = old != null && old.forPerson() && standing( old, now ) == Standing.REQUESTED;
+    if ( !alreadyWaiting && pending( s, g.identity(), now ) >= MAX_PENDING_PER_PERSON ) {
+      throw new Invalid( "This person already has " + MAX_PENDING_PER_PERSON + " requests waiting" );
+    }
+    return s.with( g.with( Map.of() ).with( Person.request( now ) ) );
+  }
+
+  /**
+   * The person approves a waiting grant: what it is now is signed, with each dashboard's last-modified time. Only the
+   * person named may approve it, and only while it waits.
+   */
+  synchronized Settings approve( Settings s, String gid, String person, Map<String, Long> modified, long now )
+    throws Invalid, IOException {
+    Grant g = waitingFor( s, gid, person, now );
+    byte[] pepper = pepperForNew( s );
+    Approval unsigned = new Approval( now, Scope.of( g ), Map.copyOf( modified ), "" );
+    Approval a = new Approval( now, unsigned.scope(), unsigned.modified(),
+      Base64.getEncoder().encodeToString( approvalMac( pepper, gid, unsigned ) ) );
+    return s.with( g.with( new Person( State.APPROVED, g.person().requested(), a, 0, "" ) ) );
+  }
+
+  /** The person declines a waiting grant. */
+  Settings decline( Settings s, String gid, String person, long now ) throws Invalid {
+    Grant g = waitingFor( s, gid, person, now );
+    return s.with( g.with( Map.of() ).with( new Person( State.DECLINED, g.person().requested(), null, now, "declined" ) ) );
+  }
+
+  /** A person grant ends for good: its keys go at once. Ending it again changes nothing. */
+  Settings end( Settings s, String gid, String reason, long now ) throws Invalid {
+    Grant g = s.grants().get( gid );
+    if ( g == null || !g.forPerson() ) {
+      throw new Invalid( "There's no such grant" );
+    }
+    if ( g.person().state() == State.ENDED ) {
+      return s;
+    }
+    return s.with( g.with( Map.of() ).with( new Person( State.ENDED, g.person().requested(), null, now, reason ) ) );
+  }
+
+  private Grant waitingFor( Settings s, String gid, String person, long now ) throws Invalid {
+    Grant g = s.grants().get( gid );
+    if ( g == null || !g.forPerson() || !g.identity().equals( person ) ) {
+      throw new Invalid( "There's no such request" );
+    }
+    if ( standing( g, now ) != Standing.REQUESTED ) {
+      throw new Invalid( "This request isn't waiting any more" );
+    }
+    return g;
+  }
+
+  /** The pepper, made when there is none yet and nothing depends on one; refused when one was lost. */
+  private byte[] pepperForNew( Settings s ) throws Invalid, IOException {
+    byte[] pepper = pepper();
+    if ( pepper != null ) {
+      return pepper;
+    }
+    Path pf = pepperFile.get();
+    if ( s.anyKeysOrApprovals() || Files.exists( pf ) ) {
+      // never made again by itself: keys and approvals made with the old one would stop working without anyone knowing why
+      throw new Invalid( "The API key pepper file (" + PEPPER + ") is missing or unreadable, so no key works. Restore it from a "
+        + "backup, or revoke every key and then make new ones." );
+    }
+    return createPepper( pf );
+  }
+
   // ---- changing
 
   /** Saves the grants whole. */
@@ -302,16 +564,7 @@ final class EmbedGrants {
     if ( keys.values().stream().filter( k -> k.live( now ) ).count() >= MAX_LIVE_KEYS ) {
       throw new Invalid( "A grant can have at most " + MAX_LIVE_KEYS + " keys in use. Revoke one first." );
     }
-    byte[] pepper = pepper();
-    if ( pepper == null ) {
-      Path pf = pepperFile.get();
-      if ( s.anyKeys() || Files.exists( pf ) ) {
-        // never made again by itself: keys made with the old one would stop working without anyone knowing why
-        throw new Invalid( "The API key pepper file (" + PEPPER + ") is missing or unreadable, so no key works. Restore it from a "
-          + "backup, or revoke every key and then make new ones." );
-      }
-      pepper = createPepper( pf );
-    }
+    byte[] pepper = pepperForNew( s );
     String id = HexFormat.of().formatHex( random( 6 ) );
     String secret = Base64.getUrlEncoder().withoutPadding().encodeToString( random( 32 ) );
     keys.put( id, new Key( id, Base64.getEncoder().encodeToString( hash( pepper, secret ) ), now, now + days * DAY, 0 ) );
@@ -497,11 +750,66 @@ final class EmbedGrants {
       if ( maxHours < 1 || maxHours > EmbedResource.MAX_HOURS ) {
         throw new IllegalArgumentException( "maxHours" );
       }
+      Person person;
+      String kind = g.path( "kind" ).asText( "service" );
+      if ( "service".equals( kind ) && !g.has( "person" ) ) {
+        person = null;
+      } else if ( "person".equals( kind ) ) {
+        person = person( g.path( "person" ) );
+      } else {
+        throw new IllegalArgumentException( "kind" );
+      }
       grants.put( e.getKey(), new Grant( e.getKey(), text( g, "identity" ), List.copyOf( dashboards ), List.copyOf( origins ), maxHours,
         number( g, "expires" ), List.copyOf( ips ), g.path( "createdBy" ).asText( "" ), g.path( "created" ).asLong( 0 ),
-        Collections.unmodifiableMap( keys ) ) );
+        Collections.unmodifiableMap( keys ), person ) );
     }
     return new Settings( false, Collections.unmodifiableMap( grants ) );
+  }
+
+  /** A person grant's part, strictly: an approval exactly when it is approved. */
+  private static Person person( JsonNode n ) {
+    if ( !n.isObject() ) {
+      throw new IllegalArgumentException( "person" );
+    }
+    State state = State.of( text( n, "state" ) );
+    JsonNode an = n.path( "approval" );
+    Approval approval = null;
+    if ( state == State.APPROVED ) {
+      if ( !an.isObject() ) {
+        throw new IllegalArgumentException( "approval" );
+      }
+      JsonNode sc = an.path( "scope" );
+      if ( !sc.isObject() ) {
+        throw new IllegalArgumentException( "scope" );
+      }
+      Map<String, Long> modified = new java.util.TreeMap<>();
+      JsonNode mn = an.path( "modified" );
+      if ( !mn.isObject() ) {
+        throw new IllegalArgumentException( "modified" );
+      }
+      mn.fields().forEachRemaining( m -> modified.put( m.getKey(), number( mn, m.getKey() ) ) );
+      int maxHours = sc.path( "maxHours" ).asInt( 0 );
+      if ( maxHours < 1 || maxHours > EmbedResource.MAX_HOURS ) {
+        throw new IllegalArgumentException( "maxHours" );
+      }
+      approval = new Approval( number( an, "at" ), new Scope( text( sc, "identity" ), texts( sc.path( "fileIds" ) ),
+        texts( sc.path( "origins" ) ), maxHours, number( sc, "expires" ), texts( sc.path( "ips" ) ) ),
+        Collections.unmodifiableMap( modified ), text( an, "mac" ) );
+    } else if ( !an.isMissingNode() ) {
+      throw new IllegalArgumentException( "approval" );
+    }
+    return new Person( state, number( n, "requested" ), approval, n.path( "ended" ).asLong( 0 ), n.path( "endedReason" ).asText( "" ) );
+  }
+
+  private static List<String> texts( JsonNode a ) {
+    List<String> out = new ArrayList<>();
+    for ( JsonNode x : array( a ) ) {
+      if ( !x.isTextual() || x.asText().isBlank() ) {
+        throw new IllegalArgumentException( "text" );
+      }
+      out.add( x.asText() );
+    }
+    return List.copyOf( out );
   }
 
   private static Iterable<JsonNode> array( JsonNode a ) {
@@ -539,6 +847,27 @@ final class EmbedGrants {
       ArrayNode ips = one.putArray( "ips" );
       g.ips().forEach( ips::add );
       one.put( "createdBy", g.createdBy() ).put( "created", g.created() );
+      if ( g.forPerson() ) {
+        Person p = g.person();
+        one.put( "kind", "person" );
+        ObjectNode pn = one.putObject( "person" ).put( "state", p.state().json() ).put( "requested", p.requested() );
+        if ( p.ended() > 0 ) {
+          pn.put( "ended", p.ended() ).put( "endedReason", p.endedReason() );
+        }
+        Approval a = p.approval();
+        if ( a != null ) {
+          ObjectNode an = pn.putObject( "approval" ).put( "at", a.at() );
+          Scope sc = a.scope();
+          ObjectNode sn = an.putObject( "scope" ).put( "identity", sc.identity() );
+          sc.fileIds().forEach( sn.putArray( "fileIds" )::add );
+          sc.origins().forEach( sn.putArray( "origins" )::add );
+          sn.put( "maxHours", sc.maxHours() ).put( "expires", sc.expires() );
+          sc.ips().forEach( sn.putArray( "ips" )::add );
+          ObjectNode mn = an.putObject( "modified" );
+          new java.util.TreeMap<>( a.modified() ).forEach( mn::put );
+          an.put( "mac", a.mac() );
+        }
+      }
       ObjectNode ks = one.putObject( "keys" );
       g.keys().forEach( ( kid, k ) -> {
         ObjectNode kn = ks.putObject( kid ).put( "hash", k.hash() ).put( "created", k.created() ).put( "expires", k.expires() );
