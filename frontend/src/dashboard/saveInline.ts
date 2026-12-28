@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { analysisExec } from '@studio/common/analyzer/exec';
 import { CONTEXT, olapApi } from '@studio/common/lib/api';
 import { exists, pathId, saveFile } from '@studio/common/lib/repo';

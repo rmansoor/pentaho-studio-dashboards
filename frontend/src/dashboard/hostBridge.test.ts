@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it, vi } from 'vitest';
 import { contentHeight, createBridge, fromHost, toHost } from './hostBridge';
 import type { ParamState } from './params';

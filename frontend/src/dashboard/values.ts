@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { getJson, metaApi, olapApi, pluginApi } from '@studio/common/lib/api';
 import type { ParamValue, PromptSource } from '@studio/common/lib/types';
 import { narrowedMembersMdx, sameValue, type Narrowing } from './cascade';

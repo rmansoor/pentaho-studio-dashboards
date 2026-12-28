@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 /*
  * <studio-dashboard>: a Studio dashboard in another web page (CWBA-156).
  *

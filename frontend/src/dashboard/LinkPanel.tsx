@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { ExternalLink, X } from 'lucide-react';
 import { useConsoleModal } from '@studio/common/lib/consoleModal';
 import { useCallback, useEffect, useState } from 'react';

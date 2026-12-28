@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardWidget } from '@studio/common/lib/types';
 import { MIN_REFRESH_SECONDS, refreshLabel, refreshPlan, startRefresh, type RefreshEnv, type RefreshTarget } from './refresh';

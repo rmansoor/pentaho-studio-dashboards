@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import { newSpec } from '@studio/common/analyzer/fields';
 import type { LevelMeta, MeasureMeta } from '@studio/common/lib/types';

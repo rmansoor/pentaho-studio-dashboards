@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { Button, Field, IconButton, Modal, Select, Toggle, cx, inputCls, toast } from '@studio/common/components/ui';

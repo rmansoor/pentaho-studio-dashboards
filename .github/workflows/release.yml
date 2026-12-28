@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 CrossWalk Data
+# SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary
 name: release
 
 # Cuts a release of studio-dashboards (see RELEASING.md). Run it from main (Actions > release > Run workflow).

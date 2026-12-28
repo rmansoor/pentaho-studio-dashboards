@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { widgetsTexts as t } from '../i18n/widgets';
 import { mdxString } from '@studio/common/lib/mdx';
 import type { DashboardSpec, ParamValue, PromptSource } from '@studio/common/lib/types';

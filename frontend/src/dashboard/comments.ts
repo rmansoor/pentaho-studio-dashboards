@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { createContext, useContext } from 'react';
 import { CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
 import type { ChartExtras } from '@studio/common/lib/chartExtras';

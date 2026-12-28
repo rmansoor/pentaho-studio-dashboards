@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { currentLocale } from '@studio/common/lib/i18n';
 import { mdxNumber, scenarioRefs, withScenarioRefs } from '@studio/common/lib/mdx';
 import type { AnalysisSpec, DashboardSpec, ParamValue } from '@studio/common/lib/types';

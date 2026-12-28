@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { buildersTexts as t } from '../i18n/builders';
 import type { DashboardParameter, DashboardSpec, DashboardWidget, ParamValue } from '@studio/common/lib/types';
 

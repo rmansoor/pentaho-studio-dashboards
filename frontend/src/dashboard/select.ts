@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { OlapMember, ParamValue } from '@studio/common/lib/types';
 import { sameValue } from './cascade';
 import { addPeriods, dateValue, iso, levelUnit, resolveValues } from './dates';

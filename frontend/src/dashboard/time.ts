@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { AnalysisSpec, BindingTarget, CubeMeta, DashboardSpec, DashboardWidget, KpiConfig, OlapFilter, ParamValue, ReportSpec } from '@studio/common/lib/types';
 import { currentLocale } from '@studio/common/lib/i18n';
 import { dashboardTexts as t } from '../i18n/dashboard';

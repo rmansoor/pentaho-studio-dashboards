@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { cx, inputCls } from '@studio/common/components/ui';

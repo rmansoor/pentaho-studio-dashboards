@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { ParamValue } from '@studio/common/lib/types';
 import { isMemberName } from './cascade';
 import { OPEN_DATE, dateValue, numberValue, parseRelative, relativeValue } from './dates';

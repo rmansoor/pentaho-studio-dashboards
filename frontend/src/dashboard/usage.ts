@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useEffect } from 'react';
 import { CONTEXT, getJson, send } from '@studio/common/lib/api';
 import { previewState } from './preview';

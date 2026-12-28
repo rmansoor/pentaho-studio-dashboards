@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { CONTEXT, postJson } from '@studio/common/lib/api';
 import { readJsonFile } from '@studio/common/lib/repo';
 import type { ReportSpec } from '@studio/common/lib/types';

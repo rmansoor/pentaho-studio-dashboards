@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { expect, test } from '@playwright/test';
 import { dashboardUrl, mockServer, on } from './harness';
 

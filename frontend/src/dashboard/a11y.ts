@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describeChart } from '@studio/common/analyzer/describe';
 import { CHART_TYPES } from '@studio/common/lib/chart';
 import type { PivotModel } from '@studio/common/lib/pivot';

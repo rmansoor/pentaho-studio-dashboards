@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { addMeasure, placeLevel, toLevelField, toMeasureField, type DragItem, type Zone } from '@studio/common/analyzer/fields';
 import type { AnalysisSpec } from '@studio/common/lib/types';
 import { buildersTexts as t } from '../i18n/builders';

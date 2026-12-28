@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { studioUrl } from '@studio/common/lib/route';
 import type { ParamValue, WidgetLink } from '@studio/common/lib/types';
 import type { ParamState } from './params';

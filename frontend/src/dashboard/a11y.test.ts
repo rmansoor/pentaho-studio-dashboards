@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import { buildPivot } from '@studio/common/lib/pivot';
 import type { CellSetJson, DashboardLayoutItem, MetaModel } from '@studio/common/lib/types';

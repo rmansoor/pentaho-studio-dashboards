@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import type { DashboardSpec, DashboardSpecV1 } from '@studio/common/lib/types';
 import { addWidget, duplicateWidget, migrateDashboard, newDashboard, pageOf, placedWidgets, removeWidget, setLayout } from './spec';

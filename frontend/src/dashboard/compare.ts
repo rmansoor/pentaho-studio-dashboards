@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { formatNumber, formatValue } from '@studio/common/lib/format';
 import type { PivotColumn, PivotModel, PivotRow } from '@studio/common/lib/pivot';
 import type { KpiConfig, MetaQueryResult, ReportColumn, ReportSpec } from '@studio/common/lib/types';

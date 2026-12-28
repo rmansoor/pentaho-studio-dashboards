@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { ApiError, CONTEXT, directQuery, send, type QueryTransport } from '@studio/common/lib/api';
 import type { CellSetJson, MetaQueryResult } from '@studio/common/lib/types';
 import { dashboardTexts as t } from '../i18n/dashboard';

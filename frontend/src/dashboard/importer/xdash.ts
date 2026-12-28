@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { DashboardLayoutItem, DashboardParameter, DashboardSpec, DashboardWidget, PromptControl, ReportColumn, ReportSpec } from '@studio/common/lib/types';
 import { AGGREGATION, paramColumns, parseMql, type Mql } from './mql';
 import { split, templateCells } from './layout';

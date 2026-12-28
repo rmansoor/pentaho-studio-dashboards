@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 /* Studio Dashboards. Shared Studio styles (Helix tokens, dashboard themes, report templates) come from @studio/common. */
 @import 'tailwindcss';
 @import 'react-grid-layout/css/styles.css';

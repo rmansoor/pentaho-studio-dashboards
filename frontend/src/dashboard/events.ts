@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useEffect, useRef, useState } from 'react';
 import { CONTEXT } from '@studio/common/lib/api';
 import type { DashboardSpec, DashboardWidget } from '@studio/common/lib/types';

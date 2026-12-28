@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { AnalysisSpec, CubeMeta, DashboardSpec, DashboardWidget, ReportSpec } from '@studio/common/lib/types';
 
 /** A small SteelWheelsSales cube: Sales and Quantity, Markets › Territory, Time › Years/Quarters/Months. */

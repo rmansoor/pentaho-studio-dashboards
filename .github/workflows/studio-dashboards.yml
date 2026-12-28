@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 CrossWalk Data
+# SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary
 name: studio-dashboards
 
 # Builds the studio-dashboards plugin zip (dist/studio-dashboards.zip) with the repository's own build.sh

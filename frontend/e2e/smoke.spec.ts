@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { expect, test, type Page } from '@playwright/test';
 
 const BASE = process.env.PENTAHO_URL ?? 'http://localhost:8090/pentaho';

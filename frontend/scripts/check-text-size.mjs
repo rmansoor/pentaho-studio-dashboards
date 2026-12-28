@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 /**
  * CWBA-831: no text under 12 px in the UI. Fails on Tailwind's text-[9px] … text-[11.5px] (and rem equivalents) and on
  * CSS or inline font sizes under 12 px in the given folders. Text drawn to scale (a report canvas, rulers, chart ticks,

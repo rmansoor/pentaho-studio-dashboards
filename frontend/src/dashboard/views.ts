@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { CONTEXT, send } from '@studio/common/lib/api';
 import { uid } from '@studio/common/lib/history';
 import type { DashboardSpec } from '@studio/common/lib/types';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { DashboardSpec, ParamValue } from '@studio/common/lib/types';
 import { sameValues } from './paramAdmin';
 import type { ParamState } from './params';

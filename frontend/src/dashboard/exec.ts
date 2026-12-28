@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { QueryClient } from '@tanstack/react-query';
 import { analysisExec, type LevelBinding } from '@studio/common/analyzer/exec';
 import { olapApi } from '@studio/common/lib/api';

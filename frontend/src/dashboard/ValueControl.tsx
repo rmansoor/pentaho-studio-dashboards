@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useEffect, useState } from 'react';
 import { cx, inputCls } from '@studio/common/components/ui';
 import type { DashboardWidget, ParamValue } from '@studio/common/lib/types';

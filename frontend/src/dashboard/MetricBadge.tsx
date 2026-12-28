@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { BadgeCheck } from 'lucide-react';
 import type { AnalysisSpec, ModelChartSpec } from '@studio/common/lib/types';
 import { chartMetricIds, metricIds, useMetrics, useModelMetrics, type Metric } from './metrics';

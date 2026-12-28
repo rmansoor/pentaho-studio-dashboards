@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { formatValue } from '@studio/common/lib/format';
 import type { BindingTarget, DashboardParamType, DashboardSpec, DashboardWidget, OlapFilter, OlapMember, ParamValue, ReportColumn, ReportFilter, WidgetBinding } from '@studio/common/lib/types';
 

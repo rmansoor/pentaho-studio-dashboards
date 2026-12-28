@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { levelIndex, newSpec, toLevelField, toMeasureField } from '@studio/common/analyzer/fields';
 import type { AnalysisSpec, ChartType, CubeMeta, InlineQuery, MetaModel, ModelChartSpec } from '@studio/common/lib/types';
 import { CHART_POINTS } from './modelChart';
