@@ -282,7 +282,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales"
@@ -375,12 +375,12 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  CrossJoin(Hierarchize([Time].[Years].Members), {[Measures].[Sales], [Measures].[Quantity]}) ON COLUMNS,\n  Order(Order([Markets].[Country].Members, [Markets].CurrentMember.Caption, DESC), [Measures].[Sales], DESC) ON ROWS\nFROM [SteelWheelsSales]",
-          "totalsMdx": "SELECT\n  CrossJoin(Hierarchize([Time].[Years].Members), {[Measures].[Sales], [Measures].[Quantity]}) ON COLUMNS\nFROM [SteelWheelsSales]",
+          "mdx": "SELECT\n  CrossJoin([Time].[Years].Members, {[Measures].[Sales], [Measures].[Quantity]}) ON COLUMNS,\n  Order(Order([Markets].[Country].Members, [Markets].CurrentMember.Caption, DESC), [Measures].[Sales], DESC) ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": "SELECT\n  CrossJoin([Time].[Years].Members, {[Measures].[Sales], [Measures].[Quantity]}) ON COLUMNS\nFROM [SteelWheelsSales]",
           "totals": [
             {
               "rows": "grand",
-              "mdx": "SELECT\n  CrossJoin(Hierarchize([Time].[Years].Members), {[Measures].[Sales], [Measures].[Quantity]}) ON COLUMNS,\n  {Ancestor([Markets].DefaultMember, [Markets].Levels(0))} ON ROWS\nFROM [SteelWheelsSales]"
+              "mdx": "SELECT\n  CrossJoin([Time].[Years].Members, {[Measures].[Sales], [Measures].[Quantity]}) ON COLUMNS,\n  {Ancestor([Markets].DefaultMember, [Markets].Levels(0))} ON ROWS\nFROM [SteelWheelsSales]"
             }
           ],
           "measureCaptions": {
@@ -464,7 +464,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[Quantity]} ON COLUMNS,\n  NON EMPTY Order(Hierarchize([Markets].[Territory].Members), [Measures].[Sales], BASC) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[Quantity]} ON COLUMNS,\n  NON EMPTY Order([Markets].[Territory].Members, [Measures].[Sales], BASC) ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": "SELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[Quantity]} ON COLUMNS\nFROM [SteelWheelsSales]",
           "totals": [
             {
@@ -668,16 +668,16 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  SET [__rows] AS NonEmpty(Hierarchize([Time].[Months].Members), {[Measures].[Sales]})\n  MEMBER [Measures].[__pct] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, [Measures].[Sales] / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.0%\"\n  SET [__ranked_rk] AS Order([__rows], [Measures].[Sales], BDESC)\n  MEMBER [Measures].[__rk] AS IIf(IsEmpty([Measures].[Sales]), NULL, Rank([Time].CurrentMember, [__ranked_rk])), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]), FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]) / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t1] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\n  MEMBER [Measures].[__t2] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(12))), NULL, [Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(12))), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(1))) OR ([Measures].[Sales], [Time].CurrentMember.Lag(1)) = 0, NULL, ([Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(1))) / ([Measures].[Sales], [Time].CurrentMember.Lag(1))), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t4] AS Avg(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__t5] AS Sum(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Markets].[Territory].Members), {[Measures].[Sales], [Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__t1], [Measures].[__t2], [Measures].[__t3], [Measures].[__t4], [Measures].[__t5], [Measures].[__c1], [Measures].[__c2]}) ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
-          "totalsMdx": "WITH\n  MEMBER [Measures].[__pct] AS IIf([Measures].[Sales] = 0, NULL, 1), FORMAT_STRING = \"0.0%\"\n  MEMBER [Measures].[__rk] AS NULL\n  MEMBER [Measures].[__rs] AS NULL, FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS NULL\n  MEMBER [Measures].[__t1] AS NULL\n  MEMBER [Measures].[__t2] AS NULL, FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS NULL\n  MEMBER [Measures].[__t4] AS NULL\n  MEMBER [Measures].[__t5] AS NULL\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Markets].[Territory].Members), {[Measures].[Sales], [Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__t1], [Measures].[__t2], [Measures].[__t3], [Measures].[__t4], [Measures].[__t5], [Measures].[__c1], [Measures].[__c2]}) ON COLUMNS\nFROM [SteelWheelsSales]",
+          "mdx": "WITH\n  SET [__rows] AS NonEmpty([Time].[Months].Members, {[Measures].[Sales]})\n  MEMBER [Measures].[__pct] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, [Measures].[Sales] / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.0%\"\n  SET [__ranked_rk] AS Order([__rows], [Measures].[Sales], BDESC)\n  MEMBER [Measures].[__rk] AS IIf(IsEmpty([Measures].[Sales]), NULL, Rank([Time].CurrentMember, [__ranked_rk])), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]), FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]) / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t1] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\n  MEMBER [Measures].[__t2] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(12))), NULL, [Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(12))), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(1))) OR ([Measures].[Sales], [Time].CurrentMember.Lag(1)) = 0, NULL, ([Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(1))) / ([Measures].[Sales], [Time].CurrentMember.Lag(1))), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t4] AS Avg(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__t5] AS Sum(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY CrossJoin([Markets].[Territory].Members, {[Measures].[Sales], [Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__t1], [Measures].[__t2], [Measures].[__t3], [Measures].[__t4], [Measures].[__t5], [Measures].[__c1], [Measures].[__c2]}) ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]",
+          "totalsMdx": "WITH\n  MEMBER [Measures].[__pct] AS IIf([Measures].[Sales] = 0, NULL, 1), FORMAT_STRING = \"0.0%\"\n  MEMBER [Measures].[__rk] AS NULL\n  MEMBER [Measures].[__rs] AS NULL, FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS NULL\n  MEMBER [Measures].[__t1] AS NULL\n  MEMBER [Measures].[__t2] AS NULL, FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS NULL\n  MEMBER [Measures].[__t4] AS NULL\n  MEMBER [Measures].[__t5] AS NULL\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY CrossJoin([Markets].[Territory].Members, {[Measures].[Sales], [Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__t1], [Measures].[__t2], [Measures].[__t3], [Measures].[__t4], [Measures].[__t5], [Measures].[__c1], [Measures].[__c2]}) ON COLUMNS\nFROM [SteelWheelsSales]",
           "totals": [
             {
               "rows": "grand",
-              "mdx": "WITH\n  SET [__rows] AS NonEmpty(Hierarchize([Time].[Months].Members), {[Measures].[Sales]})\n  MEMBER [Measures].[__pct] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, [Measures].[Sales] / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.0%\"\n  SET [__ranked_rk] AS Order([__rows], [Measures].[Sales], BDESC)\n  MEMBER [Measures].[__rk] AS IIf(IsEmpty([Measures].[Sales]), NULL, Rank([Time].CurrentMember, [__ranked_rk])), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]), FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]) / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t1] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\n  MEMBER [Measures].[__t2] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(12))), NULL, [Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(12))), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(1))) OR ([Measures].[Sales], [Time].CurrentMember.Lag(1)) = 0, NULL, ([Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(1))) / ([Measures].[Sales], [Time].CurrentMember.Lag(1))), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t4] AS Avg(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__t5] AS Sum(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY {CrossJoin(Hierarchize([Markets].[Territory].Members), {[Measures].[Sales], [Measures].[__pct], [Measures].[__c1], [Measures].[__c2]}), CrossJoin({Ancestor([Markets].DefaultMember, [Markets].Levels(0))}, {[Measures].[Sales], [Measures].[__pct], [Measures].[__c1], [Measures].[__c2]})} ON COLUMNS,\n  NON EMPTY {Ancestor([Time].DefaultMember, [Time].Levels(0))} ON ROWS\nFROM [SteelWheelsSales]"
+              "mdx": "WITH\n  SET [__rows] AS NonEmpty([Time].[Months].Members, {[Measures].[Sales]})\n  MEMBER [Measures].[__pct] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, [Measures].[Sales] / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.0%\"\n  SET [__ranked_rk] AS Order([__rows], [Measures].[Sales], BDESC)\n  MEMBER [Measures].[__rk] AS IIf(IsEmpty([Measures].[Sales]), NULL, Rank([Time].CurrentMember, [__ranked_rk])), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]), FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]) / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t1] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\n  MEMBER [Measures].[__t2] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(12))), NULL, [Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(12))), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(1))) OR ([Measures].[Sales], [Time].CurrentMember.Lag(1)) = 0, NULL, ([Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(1))) / ([Measures].[Sales], [Time].CurrentMember.Lag(1))), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t4] AS Avg(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__t5] AS Sum(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY {CrossJoin([Markets].[Territory].Members, {[Measures].[Sales], [Measures].[__pct], [Measures].[__c1], [Measures].[__c2]}), CrossJoin({Ancestor([Markets].DefaultMember, [Markets].Levels(0))}, {[Measures].[Sales], [Measures].[__pct], [Measures].[__c1], [Measures].[__c2]})} ON COLUMNS,\n  NON EMPTY {Ancestor([Time].DefaultMember, [Time].Levels(0))} ON ROWS\nFROM [SteelWheelsSales]"
             },
             {
               "rows": "data",
-              "mdx": "WITH\n  SET [__rows] AS NonEmpty(Hierarchize([Time].[Months].Members), {[Measures].[Sales]})\n  MEMBER [Measures].[__pct] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, [Measures].[Sales] / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.0%\"\n  SET [__ranked_rk] AS Order([__rows], [Measures].[Sales], BDESC)\n  MEMBER [Measures].[__rk] AS IIf(IsEmpty([Measures].[Sales]), NULL, Rank([Time].CurrentMember, [__ranked_rk])), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]), FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]) / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t1] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\n  MEMBER [Measures].[__t2] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(12))), NULL, [Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(12))), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(1))) OR ([Measures].[Sales], [Time].CurrentMember.Lag(1)) = 0, NULL, ([Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(1))) / ([Measures].[Sales], [Time].CurrentMember.Lag(1))), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t4] AS Avg(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__t5] AS Sum(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY CrossJoin({Ancestor([Markets].DefaultMember, [Markets].Levels(0))}, {[Measures].[Sales], [Measures].[__pct], [Measures].[__t1], [Measures].[__t2], [Measures].[__t3], [Measures].[__t4], [Measures].[__t5], [Measures].[__c1], [Measures].[__c2]}) ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]"
+              "mdx": "WITH\n  SET [__rows] AS NonEmpty([Time].[Months].Members, {[Measures].[Sales]})\n  MEMBER [Measures].[__pct] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, [Measures].[Sales] / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.0%\"\n  SET [__ranked_rk] AS Order([__rows], [Measures].[Sales], BDESC)\n  MEMBER [Measures].[__rk] AS IIf(IsEmpty([Measures].[Sales]), NULL, Rank([Time].CurrentMember, [__ranked_rk])), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]), FORMAT_STRING = \"€#,##0.00\"\n  MEMBER [Measures].[__prs] AS IIf(Sum([__rows], [Measures].[Sales]) = 0, NULL, Sum(Head([__rows], Rank([Time].CurrentMember, [__rows])), [Measures].[Sales]) / Sum([__rows], [Measures].[Sales])), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t1] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\n  MEMBER [Measures].[__t2] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(12))), NULL, [Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(12))), FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__t3] AS IIf(IsEmpty(([Measures].[Sales], [Time].CurrentMember.Lag(1))) OR ([Measures].[Sales], [Time].CurrentMember.Lag(1)) = 0, NULL, ([Measures].[Sales] - ([Measures].[Sales], [Time].CurrentMember.Lag(1))) / ([Measures].[Sales], [Time].CurrentMember.Lag(1))), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__t4] AS Avg(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__t5] AS Sum(LastPeriods(3, [Time].CurrentMember.PrevMember), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] / [Measures].[Quantity], FORMAT_STRING = \"$#,##0\"\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 + (-2.5) / 100)\nSELECT\n  NON EMPTY CrossJoin({Ancestor([Markets].DefaultMember, [Markets].Levels(0))}, {[Measures].[Sales], [Measures].[__pct], [Measures].[__t1], [Measures].[__t2], [Measures].[__t3], [Measures].[__t4], [Measures].[__t5], [Measures].[__c1], [Measures].[__c2]}) ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]"
             }
           ],
           "measureCaptions": {
@@ -786,7 +786,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  MEMBER [Measures].[__pct] AS IIf([Measures].[Sales] = 0, NULL, 1), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__rk] AS 1, FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS [Measures].[Sales]\n  MEMBER [Measures].[__prs] AS 1, FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__rk2] AS 1, FORMAT_STRING = \"#,##0\"\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Time].[Years].Members), {[Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__rk2]}) ON COLUMNS\nFROM [SteelWheelsSales]",
+          "mdx": "WITH\n  MEMBER [Measures].[__pct] AS IIf([Measures].[Sales] = 0, NULL, 1), FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__rk] AS 1, FORMAT_STRING = \"#,##0\"\n  MEMBER [Measures].[__rs] AS [Measures].[Sales]\n  MEMBER [Measures].[__prs] AS 1, FORMAT_STRING = \"0.00%\"\n  MEMBER [Measures].[__rk2] AS 1, FORMAT_STRING = \"#,##0\"\nSELECT\n  NON EMPTY CrossJoin([Time].[Years].Members, {[Measures].[__pct], [Measures].[__rk], [Measures].[__rs], [Measures].[__prs], [Measures].[__rk2]}) ON COLUMNS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[__pct]": "Share",
@@ -1384,7 +1384,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  MEMBER [Markets].[__f1] AS Aggregate(CrossJoin(Filter(Intersect([Markets].[Country].Members, Descendants(/*@p:p1*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), InStr([Markets].CurrentMember.Caption, \"Fr\") > 0), Intersect([Ship Time].[Months].Members, Descendants({[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}, [Ship Time].[Months])))), SOLVE_ORDER = -12\n  SET [__s1] AS TopCount(Filter([Product].[Vendor].Members, NOT (Ancestor([Product].CurrentMember, [Product].[Line]).Caption = \"Trains\")), 3, ([Markets].[__f1], [Measures].[Quantity]))\nSELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE CrossJoin(CrossJoin({Filter(Intersect([Markets].[Country].Members, Descendants(/*@p:p1*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), InStr([Markets].CurrentMember.Caption, \"Fr\") > 0)}, {[__s1]}), {{[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}})",
+          "mdx": "WITH\n  MEMBER [Markets].[__f1] AS Aggregate(CrossJoin(Filter(Intersect([Markets].[Country].Members, Descendants(/*@p:p1*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), InStr([Markets].CurrentMember.Caption, \"Fr\") > 0), Intersect([Ship Time].[Months].Members, Descendants({[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}, [Ship Time].[Months])))), SOLVE_ORDER = -12\n  SET [__s1] AS TopCount(Filter([Product].[Vendor].Members, NOT (Ancestor([Product].CurrentMember, [Product].[Line]).Caption = \"Trains\")), 3, ([Markets].[__f1], [Measures].[Quantity]))\nSELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]\nWHERE CrossJoin(CrossJoin({Filter(Intersect([Markets].[Country].Members, Descendants(/*@p:p1*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), InStr([Markets].CurrentMember.Caption, \"Fr\") > 0)}, {[__s1]}), {{[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}})",
           "totalsMdx": "WITH\n  MEMBER [Markets].[__f1] AS Aggregate(CrossJoin(Filter(Intersect([Markets].[Country].Members, Descendants(/*@p:p1*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), InStr([Markets].CurrentMember.Caption, \"Fr\") > 0), Intersect([Ship Time].[Months].Members, Descendants({[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}, [Ship Time].[Months])))), SOLVE_ORDER = -12\n  SET [__s1] AS TopCount(Filter([Product].[Vendor].Members, NOT (Ancestor([Product].CurrentMember, [Product].[Line]).Caption = \"Trains\")), 3, ([Markets].[__f1], [Measures].[Quantity]))\nSELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS\nFROM [SteelWheelsSales]\nWHERE CrossJoin(CrossJoin({Filter(Intersect([Markets].[Country].Members, Descendants(/*@p:p1*/{[Markets].[NA]}/*@/p*/, [Markets].[Country])), InStr([Markets].CurrentMember.Caption, \"Fr\") > 0)}, {[__s1]}), {{[Ship Time].[2005].[Jan].Lag(2) : [Ship Time].[2005].[Jan]}})",
           "totals": [
             {
@@ -1520,7 +1520,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE {Filter([Markets].[Territory].Members, [Markets].CurrentMember.Caption = \"EMEA\")}",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]\nWHERE {Filter([Markets].[Territory].Members, [Markets].CurrentMember.Caption = \"EMEA\")}",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales"
@@ -1709,7 +1709,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE CrossJoin({Intersect(Filter([Markets].[Territory].Members, InStr([Markets].CurrentMember.Caption, \"A\") > 0), /*@p:territory*/{[Markets].[NA], [Markets].[EMEA]}/*@/p*/)}, {Except([Product].[Line].Members, /*@p:lin*/{[Product].[Trains]}/*@/p*/)})",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]\nWHERE CrossJoin({Intersect(Filter([Markets].[Territory].Members, InStr([Markets].CurrentMember.Caption, \"A\") > 0), /*@p:territory*/{[Markets].[NA], [Markets].[EMEA]}/*@/p*/)}, {Except([Product].[Line].Members, /*@p:lin*/{[Product].[Trains]}/*@/p*/)})",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales"
@@ -1853,7 +1853,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE {/*@p:t*/Filter([Markets].[Territory].Members, [Markets].CurrentMember.Caption = \"North \"\"America\"\"\" OR [Markets].CurrentMember.Caption = \"EMEA\")/*@/p*/}",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]\nWHERE {/*@p:t*/Filter([Markets].[Territory].Members, [Markets].CurrentMember.Caption = \"North \"\"America\"\"\" OR [Markets].CurrentMember.Caption = \"EMEA\")/*@/p*/}",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales"
@@ -1974,7 +1974,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Markets].[Territory].Members, Descendants(/*@p:t*/{[Markets].[Territory].Members}/*@/p*/, [Markets].[Territory]))), {[Measures].[Sales]}) ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "SELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Markets].[Territory].Members, Descendants(/*@p:t*/{[Markets].[Territory].Members}/*@/p*/, [Markets].[Territory]))), {[Measures].[Sales]}) ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales"
@@ -2140,7 +2140,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] * (1 + /*@p:price_change*/7.5/*@/p*/ / 100)\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 - /*@p:churn*/0/*@/p*/ / 100) + /*@p:price_change*/7.5/*@/p*/ + (-3)\nSELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[__c1], [Measures].[__c2]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "WITH\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] * (1 + /*@p:price_change*/7.5/*@/p*/ / 100)\n  MEMBER [Measures].[__c2] AS [Measures].[Sales] * (1 - /*@p:churn*/0/*@/p*/ / 100) + /*@p:price_change*/7.5/*@/p*/ + (-3)\nSELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[__c1], [Measures].[__c2]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales",
@@ -2261,7 +2261,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] * /*@p:big*/1234.5678/*@/p*/\nSELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[__c1]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "WITH\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] * /*@p:big*/1234.5678/*@/p*/\nSELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[__c1]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales",
@@ -2383,7 +2383,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  MEMBER [Measures].[__m1] AS Aggregate(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] * 2\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Markets].[Territory].Members), {[Measures].[__m1], [Measures].[Customers], [Measures].[Price], [Measures].[__c1]}) ON COLUMNS,\n  NON EMPTY Hierarchize(Intersect([Time].[Months].Members, Descendants(/*@p:period*/{[Time].[Months].Members}/*@/p*/, [Time].[Months]))) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "WITH\n  MEMBER [Measures].[__m1] AS Aggregate(Intersect(Descendants([Time].CurrentMember, [Time].[Months]), /*@p:period*/{[Time].[Months].Members}/*@/p*/), [Measures].[Sales])\n  MEMBER [Measures].[__c1] AS [Measures].[Sales] * 2\nSELECT\n  NON EMPTY CrossJoin([Markets].[Territory].Members, {[Measures].[__m1], [Measures].[Customers], [Measures].[Price], [Measures].[__c1]}) ON COLUMNS,\n  NON EMPTY Hierarchize(Intersect([Time].[Months].Members, Descendants(/*@p:period*/{[Time].[Months].Members}/*@/p*/, [Time].[Months]))) ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[__m1]": "Sales",
@@ -2759,7 +2759,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Markets].[Territory].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE {/*@p:period*/{[Time].[Months].Members}/*@/p*/}",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY [Markets].[Territory].Members ON ROWS\nFROM [SteelWheelsSales]\nWHERE {/*@p:period*/{[Time].[Months].Members}/*@/p*/}",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales"
@@ -2994,7 +2994,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales"
@@ -3089,7 +3089,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales"
@@ -3264,7 +3264,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  MEMBER [Measures].[__kpi_cmp] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\nSELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[__kpi_cmp]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]\nWHERE {Filter([Markets].[Territory].Members, NOT ([Markets].CurrentMember.Caption = \"APAC\"))}",
+          "mdx": "WITH\n  MEMBER [Measures].[__kpi_cmp] AS ([Measures].[Sales], [Time].CurrentMember.Lag(1))\nSELECT\n  NON EMPTY {[Measures].[Sales], [Measures].[__kpi_cmp]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]\nWHERE {Filter([Markets].[Territory].Members, NOT ([Markets].CurrentMember.Caption = \"APAC\"))}",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales",
@@ -3348,7 +3348,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  MEMBER [Measures].[__kpi_cmp] AS ([Measures].[Quantity], [Time].CurrentMember.Lag(4))\nSELECT\n  NON EMPTY {[Measures].[Quantity], [Measures].[__kpi_cmp]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Quarters].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "WITH\n  MEMBER [Measures].[__kpi_cmp] AS ([Measures].[Quantity], [Time].CurrentMember.Lag(4))\nSELECT\n  NON EMPTY {[Measures].[Quantity], [Measures].[__kpi_cmp]} ON COLUMNS,\n  NON EMPTY [Time].[Quarters].Members ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Quantity]": "Quantity",
@@ -4243,7 +4243,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Sales]": "Sales"
@@ -4254,7 +4254,7 @@
         },
         "w2": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Quantity]} ON COLUMNS,\n  NON EMPTY Hierarchize([Markets].[Territory].Members) ON ROWS\nFROM [SteelWheelsSales]",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Quantity]} ON COLUMNS,\n  NON EMPTY [Markets].[Territory].Members ON ROWS\nFROM [SteelWheelsSales]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Quantity]": "Quantity"
@@ -5496,7 +5496,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY Hierarchize([Markets].[Country].Members) ON ROWS\nFROM [Lab]\nWHERE {Filter(Intersect([Time].[Months].Members, Descendants(/*@p:y*/{[Time].[2003]}/*@/p*/, [Time].[Months])), [Time].CurrentMember.Caption = \"1\")}",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY [Markets].[Country].Members ON ROWS\nFROM [Lab]\nWHERE {Filter(Intersect([Time].[Months].Members, Descendants(/*@p:y*/{[Time].[2003]}/*@/p*/, [Time].[Months])), [Time].CurrentMember.Caption = \"1\")}",
           "totalsMdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE {Filter(Intersect([Time].[Months].Members, Descendants(/*@p:y*/{[Time].[2003]}/*@/p*/, [Time].[Months])), [Time].CurrentMember.Caption = \"1\")}",
           "totals": [
             {
@@ -5657,12 +5657,12 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\n  SET [__rows] AS NonEmpty(Hierarchize([Markets].[Country].Members), {[Measures].[Amount]})\n  SET [__ranked_r] AS Order([__rows], ([Product].[__f1], [Measures].[Amount]), BDESC)\n  MEMBER [Measures].[__r] AS IIf(IsEmpty([Measures].[Amount]), NULL, Rank([Markets].CurrentMember, [__ranked_r])), FORMAT_STRING = \"#,##0\"\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount], [Measures].[__r]}) ON COLUMNS,\n  NON EMPTY Order(Hierarchize([Markets].[Country].Members), ([Product].[__f1], [Measures].[Amount]), BDESC) ON ROWS\nFROM [Lab]",
+          "mdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\n  SET [__rows] AS NonEmpty([Markets].[Country].Members, {[Measures].[Amount]})\n  SET [__ranked_r] AS Order([__rows], ([Product].[__f1], [Measures].[Amount]), BDESC)\n  MEMBER [Measures].[__r] AS IIf(IsEmpty([Measures].[Amount]), NULL, Rank([Markets].CurrentMember, [__ranked_r])), FORMAT_STRING = \"#,##0\"\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount], [Measures].[__r]}) ON COLUMNS,\n  NON EMPTY Order([Markets].[Country].Members, ([Product].[__f1], [Measures].[Amount]), BDESC) ON ROWS\nFROM [Lab]",
           "totalsMdx": "WITH\n  MEMBER [Measures].[__r] AS NULL\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount], [Measures].[__r]}) ON COLUMNS\nFROM [Lab]",
           "totals": [
             {
               "rows": "grand",
-              "mdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\n  SET [__rows] AS NonEmpty(Hierarchize([Markets].[Country].Members), {[Measures].[Amount]})\n  SET [__ranked_r] AS Order([__rows], ([Product].[__f1], [Measures].[Amount]), BDESC)\n  MEMBER [Measures].[__r] AS IIf(IsEmpty([Measures].[Amount]), NULL, Rank([Markets].CurrentMember, [__ranked_r])), FORMAT_STRING = \"#,##0\"\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount]}) ON COLUMNS,\n  NON EMPTY {Ancestor([Markets].DefaultMember, [Markets].Levels(0))} ON ROWS\nFROM [Lab]"
+              "mdx": "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years])), {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\n  SET [__rows] AS NonEmpty([Markets].[Country].Members, {[Measures].[Amount]})\n  SET [__ranked_r] AS Order([__rows], ([Product].[__f1], [Measures].[Amount]), BDESC)\n  MEMBER [Measures].[__r] AS IIf(IsEmpty([Measures].[Amount]), NULL, Rank([Markets].CurrentMember, [__ranked_r])), FORMAT_STRING = \"#,##0\"\nSELECT\n  NON EMPTY CrossJoin(Hierarchize(Intersect([Time].[Years].Members, Descendants(/*@p:y*/{[Time].[2004]}/*@/p*/, [Time].[Years]))), {[Measures].[Amount]}) ON COLUMNS,\n  NON EMPTY {Ancestor([Markets].DefaultMember, [Markets].Levels(0))} ON ROWS\nFROM [Lab]"
             }
           ],
           "measureCaptions": {
@@ -6210,7 +6210,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  MEMBER [Calendar].[__f1] AS Aggregate([Calendar].[Year].Members), SOLVE_ORDER = -12\n  SET [__s1] AS TopCount([Markets].[Country].Members, 1, ([Calendar].[__f1], [Measures].[Amount]))\nSELECT\n  NON EMPTY CrossJoin(Hierarchize([Calendar].[Year].Members), {[Measures].[Amount]}) ON COLUMNS,\n  NON EMPTY Hierarchize([__s1]) ON ROWS\nFROM [Calendar lab]",
+          "mdx": "WITH\n  MEMBER [Calendar].[__f1] AS Aggregate([Calendar].[Year].Members), SOLVE_ORDER = -12\n  SET [__s1] AS TopCount([Markets].[Country].Members, 1, ([Calendar].[__f1], [Measures].[Amount]))\nSELECT\n  NON EMPTY CrossJoin([Calendar].[Year].Members, {[Measures].[Amount]}) ON COLUMNS,\n  NON EMPTY Hierarchize([__s1]) ON ROWS\nFROM [Calendar lab]",
           "totalsMdx": null,
           "measureCaptions": {
             "[Measures].[Amount]": "Amount"
@@ -6302,12 +6302,12 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY Hierarchize([Calendar].[Year].Members) ON ROWS\nFROM [Calendar lab]",
+          "mdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY [Calendar].[Year].Members ON ROWS\nFROM [Calendar lab]",
           "totalsMdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS\nFROM [Calendar lab]\nWHERE {[Calendar].[Year].Members}",
           "totals": [
             {
               "rows": "grand",
-              "mdx": "WITH\n  SET [__r0] AS Hierarchize([Calendar].[Year].Members)\n  MEMBER [Calendar].[__rt] AS Aggregate([__r0]), SOLVE_ORDER = -10\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY {[Calendar].[__rt]} ON ROWS\nFROM [Calendar lab]"
+              "mdx": "WITH\n  SET [__r0] AS [Calendar].[Year].Members\n  MEMBER [Calendar].[__rt] AS Aggregate([__r0]), SOLVE_ORDER = -10\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY {[Calendar].[__rt]} ON ROWS\nFROM [Calendar lab]"
             }
           ],
           "measureCaptions": {
@@ -6917,7 +6917,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  SET [__s1] AS TopCount([Markets].[Country].Members, 3, [Measures].[Amount])\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY Hierarchize([Product].[Line].Members) ON ROWS\nFROM [Yearly lab]\nWHERE {[__s1]}",
+          "mdx": "WITH\n  SET [__s1] AS TopCount([Markets].[Country].Members, 3, [Measures].[Amount])\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY [Product].[Line].Members ON ROWS\nFROM [Yearly lab]\nWHERE {[__s1]}",
           "totalsMdx": "WITH\n  SET [__s1] AS TopCount([Markets].[Country].Members, 3, [Measures].[Amount])\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS\nFROM [Yearly lab]\nWHERE {[__s1]}",
           "totals": [
             {
@@ -7024,7 +7024,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  SET [__s1] AS Filter([Markets].[Country].Members, [Measures].[Amount] > 100)\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY Hierarchize([Product].[Line].Members) ON ROWS\nFROM [Yearly lab]\nWHERE {[__s1]}",
+          "mdx": "WITH\n  SET [__s1] AS Filter([Markets].[Country].Members, [Measures].[Amount] > 100)\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY [Product].[Line].Members ON ROWS\nFROM [Yearly lab]\nWHERE {[__s1]}",
           "totalsMdx": "WITH\n  SET [__s1] AS Filter([Markets].[Country].Members, [Measures].[Amount] > 100)\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS\nFROM [Yearly lab]\nWHERE {[__s1]}",
           "totals": [
             {
@@ -7378,7 +7378,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  SET [__sorted] AS Order(NonEmpty(Hierarchize([Markets].[Country].Members), {[Measures].[Amount]}), [Measures].[Amount], BDESC)\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY [__sorted] ON ROWS\nFROM [Yearly lab]\nWHERE {/*@p:y*/{[Calendar].[2003], [Calendar].[2004]}/*@/p*/}",
+          "mdx": "WITH\n  SET [__sorted] AS Order(NonEmpty([Markets].[Country].Members, {[Measures].[Amount]}), [Measures].[Amount], BDESC)\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY [__sorted] ON ROWS\nFROM [Yearly lab]\nWHERE {/*@p:y*/{[Calendar].[2003], [Calendar].[2004]}/*@/p*/}",
           "totalsMdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS\nFROM [Yearly lab]\nWHERE {/*@p:y*/{[Calendar].[2003], [Calendar].[2004]}/*@/p*/}",
           "totals": [
             {
@@ -7536,7 +7536,7 @@
       "expected": {
         "w1": {
           "build": 1,
-          "mdx": "WITH\n  SET [__sorted] AS Order(NonEmpty(CrossJoin(Hierarchize([Markets].[Territory].Members), Hierarchize([Product].[Line].Members)), {[Measures].[Amount]}), [Measures].[Amount], DESC)\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY [__sorted] ON ROWS\nFROM [Yearly lab]\nWHERE {/*@p:y*/{[Calendar].[2003], [Calendar].[2004]}/*@/p*/}",
+          "mdx": "WITH\n  SET [__sorted] AS Order(NonEmpty(CrossJoin([Markets].[Territory].Members, [Product].[Line].Members), {[Measures].[Amount]}), [Measures].[Amount], DESC)\nSELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS,\n  NON EMPTY [__sorted] ON ROWS\nFROM [Yearly lab]\nWHERE {/*@p:y*/{[Calendar].[2003], [Calendar].[2004]}/*@/p*/}",
           "totalsMdx": "SELECT\n  NON EMPTY {[Measures].[Amount]} ON COLUMNS\nFROM [Yearly lab]\nWHERE {/*@p:y*/{[Calendar].[2003], [Calendar].[2004]}/*@/p*/}",
           "totals": [
             {

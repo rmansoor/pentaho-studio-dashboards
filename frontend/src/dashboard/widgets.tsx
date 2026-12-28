@@ -5,6 +5,7 @@ import { AnalysisView } from '@studio/common/analyzer/AnalysisView';
 import { depthLookup, useAnalysisResult, useCubeMeta } from '@studio/common/analyzer/useAnalysis';
 import { buildMdx } from '@studio/common/lib/mdx';
 import { ErrorBox, Menu, PointMenu, Spinner, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
+import { TooManyValues, isTooManyValues } from '@studio/common/components/TooManyValues';
 import { olapApi } from '@studio/common/lib/api';
 import { NoQuickSettings, readWidgetFile } from './prptReports';
 import type { AnalysisSpec, CondFormat, DashboardSpec, DashboardWidget, KpiConfig, MetaQueryResult, ParamValue, ReportSpec } from '@studio/common/lib/types';
@@ -295,6 +296,8 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
   if (!hasData(widget)) return <Centered>{t('widget.chooseAnalysis')}</Centered>;
   if (widget.query && meta.error && isNoAccess(meta.error)) return <Centered>{noAccessText(meta.error)}</Centered>;
   if (file.error || meta.error) return <ErrorBox error={file.error ?? meta.error} />;
+  // the view asks for more than the server computes (CWBA-1227): say so and name the analysis's fields
+  if (!res.buildError && isTooManyValues(res.queryError)) return <TooManyValues size={res.queryError.size} rows={shown?.rows} columns={shown?.columns} />;
   if (res.buildError || res.queryError) return <ErrorBox error={res.buildError ?? res.queryError} />;
   if (!res.model || !file.data) return <Centered><Spinner label={t('loading')} /></Centered>;
   // the comparison window beside the period's numbers (CWBA-147): periods on the rows are matched by position

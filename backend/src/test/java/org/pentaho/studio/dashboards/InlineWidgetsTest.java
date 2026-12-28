@@ -89,7 +89,7 @@ class InlineWidgetsTest {
   static final LocalDate TODAY = LocalDate.of( 2005, 5, 17 );
   static final String EMPTY_DASH = "{\"version\":2,\"kind\":\"dashboard\",\"parameters\":[],\"widgets\":[]}";
   /** What the server builds for {@link BuilderChartTest#SPEC}: one slicer filter that is a parameter. */
-  static final String BUILT = "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY Hierarchize([Time].[Months].Members) ON ROWS\nFROM [SteelWheelsSales]"
+  static final String BUILT = "SELECT\n  NON EMPTY {[Measures].[Sales]} ON COLUMNS,\n  NON EMPTY [Time].[Months].Members ON ROWS\nFROM [SteelWheelsSales]"
     + "\nWHERE {/*@p:p-t*/{[Markets].[Territory].Members}/*@/p*/}";
 
   @Test
