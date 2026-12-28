@@ -200,8 +200,8 @@ jobs:
           EOF
 
       # CWBA-569: the plugin as a Helix plugin package (.hpk) for the Plugin Manager, next to the zip, with a CycloneDX bill
-      # of materials of what it ships. Kept with the build's files; nothing is published. Unsigned until the signing key
-      # service is set up (sign-hpk, decision A5): a server installs it only with allow-unsigned.
+      # of materials of what it ships. Kept with the build's files, unsigned; the snapshot job signs it on a push to main and publishes it
+      # (decision A5).
       - name: Plugin package contents
         id: hpk-parts
         run: |
@@ -221,12 +221,25 @@ jobs:
           output-file: ${{ runner.temp }}/bom.json
           upload-artifact: false
           dependency-snapshot: false
+      # The package version: a development build (VERSION X.Y.Z-SNAPSHOT) is packaged as X.Y.Z-ci.<run number>, a semver
+      # pre-release that grows with every build, so the Plugin Manager sees each snapshot as an upgrade; a release keeps
+      # its version.
+      - name: Package version
+        id: pkgver
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RUN: ${{ github.run_number }}
+        run: |
+          case "$VERSION" in
+            *-SNAPSHOT) echo "version=${VERSION%-SNAPSHOT}-ci.$RUN" >> "$GITHUB_OUTPUT" ;;
+            *) echo "version=$VERSION" >> "$GITHUB_OUTPUT" ;;
+          esac
       - name: Plugin package (.hpk)
         id: hpk
         uses: rmansoor/helix-plugin-core/.github/actions/build-hpk@009872db0b126a567a789e9b86fa83f09667df39
         with:
           manifest: ${{ runner.temp }}/helix-plugin.json
-          version: ${{ steps.version.outputs.version }}
+          version: ${{ steps.pkgver.outputs.version }}
           server: ${{ steps.hpk-parts.outputs.server }}
           sbom: ${{ runner.temp }}/bom.json
           out: pentaho-studio-dashboards/dist/out
@@ -237,13 +250,15 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  # Each push to main replaces the rolling "snapshot" pre-release with this build.
+  # Each push to main replaces the rolling "snapshot" pre-release with this build, and signs the plugin package and
+  # publishes it on the pre-release "studio-dashboards-snapshot".
   snapshot:
     if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write  # signs the plugin package with the key in AWS KMS
     concurrency:
       group: studio-dashboards-snapshot
       cancel-in-progress: true
@@ -266,3 +281,82 @@ jobs:
             sleep 10
           done
           exit 1
+      # A push to main signs the package with the production key in AWS KMS (decision A5; the same role and
+      # variables as helix-connectors' releases: AWS_SIGNING_ROLE_ARN, AWS_SIGNING_KEY, AWS_REGION; the role trusts only
+      # pushes to main), checks the signature against the trusted public key (.github/signing/helix-plugin-signing.pub)
+      # and replaces the package on the pre-release "studio-dashboards-snapshot", so a server's Plugin Manager can install it.
+      # Pull requests and by-hand builds skip this and keep the unsigned package as before.
+      - name: Signing set up?
+        id: signing
+        env:
+          ROLE: ${{ vars.AWS_SIGNING_ROLE_ARN }}
+          KEY: ${{ vars.AWS_SIGNING_KEY }}
+          REGION: ${{ vars.AWS_REGION }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          HPK=$(ls out/*.hpk 2>/dev/null | head -1 || true)
+          if [ "$EVENT" != push ] || [ "$REF" != refs/heads/main ]; then
+            echo "sign=false" >> "$GITHUB_OUTPUT"; echo "Only a push to main signs and publishes the package"; exit 0
+          fi
+          if [ -z "$ROLE" ] || [ -z "$KEY" ] || [ -z "$REGION" ]; then
+            echo "sign=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signing isn't set up (AWS_SIGNING_ROLE_ARN, AWS_SIGNING_KEY, AWS_REGION): the package is not published"
+            exit 0
+          fi
+          if [ -z "${HPK:-}" ] || [ ! -f "$HPK" ]; then
+            echo "sign=false" >> "$GITHUB_OUTPUT"; echo "::warning::No plugin package was built: nothing to sign"; exit 0
+          fi
+          echo "sign=true" >> "$GITHUB_OUTPUT"
+          echo "package=$(cd "$(dirname "$HPK")" && pwd)/$(basename "$HPK")" >> "$GITHUB_OUTPUT"
+      - name: Sign in to AWS (OIDC)
+        if: ${{ steps.signing.outputs.sign == 'true' }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_SIGNING_ROLE_ARN }}
+          role-session-name: studio-dashboards-snapshot-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Sign
+        if: ${{ steps.signing.outputs.sign == 'true' }}
+        uses: rmansoor/helix-plugin-core/.github/actions/sign-hpk@main
+        with:
+          package: ${{ steps.signing.outputs.package }}
+          key: awskms:///${{ vars.AWS_SIGNING_KEY }}
+      - name: The trusted public key
+        if: ${{ steps.signing.outputs.sign == 'true' }}
+        uses: actions/checkout@v5
+        with:
+          path: src
+          persist-credentials: false
+          sparse-checkout: .github/signing
+      - name: Check the signature
+        if: ${{ steps.signing.outputs.sign == 'true' }}
+        env:
+          HPK: ${{ steps.signing.outputs.package }}
+          TRUSTED: src/.github/signing/helix-plugin-signing.pub
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+          unzip -q "$HPK" SHA256SUMS SHA256SUMS.sig -d "$work"
+          cosign verify-blob --insecure-ignore-tlog --key "$TRUSTED" --signature "$work/SHA256SUMS.sig" "$work/SHA256SUMS"
+      - name: Publish to studio-dashboards-snapshot
+        if: ${{ steps.signing.outputs.sign == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HPK: ${{ steps.signing.outputs.package }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag=studio-dashboards-snapshot
+          name=$(basename "$HPK")
+          sums="$RUNNER_TEMP/$name.sha256"
+          ( cd "$(dirname "$HPK")" && sha256sum "$name" ) > "$sums"
+          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$SHA" \
+              --title "Studio Dashboards plugin (snapshot)" \
+              --notes "The Studio Dashboards plugin package (.hpk), signed with the Helix plugin signing key, built from main and replaced on every push. A development build, not a release. Install it from Administration > Plugins > Install or upgrade."
+          fi
+          old=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -E '^studio-dashboards-.*\.hpk(\.sha256)?$' || true)
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" "$HPK" "$sums" --clobber
+          for a in $old; do [ "$a" = "$name" ] || [ "$a" = "$name.sha256" ] || gh release delete-asset "$tag" "$a" -R "$GITHUB_REPOSITORY" -y; done

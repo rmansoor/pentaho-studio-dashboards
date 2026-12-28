@@ -84,6 +84,7 @@ jobs:
     uses: ./.github/workflows/studio-dashboards.yml
     permissions:
       contents: write
+      id-token: write  # asked for by the snapshot job's signing (only a push to main signs)
     with:
       version: ${{ needs.prepare.outputs.version }}
       common_ref: ${{ needs.prepare.outputs.common_ref }}
