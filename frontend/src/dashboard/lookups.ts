@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { ApiError, metaApi, olapApi } from '@studio/common/lib/api';
 import { mdxString } from '@studio/common/lib/mdx';
 import type { OlapMember } from '@studio/common/lib/types';

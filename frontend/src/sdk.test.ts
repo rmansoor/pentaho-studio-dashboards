@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 const SERVER = 'https://helix.example.com';

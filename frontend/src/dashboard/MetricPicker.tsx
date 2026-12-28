@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { BadgeCheck, Plus } from 'lucide-react';
 import { sortedMetrics, type Metric } from './metrics';
 import { widgetsTexts as t } from '../i18n/widgets';

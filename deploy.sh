@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 CrossWalk Data
+# SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary
 # Copies dist/studio-dashboards into a Pentaho Server's system folder.
 # Static web changes are picked up live (WEB_ONLY=1); plugin.xml / spring / jar changes need a server restart.
 set -euo pipefail

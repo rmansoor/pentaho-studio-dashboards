@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 /**
  * Dashboard Designer's 13 page templates (templates/xul/*.xul in pentaho-platform-plugin-dashboards), as nested
  * boxes: H(...) lays its children out side by side, V(...) on top of each other, a number is Panel_<n>.

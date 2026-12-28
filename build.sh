@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 CrossWalk Data
+# SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary
 # Builds the backend jar + web app and assembles dist/studio-dashboards (+ zip).
 # Needs pentaho-studio-common next to this repo: its jar installed (cd java && mvn install) and its
 # web package checked out (linked as @studio/common).

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { ChartExtras } from '@studio/common/lib/chartExtras';
 import type { DashboardSpec, DashboardWidget } from '@studio/common/lib/types';
 import type { ParamState } from './params';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { Button, Modal, inputCls } from '@studio/common/components/ui';
 import type { DashboardWidget } from '@studio/common/lib/types';
 import { dashboardTexts as t } from '../i18n/dashboard';

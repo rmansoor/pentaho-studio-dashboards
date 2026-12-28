@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { texts } from '@studio/common/lib/i18n';
 import { builders as de } from './de/builders';
 import { builders as es } from './es/builders';

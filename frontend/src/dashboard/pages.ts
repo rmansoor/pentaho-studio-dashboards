@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { uid } from '@studio/common/lib/history';
 import type { DashboardContainer, DashboardLayoutItem, DashboardPage, DashboardSpec, DashboardWidget } from '@studio/common/lib/types';
 import { dashboardTexts as t } from '../i18n/dashboard';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import { contrast, fontStack, isBuiltInTheme, resolveTheme, themeId, themeStyle, type BrandTheme } from './themes';
 

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import type { MetaModel } from '@studio/common/lib/types';
 import { FIELD_MIME, modelShape, readDragged, startFromField, suggestViews } from './fieldStart';

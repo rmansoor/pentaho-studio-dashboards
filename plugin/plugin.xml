@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 CrossWalk Data
+     SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary -->
 <!--
   Studio Dashboards - grid dashboards of Studio analyses, reports, KPIs, filters and other Pentaho content.
   Classic platform plugin (no OSGi): static web app + JAX-RS resources + the .xboard content type.

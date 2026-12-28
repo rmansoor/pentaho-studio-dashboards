@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { InlineQuery } from '@studio/common/lib/types';
 
 const strings = (o: Record<string, unknown>, ...keys: string[]) => keys.every((k) => typeof o[k] === 'string' && (o[k] as string).length > 0);

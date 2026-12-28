@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import type { CellSetJson } from '@studio/common/lib/types';
 import { columnsAddUp, fmt, insightFacts, numbersOutside, pct, phrase, tableFromCellSet, type InsightTable } from './insights';

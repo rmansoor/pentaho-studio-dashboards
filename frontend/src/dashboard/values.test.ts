@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PromptSource } from '@studio/common/lib/types';
 

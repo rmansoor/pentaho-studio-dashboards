@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Filter, Group, Play, Plus, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';

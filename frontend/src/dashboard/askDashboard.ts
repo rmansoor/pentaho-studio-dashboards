@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { depthLookup } from '@studio/common/analyzer/useAnalysis';
 import { buildMdx } from '@studio/common/lib/mdx';
 import type { AnalysisSpec, CellSetJson, CubeMeta, DashboardSpec, DashboardWidget, OlapFilter, OlapMember } from '@studio/common/lib/types';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { expect, it } from 'vitest';
 import { detailsQuery } from '@studio/common/lib/details';
 import type { AnalysisSpec, CellSetJson, CubeMeta, OlapMember } from '@studio/common/lib/types';

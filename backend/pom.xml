@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 CrossWalk Data
+     SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary -->
 <!--
   Studio Dashboards - server side (dashboard PDF rendering and scheduling) for the studio-dashboards
   Pentaho Server plugin. Widgets run through the plugins that own their documents (analytics-studio,

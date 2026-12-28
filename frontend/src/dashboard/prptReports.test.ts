@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NO_QUICK_SETTINGS, NoQuickSettings, forgetQuickSetting, quickReportsArePrpt, readPrptReport, readWidgetFile } from './prptReports';
 

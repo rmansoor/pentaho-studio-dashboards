@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { widgetsTexts as t } from '../i18n/widgets';
 import { formatValue } from '@studio/common/lib/format';
 import { cellMembers, detailsPlan, type DetailsPlan } from '@studio/common/lib/details';

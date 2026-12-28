@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 /* Studio Dashboards in another site (CWBA-715): the page in the host site's frame. */
 html, body { margin: 0; height: 100%; }
 body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2933; background: #fff; }

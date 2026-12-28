@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { AnalysisSpec, ChartType, LevelField, MeasureField, OlapFilter, ParamValue, TrendType } from '@studio/common/lib/types';
 import { all, attr, kid, kids, parseXml, splitLevel, text } from './xml';
 import { dashboardTexts as t } from '../../i18n/dashboard';

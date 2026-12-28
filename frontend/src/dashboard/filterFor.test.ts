@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import type { CubeMeta, MetaModel } from '@studio/common/lib/types';
 import { addFilterFor, bindToExisting, filterCandidates, paramNameFor, reachableWidgets, type WidgetSource } from './filterFor';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useEffect, useState } from 'react';
 import { Button, Modal } from '@studio/common/components/ui';
 import { FileDialog } from '@studio/common/components/FileDialog';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { Sparkles } from 'lucide-react';
 import { cx } from '@studio/common/components/ui';
 import { CHART_TYPES } from '@studio/common/lib/chart';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { analysisExec } from '@studio/common/analyzer/exec';
 import { newSpec } from '@studio/common/analyzer/fields';
 import { depthLookup } from '@studio/common/analyzer/useAnalysis';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
 import { backLink, dashboardUrl, fileTitle, go, isReport, linkLabel, linkUrl, reportValue, isAnalysis } from './links';

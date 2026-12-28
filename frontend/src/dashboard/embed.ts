@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { widgetsTexts as t } from '../i18n/widgets';
 import { useQuery } from '@tanstack/react-query';
 import { getJson, pluginApi } from '@studio/common/lib/api';

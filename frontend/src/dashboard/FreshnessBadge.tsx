@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { AlertTriangle } from 'lucide-react';
 import { cx } from '@studio/common/components/ui';
 import { freshness, useFetchedAt, useFromCache, useNow, type SourceLoad } from './freshness';

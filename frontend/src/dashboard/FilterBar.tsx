@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { X } from 'lucide-react';
 import type { DashboardSpec, DashboardWidget, ParamValue } from '@studio/common/lib/types';
 import { valueText } from './params';

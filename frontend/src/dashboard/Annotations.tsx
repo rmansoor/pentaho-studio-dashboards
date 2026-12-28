@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { Plus, Trash2 } from 'lucide-react';
 import { useId } from 'react';
 import { Button, Modal, inputCls } from '@studio/common/components/ui';

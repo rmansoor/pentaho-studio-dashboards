@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import type { DashboardWidget } from '@studio/common/lib/types';
 import { OPEN_DATE, dateValue, levelUnit, normalizeRange, rangeProblem, numberValue, olapDateFilter, paramTypeFor, periodsBetween, rangeFilter, relativeRange, relativeValue, resolveValues } from './dates';

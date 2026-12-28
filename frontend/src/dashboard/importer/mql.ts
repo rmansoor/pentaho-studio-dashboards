@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { all, kid, kids, parseXml, text } from './xml';
 
 /** A Pentaho Metadata query (MQL XML), as Dashboard Designer stores it for filters and charts (CWBA-144). */

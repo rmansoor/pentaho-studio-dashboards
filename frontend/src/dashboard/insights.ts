@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { widgetsTexts as t } from '../i18n/widgets';
 import type { AnalysisSpec, CellSetJson, CubeMeta } from '@studio/common/lib/types';
 import { levelUnit, type PeriodUnit } from './dates';

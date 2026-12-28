@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { currentLocale } from '@studio/common/lib/i18n';
 import { dashboardTexts as t } from '../i18n/dashboard';
 import { formatDatePattern } from '@studio/common/lib/mdx';

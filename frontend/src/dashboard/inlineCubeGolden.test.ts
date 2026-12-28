@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { expect, it } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import type { CubeMeta, DashboardSpec } from '@studio/common/lib/types';

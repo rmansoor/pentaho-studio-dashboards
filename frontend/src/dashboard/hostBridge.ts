@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getJson, pluginApi } from '@studio/common/lib/api';

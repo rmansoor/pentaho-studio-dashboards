@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { BindingTarget, CubeMeta, DashboardSpec, DashboardWidget, MetaModel, PromptControl, PromptSource } from '@studio/common/lib/types';
 import { addWidget } from './spec';
 import { paramTypeFor } from './dates';

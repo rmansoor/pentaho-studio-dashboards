@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { CalendarRange, X } from 'lucide-react';
 import type { ParamValue } from '@studio/common/lib/types';
 import { dateValue } from './dates';

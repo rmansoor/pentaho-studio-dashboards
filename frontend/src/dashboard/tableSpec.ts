@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { widgetsTexts as t } from '../i18n/widgets';
 import type { CondRule, MetaColumn, MetaModel, ReportColumn, ReportFilter, ReportGroup, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { opsFor } from '@studio/common/report/reportModel';
