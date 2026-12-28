@@ -11,12 +11,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -222,8 +225,44 @@ final class EmbedKeys {
     }
   }
 
+  /**
+   * At start: makes an existing key file readable and writable by the server's account only (600), and its folder
+   * 700. Only where the file system has POSIX permissions; never reads, changes or removes the keys, never follows a
+   * link, and never fails (a problem is logged).
+   */
+  void tighten() {
+    Path f = null;
+    try {
+      f = file.get();
+      if ( Files.isRegularFile( f, LinkOption.NOFOLLOW_LINKS ) ) {
+        setPosix( f, "rw-------" );
+      }
+      Path folder = f.toAbsolutePath().getParent();
+      if ( folder != null && Files.isDirectory( folder, LinkOption.NOFOLLOW_LINKS ) && Files.exists( f, LinkOption.NOFOLLOW_LINKS ) ) {
+        setPosix( folder, "rwx------" );
+      }
+    } catch ( IOException | RuntimeException e ) {
+      LOG.warn( "Studio Dashboards: the embed signing keys (" + f + ") couldn't be made owner-only: " + e.getClass().getSimpleName() );
+    }
+  }
+
+  /** Sets these permissions unless they are already so; nothing where the file system has no POSIX permissions. */
+  private static void setPosix( Path p, String perms ) throws IOException {
+    try {
+      Set<PosixFilePermission> want = PosixFilePermissions.fromString( perms );
+      if ( !want.equals( Files.getPosixFilePermissions( p, LinkOption.NOFOLLOW_LINKS ) ) ) {
+        Files.setPosixFilePermissions( p, want );
+      }
+    } catch ( UnsupportedOperationException notPosix ) {
+      // Windows: the folder's own permissions apply
+    }
+  }
+
   private static Path temp( Path f, Ring r ) throws IOException {
-    Files.createDirectories( f.getParent() );
+    if ( !Files.isDirectory( f.getParent() ) ) {
+      Files.createDirectories( f.getParent() );
+      setPosix( f.getParent(), "rwx------" );
+    }
     Path tmp = Files.createTempFile( f.getParent(), FILE, ".tmp" );
     try {
       Files.setPosixFilePermissions( tmp, PosixFilePermissions.fromString( "rw-------" ) );

@@ -40,6 +40,12 @@ public class DashboardsLifecycleListener implements IPluginLifecycleListener {
     sweep.start();
     // removes the comments of dashboards that were deleted (CWBA-162), in the background
     CommentsPlatform.startSweeps();
+    // the embed signing keys stay owner-only, also when made before this was done
+    try {
+      new EmbedKeys().tighten();
+    } catch ( RuntimeException | LinkageError e ) {
+      LOG.warn( "Studio Dashboards: couldn't check the embed signing keys' permissions: " + e.getClass().getSimpleName() );
+    }
     // CWBA-836: person grants follow changes to the person's account; first catch up on what was missed
     try {
       EmbedAccountChanges accounts = EmbedAccountChanges.server();
