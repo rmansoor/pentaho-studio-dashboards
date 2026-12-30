@@ -948,7 +948,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
           <button className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-sm font-medium" onClick={() => setSheetOpen(true)}>
             <SlidersHorizontal size={14} /> {t('sheet.filters')}
             {sheet.filter((w) => (params[w.prompt?.parameter ?? ''] ?? []).length).length > 0 && (
-              <span className="rounded-full bg-accent px-1.5 text-xs text-white">{sheet.filter((w) => (params[w.prompt?.parameter ?? ''] ?? []).length).length}</span>
+              <span className="rounded-full bg-accent px-1.5 text-xs text-accent-ink">{sheet.filter((w) => (params[w.prompt?.parameter ?? ''] ?? []).length).length}</span>
             )}
           </button>
         )}

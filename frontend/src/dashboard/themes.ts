@@ -73,6 +73,8 @@ export function themeStyle(t: BrandTheme): CSSProperties {
     if (c) style[VAR[k]] = c;
   }
   if (!t.colors.accentHover) style['--hx-accent-hover'] = `color-mix(in srgb, ${t.colors.accent} 80%, ${t.dark ? 'white' : 'black'})`;
+  // CWBA-1390: text on the accent: white or the dark ink, whichever reads better on this accent
+  if (/^#[0-9a-f]{6}$/i.test(t.colors.accent ?? '')) style['--hx-accent-ink'] = accentInk(t.colors.accent!);
   if (!t.colors.accentSoft) style['--hx-accent-soft'] = `color-mix(in srgb, ${t.colors.accent} ${t.dark ? 28 : 14}%, var(--hx-bg))`;
   if (t.font) {
     style['--font-sans'] = fontStack(t.font);
@@ -107,6 +109,11 @@ export function contrast(a: string, b: string): number {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 }
+
+/** CWBA-1390: the text colour for an accent: white, or Helix's dark ink when that contrasts more. */
+export const ACCENT_INKS = { light: '#ffffff', dark: '#0f1230' } as const;
+export const accentInk = (accent: string): string =>
+  contrast(accent, ACCENT_INKS.light) >= contrast(accent, ACCENT_INKS.dark) ? ACCENT_INKS.light : ACCENT_INKS.dark;
 
 /** Reads a chosen logo file as a data: address, refusing anything but a PNG or JPEG within the size limit. */
 export function readLogo(file: File): Promise<string> {

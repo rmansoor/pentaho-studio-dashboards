@@ -260,7 +260,7 @@ export function MentionsButton() {
         <IconButton className="relative" label={mentions.length ? t('comments.mentionsCount', { count: mentions.length }) : t('comments.mentions')}>
           <AtSign size={16} />
           {mentions.length > 0 && (
-            <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full bg-accent px-1 text-xs font-bold leading-4 text-white" data-mentions-badge>
+            <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full bg-accent px-1 text-xs font-bold leading-4 text-accent-ink" data-mentions-badge>
               {mentions.length > 99 ? '99+' : mentions.length}
             </span>
           )}

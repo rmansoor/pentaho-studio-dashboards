@@ -210,7 +210,7 @@ export function ChartBuilder({ open, onClose, initial, editing, onSave }: {
             <p className="text-xs text-ink-soft">{t('chart.connectHint')}</p>
           </aside>
         </div>
-        {createPortal(<DragOverlay>{dragging ? <div className="rounded-md bg-accent px-2 py-1 text-xs text-white shadow">{dragging}</div> : null}</DragOverlay>, document.body)}
+        {createPortal(<DragOverlay>{dragging ? <div className="rounded-md bg-accent px-2 py-1 text-xs text-accent-ink shadow">{dragging}</div> : null}</DragOverlay>, document.body)}
       </DndContext>
     </Modal>
   );

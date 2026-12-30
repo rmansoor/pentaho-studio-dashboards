@@ -406,7 +406,7 @@ export const dashboard: Shape<typeof en> = {
     colors: '颜色',
     useDefault: '使用默认值',
     default: '默认',
-    lowContrast: '此强调色上的白色文字难以阅读（低于 4.5:1）。',
+    lowContrast: '此强调色上的文字难以阅读，无论白色还是深色（低于 4.5:1）。',
     sample: '示例',
     sampleKpi: '收入',
     sampleButton: '应用',

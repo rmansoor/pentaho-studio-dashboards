@@ -392,7 +392,7 @@ function CubeAnalysisWidget({ widget, params, setParam, sourceOf, refreshKey, kp
           onSelect={onSelect}
           selecting={!!link && linked.length > 0 && sourceOf?.(link) === widget.id}
         />
-        {selected && <span className="absolute left-1 top-1 max-w-[70%] truncate rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-white" title={selected}>{selected}</span>}
+        {selected && <span className="absolute left-1 top-1 max-w-[70%] truncate rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-ink" title={selected}>{selected}</span>}
       </div>
       {totalsNote && <p role="status" className="shrink-0 px-1 pt-1 text-xs text-ink-soft">{totalsNote}</p>}
       {widget.insight?.show && res.effective && <InsightCaption widget={widget} spec={res.effective} meta={meta.data} cellSet={res.cellSet} />}
@@ -738,8 +738,8 @@ export function PromptWidget({ widget, params, setParam, refreshKey, spec }: Wid
     case 'buttons':
       return (
         <div className="flex h-full flex-wrap content-start gap-1.5 overflow-auto p-2">
-          <button className={cx('rounded-full border px-3 py-1 text-xs font-medium', !cur.length ? 'border-accent bg-accent text-white' : 'border-line hover:bg-sunken')} onClick={() => setParam(p.parameter, [])}>{t('all')}</button>
-          {list.map((v) => <button key={v.u} className={cx('rounded-full border px-3 py-1 text-xs font-medium', has(v) ? 'border-accent bg-accent text-white' : 'border-line hover:bg-sunken')} onClick={() => pick(v)}>{v.c}</button>)}
+          <button className={cx('rounded-full border px-3 py-1 text-xs font-medium', !cur.length ? 'border-accent bg-accent text-accent-ink' : 'border-line hover:bg-sunken')} onClick={() => setParam(p.parameter, [])}>{t('all')}</button>
+          {list.map((v) => <button key={v.u} className={cx('rounded-full border px-3 py-1 text-xs font-medium', has(v) ? 'border-accent bg-accent text-accent-ink' : 'border-line hover:bg-sunken')} onClick={() => pick(v)}>{v.c}</button>)}
         </div>
       );
     default: // list / radio / checkbox
