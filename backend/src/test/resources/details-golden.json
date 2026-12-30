@@ -355,7 +355,7 @@
         700
       ],
       "lookups": [],
-      "query": "SELECT {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE Intersect(Descendants([Time].[2003], [Time].[Months]), Hierarchize(Intersect([Time].[Months].Members, Descendants({[Time].[2003].[1], [Time].[2004].[1]}, [Time].[Months]))))",
+      "query": "SELECT {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE Intersect(Descendants([Time].[2003], [Time].[Months]), Hierarchize({[Time].[2003].[1], [Time].[2004].[1]}))",
       "found": []
     },
     {
@@ -439,7 +439,7 @@
       "lookups": [
         "WITH\n  MEMBER [Product].[__f1] AS Aggregate(CrossJoin({[Time].[2003].[1], [Time].[2003].[2]}, {Ancestor([Product].DefaultMember, [Product].Levels(0))})), SOLVE_ORDER = -12\n  SET [__s1] AS TopCount([Markets].[Country].Members, 1, ([Product].[__f1], [Measures].[Amount]))\nSELECT\n  {[Measures].[Amount]} ON COLUMNS,\n  {[__s1]} ON ROWS\nFROM [Lab]"
       ],
-      "query": "SELECT {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE CrossJoin(Intersect(Descendants([Time].[2003], [Time].[Months]), Hierarchize(Intersect([Time].[Months].Members, Descendants({[Time].[2003].[1], [Time].[2003].[2]}, [Time].[Months])))), {[Markets].[EMEA].[France]})",
+      "query": "SELECT {[Measures].[Amount]} ON COLUMNS\nFROM [Lab]\nWHERE CrossJoin(Intersect(Descendants([Time].[2003], [Time].[Months]), Hierarchize({[Time].[2003].[1], [Time].[2003].[2]})), {[Markets].[EMEA].[France]})",
       "found": [
         [
           [
