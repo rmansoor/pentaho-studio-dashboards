@@ -161,7 +161,9 @@ class EmbedGrantsTest {
     String gid = grant();
     String key = key( gid );
     String file = Files.readString( dir.resolve( EmbedGrants.FILE ), StandardCharsets.UTF_8 );
-    String secret = key.substring( key.lastIndexOf( '_' ) + 1 );
+    // hxe_<hex id>_<secret>: the secret is base64url and may itself hold '_', so cut after the id, not at the last '_'
+    String secret = key.substring( key.indexOf( '_', EmbedGrants.PREFIX.length() ) + 1 );
+    assertEquals( 43, secret.length(), key );
     assertFalse( file.contains( secret ) );
     assertFalse( replies().listReply().text().contains( secret ) );
     assertEquals( "rw-------", PosixFilePermissions.toString( Files.getPosixFilePermissions( dir.resolve( EmbedGrants.PEPPER ) ) ) );
