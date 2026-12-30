@@ -409,7 +409,7 @@ export const en = {
     colors: 'Colours',
     useDefault: 'Use default',
     default: 'default',
-    lowContrast: 'White text on this accent is hard to read (below 4.5:1).',
+    lowContrast: 'Text on this accent is hard to read, in white or in dark (below 4.5:1).',
     sample: 'Sample',
     sampleKpi: 'Revenue',
     sampleButton: 'Apply',

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { Button, Field, IconButton, Modal, Select, Toggle, cx, inputCls, toast } from '@studio/common/components/ui';
 import { dashboardTexts as t } from '../i18n/dashboard';
-import { COLOR_KEYS, FONTS, contrast, readLogo, themeId, themeStyle, themesApi, type BrandTheme, type ColorKey } from './themes';
+import { COLOR_KEYS, FONTS, accentInk, contrast, readLogo, themeId, themeStyle, themesApi, type BrandTheme, type ColorKey } from './themes';
 
 /**
  * Brand themes, for administrators (CWBA-166): a list of themes, each a name, colours on the Helix tokens, a font and
@@ -46,7 +46,8 @@ export function BrandThemesDialog({ open, onClose, themes, onSaved }: { open: bo
       setSaving(false);
     }
   };
-  const lowContrast = theme && contrast(theme.colors.accent, '#ffffff') < 4.5;
+  // CWBA-1390: text on the accent takes the better of white and the dark ink
+  const lowContrast = theme && contrast(theme.colors.accent, accentInk(theme.colors.accent)) < 4.5;
 
   return (
     <Modal open={open} onOpenChange={(o) => !o && onClose()} title={t('brand.title')} description={t('brand.description')} width={820}
@@ -116,7 +117,7 @@ export function BrandThemesDialog({ open, onClose, themes, onSaved }: { open: bo
                   <div className="flex flex-1 items-end gap-1 rounded-md border border-line bg-surface p-2">
                     {[40, 70, 55, 90].map((h, i) => <div key={i} className="w-4 rounded-t bg-accent" style={{ height: h / 3 }} />)}
                   </div>
-                  <button className="self-center rounded-md bg-accent px-3 py-1 text-sm text-white" tabIndex={-1}>{t('brand.sampleButton')}</button>
+                  <button className="self-center rounded-md bg-accent px-3 py-1 text-sm text-accent-ink" tabIndex={-1}>{t('brand.sampleButton')}</button>
                 </div>
               </div>
               <Button size="sm" variant="danger" className="mt-3" onClick={remove}><Trash2 size={14} /> {t('brand.remove')}</Button>

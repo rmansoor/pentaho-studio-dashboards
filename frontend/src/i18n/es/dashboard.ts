@@ -406,7 +406,7 @@ export const dashboard: Shape<typeof en> = {
     colors: 'Colores',
     useDefault: 'Usar el predeterminado',
     default: 'predeterminado',
-    lowContrast: 'El texto blanco sobre este acento es difícil de leer (menos de 4,5:1).',
+    lowContrast: 'El texto sobre este color de acento es difícil de leer, en blanco o en oscuro (por debajo de 4,5:1).',
     sample: 'Muestra',
     sampleKpi: 'Ingresos',
     sampleButton: 'Aplicar',

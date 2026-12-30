@@ -51,3 +51,14 @@ describe('brand themes (CWBA-166)', () => {
     expect(fontStack('Arial')).toBe('"Arial", system-ui, sans-serif');
   });
 });
+
+describe('brand theme text on the accent (CWBA-1390)', () => {
+  it('takes white or the dark ink, whichever contrasts more with the accent', async () => {
+    const { accentInk, contrast, themeStyle } = await import('./themes');
+    expect(accentInk('#1d4ed8')).toBe('#ffffff'); // a dark blue
+    expect(accentInk('#facc15')).toBe('#0f1230'); // a yellow
+    for (const a of ['#1d4ed8', '#facc15', '#7c3aed', '#22c55e', '#0e7490']) expect(contrast(a, accentInk(a))).toBeGreaterThanOrEqual(4.5);
+    const style = themeStyle({ id: 'b', name: 'B', colors: { accent: '#facc15' } } as never) as Record<string, string>;
+    expect(style['--hx-accent-ink']).toBe('#0f1230');
+  });
+});

@@ -20,7 +20,7 @@ const PRESETS: { label: 'thisMonth' | 'last3Months' | 'thisQuarter' | 'thisYear'
 ];
 const num = (n: number) => new Intl.NumberFormat(currentLocale()).format(n);
 
-const chip = (on: boolean) => cx('rounded-full border px-3 py-1 text-xs font-medium', on ? 'border-accent bg-accent text-white' : 'border-line hover:bg-sunken');
+const chip = (on: boolean) => cx('rounded-full border px-3 py-1 text-xs font-medium', on ? 'border-accent bg-accent text-accent-ink' : 'border-line hover:bg-sunken');
 
 /** Date, date range, relative period and number range filters, and what-if sliders. */
 export function ValueControl({ prompt, value, onChange, label, fallback }: { prompt: Prompt; value: ParamValue[]; onChange: (v: ParamValue[]) => void; label: string; fallback?: ParamValue[] }) {
