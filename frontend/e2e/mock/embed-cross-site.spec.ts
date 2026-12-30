@@ -16,8 +16,8 @@ const HELIX = 'https://helix.example.test';
 const EMBED = `${HELIX}/pentaho/plugin/studio-dashboards/api/embed/`;
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const SDK = read('../../public/sdk/studio-dashboard.js');
-const APP_JS = read('../../../backend/src/main/resources/org/pentaho/studio/dashboards/embed/app.js');
-const APP_CSS = read('../../../backend/src/main/resources/org/pentaho/studio/dashboards/embed/app.css');
+const APP_JS = read('../../../backend/src/main/resources/com/crosswalkdata/studio/dashboards/embed/app.js');
+const APP_CSS = read('../../../backend/src/main/resources/com/crosswalkdata/studio/dashboards/embed/app.css');
 
 /** What EmbedResource.viewReply sends: the same page and policy. */
 const VIEW = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dashboard</title><link rel="stylesheet" href="app.css"></head>'

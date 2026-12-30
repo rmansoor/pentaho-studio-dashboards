@@ -8,7 +8,7 @@
 -->
 <plugin title="Studio Dashboards" loader="DEFAULT" name="studio-dashboards">
 
-  <lifecycle-listener class="org.pentaho.studio.dashboards.DashboardsLifecycleListener"/>
+  <lifecycle-listener class="com.crosswalkdata.studio.dashboards.DashboardsLifecycleListener"/>
 
   <static-paths>
     <static-path url="/studio-dashboards/resources" localFolder="resources"/>

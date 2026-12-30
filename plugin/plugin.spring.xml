@@ -24,7 +24,7 @@
   <!-- Perspectives. The bean id prefix must equal the file extension: that is how the platform maps
        .xboard to this plugin (getPluginIdForType). -->
   <!-- CWBA-156: the view also sends frame-ancestors for embedding (settings.xml embed-host-origins) -->
-  <bean id="xboard.view" class="org.pentaho.studio.dashboards.DashboardViewGenerator" scope="prototype">
+  <bean id="xboard.view" class="com.crosswalkdata.studio.dashboards.DashboardViewGenerator" scope="prototype">
     <property name="relativeFilePath" value="resources/web/index.html"/>
     <property name="pluginId" value="studio-dashboards"/>
   </bean>
@@ -36,33 +36,33 @@
 
   <!-- REST API: /pentaho/plugin/studio-dashboards/api/* -->
   <bean id="api" class="org.pentaho.platform.web.servlet.JAXRSPluginServlet"/>
-  <bean class="org.pentaho.studio.dashboards.SystemResource"/>
-  <bean class="org.pentaho.studio.dashboards.FileResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.SystemResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.FileResource"/>
   <!-- CWBA-140: a dashboard's widget queries in one request, through the owning plugins' <ext>.query beans -->
-  <bean class="org.pentaho.studio.dashboards.QueryResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.QueryResource"/>
   <!-- CWBA-159: dashboard events over server-sent events (event-driven refresh, live tiles) -->
-  <bean class="org.pentaho.studio.dashboards.EventsResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.EventsResource"/>
   <!-- CWBA-164: usage analytics (records + administrators' report) and the roles to preview as -->
-  <bean class="org.pentaho.studio.dashboards.UsageResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.UsageResource"/>
   <!-- CWBA-162: comments on data points, with @mentions -->
-  <bean class="org.pentaho.studio.dashboards.CommentsResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.CommentsResource"/>
   <!-- Administrators' load-time queries (CWBA-189) -->
-  <bean class="org.pentaho.studio.dashboards.LoadTimeQueryResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.LoadTimeQueryResource"/>
   <!-- The natural-language widget builder (CWBA-151) -->
-  <bean class="org.pentaho.studio.dashboards.WidgetAssistantResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.WidgetAssistantResource"/>
   <!-- The dashboard builder's settings (CWBA-299) -->
-  <bean class="org.pentaho.studio.dashboards.BuilderResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.BuilderResource"/>
   <!-- brand themes (CWBA-166) -->
-  <bean class="org.pentaho.studio.dashboards.BrandThemesResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.BrandThemesResource"/>
   <!-- certified metrics catalog (CWBA-160) -->
-  <bean class="org.pentaho.studio.dashboards.MetricsResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.MetricsResource"/>
   <!-- smart alerts (CWBA-158) -->
-  <bean class="org.pentaho.studio.dashboards.AlertsResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.AlertsResource"/>
   <!-- CWBA-715: dashboards shown in another site with a short-lived signed token (see EmbedResource) -->
-  <bean class="org.pentaho.studio.dashboards.EmbedResource"/>
+  <bean class="com.crosswalkdata.studio.dashboards.EmbedResource"/>
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
-  <bean id="xboard.backgroundExecution" class="org.pentaho.studio.dashboards.DashboardBackgroundAction" scope="prototype"/>
+  <bean id="xboard.backgroundExecution" class="com.crosswalkdata.studio.dashboards.DashboardBackgroundAction" scope="prototype"/>
 
 
   <!-- Make .xboard importable / exportable through the repository -->

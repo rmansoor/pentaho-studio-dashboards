@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: 2026 CrossWalk Data
  * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
 
-import APP_JS from '../../backend/src/main/resources/org/pentaho/studio/dashboards/embed/app.js?raw';
+import APP_JS from '../../backend/src/main/resources/com/crosswalkdata/studio/dashboards/embed/app.js?raw';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /** CWBA-715: the page the server frames in another site (backend/.../embed/app.js, a plain script). */
