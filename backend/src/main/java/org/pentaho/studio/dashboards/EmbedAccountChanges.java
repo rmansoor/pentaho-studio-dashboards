@@ -5,7 +5,9 @@ package org.pentaho.studio.dashboards;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.pentaho.platform.api.engine.security.userroledao.IUserAccountChanges;
 import org.pentaho.platform.api.engine.security.userroledao.IUserAccountListener;
+import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.dashboards.EmbedGrants.Grant;
 
 import java.io.IOException;
@@ -45,6 +47,12 @@ final class EmbedAccountChanges implements IUserAccountListener {
     OptionalLong get() throws IOException;
   }
 
+  /**
+   * The count the platform provides as an IUserAccountChanges (CWBA-1285). With nothing providing it, required()
+   * throws, which checkOnStart reads as "can't be read" (fail closed).
+   */
+  static final Count PLATFORM_COUNT = () -> PentahoSystem.required( IUserAccountChanges.class ).count();
+
   private final EmbedGrants grants;
   private final Supplier<Path> seenFile;
   private final Count platformCount;
@@ -60,9 +68,9 @@ final class EmbedAccountChanges implements IUserAccountListener {
   /** The plugin's own, on the server: the shared grants, the platform's count, the real time. */
   static EmbedAccountChanges server() {
     return new EmbedAccountChanges( EmbedGrants.shared(),
-      () -> java.nio.file.Paths.get( org.pentaho.platform.engine.core.system.PentahoSystem.getApplicationContext()
+      () -> java.nio.file.Paths.get( PentahoSystem.getApplicationContext()
         .getSolutionPath( SettingsFile.DIR ) ).resolve( SEEN_FILE ),
-      org.pentaho.platform.engine.security.UserAccountChanges::count, System::currentTimeMillis );
+      PLATFORM_COUNT, System::currentTimeMillis );
   }
 
   // ---- while running

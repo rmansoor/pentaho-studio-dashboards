@@ -195,6 +195,19 @@ class EmbedAccountChangesTest {
   }
 
   @Test
+  void withNoPlatformProviderTheCountCantBeReadAndEveryApprovedGrantIsChecked() throws Exception {
+    // what PentahoSystem.required( IUserAccountChanges.class ) does with no provider (CWBA-1285)
+    accounts = new EmbedAccountChanges( t.grants, () -> seen, () -> {
+      throw new IllegalStateException( "Nothing on this server provides "
+        + org.pentaho.platform.api.engine.security.userroledao.IUserAccountChanges.class.getName() );
+    }, t.now::get );
+    approved( GA, ANA );
+    accounts.seen( 12 );
+    assertEquals( 1, accounts.checkOnStart() );
+    assertEquals( EmbedGrants.Standing.REQUESTED, standing( GA ) );
+  }
+
+  @Test
   void approvedGrantsWithoutOurNumberAreChecked() throws Exception {
     // grants from before this version, or copied in from a backup: the platform has counted, we have no number
     approved( GA, ANA );
