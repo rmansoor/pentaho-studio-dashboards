@@ -62,7 +62,21 @@ final class EmbedAccountChanges implements IUserAccountListener {
     return new EmbedAccountChanges( EmbedGrants.shared(),
       () -> java.nio.file.Paths.get( org.pentaho.platform.engine.core.system.PentahoSystem.getApplicationContext()
         .getSolutionPath( SettingsFile.DIR ) ).resolve( SEEN_FILE ),
-      org.pentaho.platform.engine.security.UserAccountChanges::count, System::currentTimeMillis );
+      EmbedAccountChanges::platformCount, System::currentTimeMillis );
+  }
+
+  /**
+   * The platform's count through its api interface (CWBA-1285 moved the class out of core). No such service: unreadable,
+   * so the start-up check treats it as "may have missed changes".
+   */
+  static OptionalLong platformCount() throws IOException {
+    org.pentaho.platform.api.engine.security.userroledao.IUserAccountChanges changes =
+      org.pentaho.platform.engine.core.system.PentahoSystem.get(
+        org.pentaho.platform.api.engine.security.userroledao.IUserAccountChanges.class );
+    if ( changes == null ) {
+      throw new IOException( "The server has no IUserAccountChanges service" );
+    }
+    return changes.count();
   }
 
   // ---- while running
