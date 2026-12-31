@@ -571,6 +571,15 @@ example:
 
 If the import stops part way, it lists the files it saved before it stopped, so you can delete them.
 
+**From Files.** Opening a `.xdash` file in the console's **Files** shows "No viewer for .xdash files" with
+**Import as Helix dashboard** next to **Download** (when Studio Dashboards is installed and you may create dashboards).
+Studio Dashboards first checks that the file is a Dashboard Designer file, then asks: "Import *name* as a Helix
+dashboard? A copy goes in *folder*/*name* (imported). The original is unchanged." **Import** makes that new folder next
+to the file (" 2", " 3"… if the name is taken; your home folder if you can't write next to the file) and opens the new
+dashboard for editing. **Cancel** writes nothing.
+
+![Files: a Dashboard Designer file with Import as Helix dashboard](images/import-from-files.png)
+
 ---
 
 ## Filters and parameters
@@ -1374,7 +1383,7 @@ Administrators are users with **Administer Security**. Some settings are in the 
 | **Source load time… → Manage load-time queries…** | SQL that reads when a source was last loaded, for example `SELECT MAX(LOAD_TS) FROM ETL_AUDIT`. Each runs as one SELECT, for at most 10 s, at most once a minute. Pick a connection whose database user can only read. **Test** runs it. |
 | **⋯ → Sites that show your dashboards → Sites per dashboard** | Narrow which listed sites may show which dashboard (see below). |
 | **⋯ → Sites that show your dashboards → Embed grants for sites (API keys)** | Grants for sites that show dashboards without sign-in, for a service identity or a named person (see below). |
-| **Review settings saved before this update** | After an update, settings saved where authors could also change them stay off until an administrator reviews and restores them. |
+| **Review settings saved before this update** | After an update, settings saved where authors could also change them stay off until an administrator reviews and restores them. A dashboard shows the waiting load-time queries only when it reads its source load time from one; a new dashboard doesn't mention them. They can also be restored from **Source load time…** when **A load-time query** is chosen. |
 
 ### Sites per dashboard
 
