@@ -212,6 +212,11 @@ jobs:
         working-directory: pentaho-studio-dashboards/frontend
         run: npm run -s check:text-size
 
+      # CWBA-1458: a complete language missing a text, an extra text or other placeholders fail the build
+      - name: Translations
+        working-directory: pentaho-studio-dashboards/frontend
+        run: npm run -s l10n:check
+
       # Browser tests on the built app with a pretend server (CWBA-163): no Pentaho needed. The runner's Chrome.
       - name: Browser tests (mocked server)
         working-directory: pentaho-studio-dashboards/frontend
