@@ -39,3 +39,5 @@ platform and Jackson versions from it. plugin.xml, Spring or jar changes need a 
   reports which of them are installed (`widgetSources`).
 
 A dashboard still opens without the other plugins; widgets of a missing type show an error.
+
+<!-- CWBA-1318 probe: docs-only change, do not merge -->
