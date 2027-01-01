@@ -34,8 +34,8 @@ test('Import asks first, with where the copy goes, then writes it and opens it',
     return true;
   });
   await page.goto(importUrl('/public/Sales/Overview.xdash'));
-  const dialog = page.getByRole('dialog', { name: 'Import as a Helix dashboard' });
-  await expect(dialog).toContainText('Import Overview as a Helix dashboard? A copy goes in /public/Sales/Overview (imported). The original is unchanged.');
+  const dialog = page.getByRole('dialog', { name: 'Import as a Studio dashboard' });
+  await expect(dialog).toContainText('Import Overview as a Studio dashboard? A copy goes in /public/Sales/Overview (imported). The original is unchanged.');
   // the address no longer proposes it: a reload doesn't ask again
   expect(new URL(page.url()).hash).not.toContain('import=');
   expect(writes(s.requests)).toEqual([]);
@@ -49,7 +49,7 @@ test('Import asks first, with where the copy goes, then writes it and opens it',
 test('Cancel writes nothing', async ({ page }) => {
   const s = await server(page);
   await page.goto(importUrl('/public/Sales/Overview.xdash'));
-  const dialog = page.getByRole('dialog', { name: 'Import as a Helix dashboard' });
+  const dialog = page.getByRole('dialog', { name: 'Import as a Studio dashboard' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
@@ -59,7 +59,7 @@ test('Cancel writes nothing', async ({ page }) => {
 test('the home folder takes the copy when the file’s folder can’t be written', async ({ page }) => {
   await server(page, false);
   await page.goto(importUrl('/public/Sales/Overview.xdash'));
-  const dialog = page.getByRole('dialog', { name: 'Import as a Helix dashboard' });
+  const dialog = page.getByRole('dialog', { name: 'Import as a Studio dashboard' });
   await expect(dialog).toContainText('A copy goes in /home/admin/Overview (imported).');
   await expect(dialog).toContainText('You can’t save in the file’s folder');
 });

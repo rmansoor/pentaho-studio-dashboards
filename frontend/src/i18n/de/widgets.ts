@@ -149,7 +149,7 @@ export const widgets: Shape<typeof en> = {
     showTitle: 'Titel anzeigen',
     data: 'Daten',
     dataHint: 'In diesem Dashboard erstellt. Ändern Sie sie über „Daten bearbeiten…“ im Menü des Widgets.',
-    repoContent: 'Repository-Inhalt (beliebige Helix-Datei)',
+    repoContent: 'Repository-Inhalt (beliebige Datei)',
     sourceFile: 'Quelldatei',
     notChosen: 'Nicht ausgewählt',
     showAs: 'Anzeigen als',
