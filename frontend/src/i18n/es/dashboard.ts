@@ -89,7 +89,7 @@ export const dashboard: Shape<typeof en> = {
     addPeriod: 'Añadir un control de periodo (para todos los widgets con tiempo)',
     importXdash: 'Importar archivo de Dashboard Designer',
     theme: 'Tema',
-    themes: { light: 'Claro', dark: 'Oscuro', slate: 'Pizarra', ocean: 'Océano' },
+    themes: { light: 'Claro', dark: 'Oscuro', slate: 'Pizarra', ocean: 'Océano', company: 'Marca de la empresa' },
   },
   device: { lg: 'escritorio', md: 'tableta', sm: 'teléfono' },
   layoutNote: {

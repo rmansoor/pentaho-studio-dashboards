@@ -953,6 +953,14 @@ can't see one of the input columns gets an error instead of a value. Charts can'
 A brand theme sets the colours, the font and a logo. The logo shows above the pages, and in the PDF. The PDF uses the
 theme's accent, heading font and logo, and charts use the theme's chart colours.
 
+### The Company theme
+
+When an administrator has published the server's brand (Administration → Branding), **Theme** also lists it by its
+name, for example **Acme Analytics** with "Company brand" under it. It takes the brand's colours, chart colours, font
+(when it is one of the dashboard fonts) and logo. The dashboard stores only the choice: when the brand changes, every
+dashboard on the Company theme changes with it. Without a published brand, a dashboard on the Company theme shows as
+**Light**. Its PDF export shows it as Light for now.
+
 ### Brand themes (administrators)
 
 **Theme → Brand themes…** opens the brand theme editor:

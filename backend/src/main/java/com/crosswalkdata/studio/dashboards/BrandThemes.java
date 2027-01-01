@@ -39,6 +39,12 @@ final class BrandThemes {
   static final List<String> FONTS = List.of( "Plus Jakarta Sans", "system-ui", "Arial", "Helvetica", "Verdana", "Georgia", "Times New Roman", "Courier New" );
   /** The built-in themes' accents, for the PDF; their ids can't be taken by a brand theme. */
   static final Map<String, String> BUILT_IN = Map.of( "light", "#3451d1", "dark", "#3451d1", "slate", "#475569", "ocean", "#0e7490" );
+  /**
+   * CWBA-1492: the theme made from the server's published brand (the page reads GET /api/helix/brand). Its id can't be
+   * taken by a brand theme. The PDF shows it as the light theme until the server gives plugins its brand (a public API
+   * in platform core, lane P).
+   */
+  static final String COMPANY = "company";
 
   private static final Pattern ID = Pattern.compile( "[a-z0-9][a-z0-9-]{0,39}" );
   private static final Pattern HEX = Pattern.compile( "#[0-9a-fA-F]{6}" );
@@ -75,7 +81,7 @@ final class BrandThemes {
     Set<String> ids = new HashSet<>();
     for ( JsonNode t : in ) {
       String id = Json.text( t, "id", "" );
-      if ( !ID.matcher( id ).matches() || BUILT_IN.containsKey( id ) || !ids.add( id ) ) {
+      if ( !ID.matcher( id ).matches() || BUILT_IN.containsKey( id ) || COMPANY.equals( id ) || !ids.add( id ) ) {
         throw new Json.BadRequest( "Theme id “" + id + "” must be new, lower case letters, digits and dashes" );
       }
       String name = Json.text( t, "name", "" ).strip();

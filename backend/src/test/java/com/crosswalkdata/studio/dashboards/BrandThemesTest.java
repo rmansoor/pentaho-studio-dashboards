@@ -63,6 +63,15 @@ class BrandThemesTest {
     assertEquals( 0, clean( "null" ).size() );
   }
 
+  /** CWBA-1492: "company" is the theme made from the server's brand; an administrator's theme can't take its id. */
+  @Test
+  void theCompanyIdIsReserved() {
+    Json.BadRequest e = assertThrows( Json.BadRequest.class, () -> clean( "[" + theme( "" ).replace( "acme", "company" ) + "]" ) );
+    assertTrue( e.getMessage().contains( "must be new" ), e.getMessage() );
+    // until the server tells the PDF its brand, a Company dashboard's PDF is the light theme, as the page without a brand
+    assertEquals( BrandThemes.Pdf.DEFAULT, BrandThemes.forPdf( "company", Json.MAPPER.createArrayNode() ) );
+  }
+
   @Test
   void anythingElseIsRefusedWithTheReason() {
     Map<String, String> bad = Map.of(

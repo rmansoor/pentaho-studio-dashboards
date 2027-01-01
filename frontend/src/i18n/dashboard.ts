@@ -92,7 +92,7 @@ export const en = {
     addPeriod: 'Add a period control (applies to every time-aware widget)',
     importXdash: 'Import Dashboard Designer file',
     theme: 'Theme',
-    themes: { light: 'Light', dark: 'Dark', slate: 'Slate', ocean: 'Ocean' },
+    themes: { light: 'Light', dark: 'Dark', slate: 'Slate', ocean: 'Ocean', company: 'Company brand' },
   },
   device: { lg: 'Desktop', md: 'Tablet', sm: 'Phone' },
   layoutNote: {
