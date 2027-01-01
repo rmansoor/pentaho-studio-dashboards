@@ -959,7 +959,7 @@ When an administrator has published the server's brand (Administration → Brand
 name, for example **Acme Analytics** with "Company brand" under it. It takes the brand's colours, chart colours, font
 (when it is one of the dashboard fonts) and logo. The dashboard stores only the choice: when the brand changes, every
 dashboard on the Company theme changes with it. Without a published brand, a dashboard on the Company theme shows as
-**Light**. Its PDF export shows it as Light for now.
+**Light**. The PDF uses the brand's accent, heading font, logo and chart colours too.
 
 ### Brand themes (administrators)
 
