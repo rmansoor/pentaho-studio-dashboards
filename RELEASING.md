@@ -53,3 +53,12 @@ studio-common's branch of the same name, else `main`, as before.
 
 The plugin folder carries `version.xml` (`<version branch="…" buildId="…">X.Y.Z</version>`), so an
 installed studio-dashboards says which build it is.
+
+
+## Version from the bump labels, dry run and approval (CWBA-1312)
+Started without a version, the release workflow takes the last release tag and raises it by the highest `bump:*` label of the
+pull requests merged since (`scripts/next-version.sh`; `bump:none` never produces a version; a merged PR without exactly one
+bump label stops a real release). Run it with `dry-run` checked to see the version it would release: nothing is built,
+committed, tagged or published, and the `release` environment is not used. A real run checks first that the GitHub
+environment `release` exists and has a required reviewer (the owner creates it), builds, and then waits at the `publish` job
+until the reviewer approves. Pass `version` to release a specific version.
