@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
@@ -12,8 +13,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 import org.pentaho.platform.api.engine.IPentahoSession;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.util.Json;
@@ -82,7 +81,7 @@ public class QueryResource {
 
   static long longSetting( String name, long dflt ) {
     try {
-      long v = Long.parseLong( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, name, "" ).trim() );
+      long v = Long.parseLong( PlatformAccess.systemSetting( SystemResource.SETTINGS, name, "" ).trim() );
       return v >= 0 ? v : dflt;
     } catch ( RuntimeException e ) {
       return dflt;
@@ -99,7 +98,7 @@ public class QueryResource {
 
   /** The plugin's result cache; made again when result-cache-scope changes, so entries of the other scope go. */
   static ResultCache cache() {
-    boolean perSession = "session".equalsIgnoreCase( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, SCOPE_SETTING, "user" ).trim() );
+    boolean perSession = "session".equalsIgnoreCase( PlatformAccess.systemSetting( SystemResource.SETTINGS, SCOPE_SETTING, "user" ).trim() );
     ResultCache c = cache;
     if ( c == null || perSession != cachePerSession ) {
       synchronized ( QueryResource.class ) {
@@ -142,17 +141,17 @@ public class QueryResource {
     } catch ( RuntimeException e ) {
       preview = null; // the batch answers a body it can't read
     }
-    IPentahoSession session = preview != null ? preview.session : PentahoSessionHolder.getSession();
+    IPentahoSession session = preview != null ? preview.session : PlatformAccess.session();
     SecurityContext security = preview != null ? preview.security : SecurityContextHolder.getContext();
     ResultCache results = cache();
     StreamingOutput stream = out -> batch.run( pool(), PluginQueries::run, task -> () -> {
       // pool threads are ours: set the caller's context for this task, and clear it after
-      PentahoSessionHolder.setSession( session );
+      PlatformAccess.setSession( session );
       SecurityContextHolder.setContext( security );
       try {
         task.run();
       } finally {
-        PentahoSessionHolder.removeSession();
+        PlatformAccess.removeSession();
         SecurityContextHolder.clearContext();
       }
     }, out, LIMITS, results );

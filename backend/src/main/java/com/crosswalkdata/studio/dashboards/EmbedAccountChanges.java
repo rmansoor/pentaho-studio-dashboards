@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.security.userroledao.IUserAccountListener;
@@ -60,7 +61,7 @@ final class EmbedAccountChanges implements IUserAccountListener {
   /** The plugin's own, on the server: the shared grants, the platform's count, the real time. */
   static EmbedAccountChanges server() {
     return new EmbedAccountChanges( EmbedGrants.shared(),
-      () -> java.nio.file.Paths.get( org.pentaho.platform.engine.core.system.PentahoSystem.getApplicationContext()
+      () -> java.nio.file.Paths.get( PlatformAccess.applicationContext()
         .getSolutionPath( SettingsFile.DIR ) ).resolve( SEEN_FILE ),
       EmbedAccountChanges::platformCount, System::currentTimeMillis );
   }
@@ -71,7 +72,7 @@ final class EmbedAccountChanges implements IUserAccountListener {
    */
   static OptionalLong platformCount() throws IOException {
     org.pentaho.platform.api.engine.security.userroledao.IUserAccountChanges changes =
-      org.pentaho.platform.engine.core.system.PentahoSystem.get(
+      PlatformAccess.get(
         org.pentaho.platform.api.engine.security.userroledao.IUserAccountChanges.class );
     if ( changes == null ) {
       throw new IOException( "The server has no IUserAccountChanges service" );

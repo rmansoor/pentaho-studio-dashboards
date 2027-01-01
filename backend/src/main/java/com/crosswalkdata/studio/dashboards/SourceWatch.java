@@ -3,13 +3,12 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.ICacheManager;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
-import org.pentaho.platform.engine.security.SecurityHelper;
 
 import java.lang.reflect.Constructor;
 import java.util.HashMap;
@@ -132,7 +131,7 @@ final class SourceWatch {
 
     @Override
     public ICacheManager caches() {
-      return PentahoSystem.getCacheManager( null );
+      return PlatformAccess.cacheManager( null );
     }
 
     @Override
@@ -152,8 +151,8 @@ final class SourceWatch {
     @Override
     public Long lastModified( String path ) {
       try {
-        return SecurityHelper.getInstance().runAsSystem( () -> {
-          IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+        return PlatformAccess.security().runAsSystem( () -> {
+          IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class );
           RepositoryFile f = repo == null ? null : repo.getFile( path );
           return f == null || f.getLastModifiedDate() == null ? null : f.getLastModifiedDate().getTime();
         } );

@@ -3,11 +3,11 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.util.Json;
 
 import java.io.IOException;
@@ -88,7 +88,7 @@ final class EmbedKeys {
   private long cachedModified = -1;
 
   EmbedKeys() {
-    this( () -> Paths.get( PentahoSystem.getApplicationContext().getSolutionPath( SettingsFile.DIR + "/" + FILE ) ),
+    this( () -> Paths.get( PlatformAccess.applicationContext().getSolutionPath( SettingsFile.DIR + "/" + FILE ) ),
       System::currentTimeMillis );
   }
 

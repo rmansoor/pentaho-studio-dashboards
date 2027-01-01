@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -82,8 +83,7 @@ final class EmbedDashboards {
     if ( shared == null ) {
       synchronized ( EmbedDashboards.class ) {
         if ( shared == null ) {
-          shared = new EmbedDashboards( () -> java.nio.file.Paths.get( org.pentaho.platform.engine.core.system.PentahoSystem
-            .getApplicationContext().getSolutionPath( SettingsFile.DIR + "/" + FILE ) ) );
+          shared = new EmbedDashboards( () -> java.nio.file.Paths.get( PlatformAccess.applicationContext().getSolutionPath( SettingsFile.DIR + "/" + FILE ) ) );
         }
       }
     }

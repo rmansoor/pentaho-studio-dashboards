@@ -3,11 +3,11 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.util.Json;
 
 import java.io.BufferedReader;
@@ -101,14 +101,14 @@ final class UsageStore {
     return ok;
   }
 
-  static final UsageStore SERVER = new UsageStore( () -> Paths.get( PentahoSystem.getApplicationContext().getSolutionPath( DIR ) ),
+  static final UsageStore SERVER = new UsageStore( () -> Paths.get( PlatformAccess.applicationContext().getSolutionPath( DIR ) ),
     () -> setting( "usage-days", 90 ),
     () -> new Limits( setting( "usage-events-per-user-day", DAY_EVENTS ), setting( "usage-day-megabytes", DAY_MEGABYTES ) << 20 ) );
 
   /** A positive whole-number setting from settings.xml, or its default. */
   static long setting( String key, long fallback ) {
     try {
-      long v = Long.parseLong( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, key, String.valueOf( fallback ) ).trim() );
+      long v = Long.parseLong( PlatformAccess.systemSetting( SystemResource.SETTINGS, key, String.valueOf( fallback ) ).trim() );
       return v > 0 ? v : fallback;
     } catch ( RuntimeException e ) {
       return fallback;

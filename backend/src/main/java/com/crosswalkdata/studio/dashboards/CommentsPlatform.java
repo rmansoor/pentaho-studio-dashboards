@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -15,9 +16,6 @@ import org.pentaho.platform.api.repository2.unified.RepositoryFileAce;
 import org.pentaho.platform.api.repository2.unified.RepositoryFileAcl;
 import org.pentaho.platform.api.repository2.unified.RepositoryFilePermission;
 import org.pentaho.platform.api.repository2.unified.RepositoryFileSid;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
-import org.pentaho.platform.engine.security.SecurityHelper;
 import org.pentaho.platform.util.Emailer;
 import org.pentaho.studio.common.UserEmail;
 
@@ -39,7 +37,7 @@ class CommentsPlatform implements CommentsResource.Platform {
 
   @Override
   public String user() {
-    IPentahoSession s = PentahoSessionHolder.getSession();
+    IPentahoSession s = PlatformAccess.session();
     return s == null || s.getName() == null ? null : s.getName();
   }
 
@@ -93,7 +91,7 @@ class CommentsPlatform implements CommentsResource.Platform {
   @Override
   public List<String> users() {
     try {
-      List<String> all = asSystem( () -> PentahoSystem.get( IUserRoleListService.class ).getAllUsers() );
+      List<String> all = asSystem( () -> PlatformAccess.get( IUserRoleListService.class ).getAllUsers() );
       return all == null ? List.of() : all;
     } catch ( Exception e ) {
       LOG.warn( "Studio Dashboards comments: couldn't list the users", e );
@@ -122,7 +120,7 @@ class CommentsPlatform implements CommentsResource.Platform {
           return true;
         }
         Set<String> roles = new HashSet<>();
-        List<String> of = PentahoSystem.get( IUserRoleListService.class ).getRolesForUser( LoadTimeQueries.tenant(), user );
+        List<String> of = PlatformAccess.get( IUserRoleListService.class ).getRolesForUser( LoadTimeQueries.tenant(), user );
         if ( of != null ) {
           roles.addAll( of );
         }
@@ -152,7 +150,7 @@ class CommentsPlatform implements CommentsResource.Platform {
 
   private static String authenticatedRole() {
     try {
-      String r = PentahoSystem.get( String.class, "singleTenantAuthenticatedAuthorityName", null );
+      String r = PlatformAccess.get( String.class, "singleTenantAuthenticatedAuthorityName", null );
       return r == null || r.isBlank() ? "Authenticated" : r;
     } catch ( RuntimeException e ) {
       return "Authenticated";
@@ -172,7 +170,7 @@ class CommentsPlatform implements CommentsResource.Platform {
 
   @Override
   public CommentsResource.Mail mail() {
-    IEmailService service = PentahoSystem.get( IEmailService.class, "IEmailService", PentahoSessionHolder.getSession() );
+    IEmailService service = PlatformAccess.get( IEmailService.class, "IEmailService", PlatformAccess.session() );
     if ( service == null || !service.isValid() ) {
       return null;
     }
@@ -199,7 +197,7 @@ class CommentsPlatform implements CommentsResource.Platform {
   public String link( String path ) {
     String base = "";
     try {
-      base = PentahoSystem.getApplicationContext().getFullyQualifiedServerURL();
+      base = PlatformAccess.applicationContext().getFullyQualifiedServerURL();
     } catch ( RuntimeException e ) {
       // a relative link
     }
@@ -224,7 +222,7 @@ class CommentsPlatform implements CommentsResource.Platform {
   }
 
   private static IUnifiedRepository repo() {
-    IUnifiedRepository r = PentahoSystem.get( IUnifiedRepository.class );
+    IUnifiedRepository r = PlatformAccess.get( IUnifiedRepository.class );
     if ( r == null ) {
       throw new IllegalStateException( "The repository isn't available" );
     }
@@ -232,7 +230,7 @@ class CommentsPlatform implements CommentsResource.Platform {
   }
 
   private static <T> T asSystem( Callable<T> work ) throws Exception {
-    return SecurityHelper.getInstance().runAsSystem( work );
+    return PlatformAccess.security().runAsSystem( work );
   }
 
   // ---------- removing the comments of deleted dashboards ----------

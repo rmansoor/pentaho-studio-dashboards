@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -18,8 +19,6 @@ import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.ICacheManager;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.util.Json;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -69,7 +68,7 @@ public class EventsResource {
 
   static String setting( String name, String dflt ) {
     try {
-      String v = PentahoSystem.getSystemSetting( SystemResource.SETTINGS, name, dflt );
+      String v = PlatformAccess.systemSetting( SystemResource.SETTINGS, name, dflt );
       return v == null ? dflt : v.trim();
     } catch ( RuntimeException e ) {
       return dflt;
@@ -175,7 +174,7 @@ public class EventsResource {
 
     static Caller current() {
       Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-      IPentahoSession session = PentahoSessionHolder.getSession();
+      IPentahoSession session = PlatformAccess.session();
       if ( auth == null || !auth.isAuthenticated() || session == null || session.getName() == null || !session.getName().equals( auth.getName() ) ) {
         return null;
       }
@@ -319,7 +318,7 @@ public class EventsResource {
     public boolean domain( String domain ) {
       try {
         Class<?> api = Class.forName( "org.pentaho.metadata.repository.IMetadataDomainRepository", true, ICacheManager.class.getClassLoader() );
-        Object repo = PentahoSystem.get( api, PentahoSessionHolder.getSession() );
+        Object repo = PlatformAccess.get( api, PlatformAccess.session() );
         return repo != null && Boolean.TRUE.equals( repo.getClass().getMethod( "hasAccessFor", String.class ).invoke( repo, domain ) );
       } catch ( ReflectiveOperationException | LinkageError e ) {
         return false;
@@ -328,7 +327,7 @@ public class EventsResource {
 
     @Override
     public boolean file( String path ) {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class, PlatformAccess.session() );
       return repo != null && repo.getFile( path ) != null;
     }
   };

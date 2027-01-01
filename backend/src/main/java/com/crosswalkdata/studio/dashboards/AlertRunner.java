@@ -3,14 +3,13 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.scheduler2.IJob;
 import org.pentaho.platform.api.scheduler2.IScheduler;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.common.TableBackgroundAction;
 import org.pentaho.studio.common.UserEmail;
 import org.pentaho.studio.render.StudioParams;
@@ -64,7 +63,7 @@ final class AlertRunner {
   static final Platform PLATFORM = new Platform() {
     @Override
     public String user() {
-      IPentahoSession s = PentahoSessionHolder.getSession();
+      IPentahoSession s = PlatformAccess.session();
       return s == null ? null : s.getName();
     }
 
@@ -84,7 +83,7 @@ final class AlertRunner {
       if ( path == null ) {
         return null;
       }
-      String base = PentahoSystem.getApplicationContext().getFullyQualifiedServerURL();
+      String base = PlatformAccess.applicationContext().getFullyQualifiedServerURL();
       return AlertRunner.link( base, path, params );
     }
 
@@ -215,7 +214,7 @@ final class AlertRunner {
   /** The current user's alert schedules (job params with an alert), by job id. */
   static List<String> alertJobs( String user ) {
     try {
-      IScheduler scheduler = PentahoSystem.get( IScheduler.class, "IScheduler2", null );
+      IScheduler scheduler = PlatformAccess.get( IScheduler.class, "IScheduler2", null );
       if ( scheduler == null ) {
         return null;
       }
@@ -238,7 +237,7 @@ final class AlertRunner {
   static java.util.Set<String> alertWidgets( String user, String path ) {
     java.util.Set<String> out = new java.util.TreeSet<>();
     try {
-      IScheduler scheduler = PentahoSystem.get( IScheduler.class, "IScheduler2", null );
+      IScheduler scheduler = PlatformAccess.get( IScheduler.class, "IScheduler2", null );
       if ( scheduler == null || user == null ) {
         return out;
       }
@@ -263,7 +262,7 @@ final class AlertRunner {
   /** At start, as the system: entries of schedules that no longer exist go. */
   static void sweepAll( AlertState state ) {
     try {
-      IScheduler scheduler = PentahoSystem.get( IScheduler.class, "IScheduler2", null );
+      IScheduler scheduler = PlatformAccess.get( IScheduler.class, "IScheduler2", null );
       if ( scheduler == null ) {
         return;
       }
@@ -329,7 +328,7 @@ final class AlertRunner {
 
   static double doubleSetting( String name, double dflt ) {
     try {
-      double v = Double.parseDouble( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, name, "" ).trim() );
+      double v = Double.parseDouble( PlatformAccess.systemSetting( SystemResource.SETTINGS, name, "" ).trim() );
       return v > 0 && Double.isFinite( v ) ? v : dflt;
     } catch ( RuntimeException e ) {
       return dflt;

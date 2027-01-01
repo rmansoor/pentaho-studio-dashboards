@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -10,9 +11,6 @@ import org.pentaho.platform.api.email.IEmailService;
 import org.pentaho.platform.api.engine.IUserRoleListService;
 import org.pentaho.platform.api.scheduler2.IJob;
 import org.pentaho.platform.api.scheduler2.IScheduler;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
-import org.pentaho.platform.engine.security.SecurityHelper;
 import org.pentaho.platform.util.Emailer;
 import org.pentaho.studio.common.UserEmail;
 import org.pentaho.studio.render.StudioParams;
@@ -293,20 +291,20 @@ final class GroupAlert {
   static final Platform PLATFORM = new Platform() {
     @Override
     public List<String> members( String role ) throws Exception {
-      List<String> m = SecurityHelper.getInstance().runAsSystem( () -> PentahoSystem.get( IUserRoleListService.class ).getUsersInRole( LoadTimeQueries.tenant(), role ) );
+      List<String> m = PlatformAccess.security().runAsSystem( () -> PlatformAccess.get( IUserRoleListService.class ).getUsersInRole( LoadTimeQueries.tenant(), role ) );
       return m == null ? List.of() : m;
     }
 
     @Override
     public Set<String> roles( String user ) throws Exception {
-      List<String> m = SecurityHelper.getInstance().runAsSystem( () -> PentahoSystem.get( IUserRoleListService.class ).getRolesForUser( LoadTimeQueries.tenant(), user ) );
+      List<String> m = PlatformAccess.security().runAsSystem( () -> PlatformAccess.get( IUserRoleListService.class ).getRolesForUser( LoadTimeQueries.tenant(), user ) );
       return m == null ? Set.of() : new LinkedHashSet<>( m );
     }
 
     @Override
     public boolean admin( String user ) {
       try {
-        return SecurityHelper.getInstance().runAsSystem( () -> LoadTimeQueries.isAdminUser( user, LoadTimeQueries.adminRole() ) );
+        return PlatformAccess.security().runAsSystem( () -> LoadTimeQueries.isAdminUser( user, LoadTimeQueries.adminRole() ) );
       } catch ( Exception e ) {
         return false;
       }
@@ -314,7 +312,7 @@ final class GroupAlert {
 
     @Override
     public Set<String> allowed() {
-      return allowedRoles( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, "alert-group-roles", "" ) );
+      return allowedRoles( PlatformAccess.systemSetting( SystemResource.SETTINGS, "alert-group-roles", "" ) );
     }
 
     @Override
@@ -324,8 +322,8 @@ final class GroupAlert {
 
     @Override
     public <T> T runAs( String user, Callable<T> work ) throws Exception {
-      // SecurityHelper makes a new session for the user and destroys it after, restoring the creator's
-      return SecurityHelper.getInstance().runAsUser( user, work );
+      // the platform makes a new session for the user and destroys it after, restoring the creator's
+      return PlatformAccess.security().runAsUser( user, work );
     }
 
     @Override
@@ -349,7 +347,7 @@ final class GroupAlert {
 
     @Override
     public void send( String to, String subject, String body ) {
-      IEmailService service = PentahoSystem.get( IEmailService.class, "IEmailService", PentahoSessionHolder.getSession() );
+      IEmailService service = PlatformAccess.get( IEmailService.class, "IEmailService", PlatformAccess.session() );
       if ( service == null || !service.isValid() ) {
         throw new IllegalStateException( "the server's email isn't set up" );
       }
@@ -368,7 +366,7 @@ final class GroupAlert {
     @Override
     public String base() {
       try {
-        return PentahoSystem.getApplicationContext().getFullyQualifiedServerURL();
+        return PlatformAccess.applicationContext().getFullyQualifiedServerURL();
       } catch ( RuntimeException e ) {
         return "/pentaho/";
       }
@@ -404,7 +402,7 @@ final class GroupAlert {
   /** The user's group alert schedules, by job id. */
   static List<String> groupJobs( String user ) {
     try {
-      IScheduler scheduler = PentahoSystem.get( IScheduler.class, "IScheduler2", null );
+      IScheduler scheduler = PlatformAccess.get( IScheduler.class, "IScheduler2", null );
       if ( scheduler == null ) {
         return null;
       }
@@ -426,8 +424,8 @@ final class GroupAlert {
   /** A group alert schedule by its lineage id, as the system finds it: {owner, role}; null when there's none. */
   static String[] findJob( String lineage ) {
     try {
-      return SecurityHelper.getInstance().runAsSystem( () -> {
-        IScheduler scheduler = PentahoSystem.get( IScheduler.class, "IScheduler2", null );
+      return PlatformAccess.security().runAsSystem( () -> {
+        IScheduler scheduler = PlatformAccess.get( IScheduler.class, "IScheduler2", null );
         if ( scheduler == null ) {
           return null;
         }

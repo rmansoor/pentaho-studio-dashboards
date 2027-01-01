@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -23,8 +24,6 @@ import org.pentaho.platform.api.engine.IAuthorizationPolicy;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.util.Json;
 import org.springframework.security.core.Authentication;
@@ -562,7 +561,7 @@ public class MetricsResource {
   /** The file as the signed-in user's repository shows it; null when they can't open it. */
   static String[] openAsCaller( String fileId ) {
     try {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class, PlatformAccess.session() );
       RepositoryFile f = repo == null ? null : repo.getFileById( fileId );
       if ( f == null || f.isFolder() ) {
         return null;
@@ -675,7 +674,7 @@ public class MetricsResource {
 
   static Identity sessionIdentity() {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-    IPentahoSession session = PentahoSessionHolder.getSession();
+    IPentahoSession session = PlatformAccess.session();
     if ( auth == null || !auth.isAuthenticated() || session == null || session.getName() == null || !session.getName().equals( auth.getName() ) ) {
       return null;
     }
@@ -699,7 +698,7 @@ public class MetricsResource {
 
   /** Create Content, as the repository's own create action. */
   static boolean mayCreate() {
-    IAuthorizationPolicy policy = PentahoSystem.get( IAuthorizationPolicy.class );
+    IAuthorizationPolicy policy = PlatformAccess.get( IAuthorizationPolicy.class );
     return policy != null && policy.isAllowed( "org.pentaho.repository.create" );
   }
 
@@ -743,10 +742,10 @@ public class MetricsResource {
     @Override
     public void check( String catalog, String cube, String formula, int seconds ) throws CheckFailed, TimeoutException {
       String mdx = "WITH MEMBER [Measures].[Metric check] AS " + formula + "\nSELECT {[Measures].[Metric check]} ON 0 FROM [" + cube.replace( "]", "]]" ) + "]";
-      IPentahoSession session = PentahoSessionHolder.getSession();
+      IPentahoSession session = PlatformAccess.session();
       SecurityContext security = SecurityContextHolder.getContext();
       Future<String> f = CHECKS.submit( () -> {
-        PentahoSessionHolder.setSession( session );
+        PlatformAccess.setSession( session );
         SecurityContextHolder.setContext( security );
         try {
           BuilderResource.PLUGIN_CUBES.run( catalog, mdx );
@@ -754,7 +753,7 @@ public class MetricsResource {
         } catch ( PluginQueries.Failure e ) {
           return e.getMessage() == null || e.getMessage().isBlank() ? "the cube refused it" : e.getMessage();
         } finally {
-          PentahoSessionHolder.removeSession();
+          PlatformAccess.removeSession();
           SecurityContextHolder.clearContext();
         }
       } );
@@ -838,10 +837,10 @@ public class MetricsResource {
       }
       body.putArray( "filters" );
       body.putArray( "sorts" );
-      IPentahoSession session = PentahoSessionHolder.getSession();
+      IPentahoSession session = PlatformAccess.session();
       SecurityContext security = SecurityContextHolder.getContext();
       Future<String> f = CHECKS.submit( () -> {
-        PentahoSessionHolder.setSession( session );
+        PlatformAccess.setSession( session );
         SecurityContextHolder.setContext( security );
         try {
           JsonNode res = BuilderResource.PLUGIN.run( body );
@@ -856,7 +855,7 @@ public class MetricsResource {
         } catch ( PluginQueries.Failure e ) {
           return e.getMessage() == null || e.getMessage().isBlank() ? "the model refused it" : e.getMessage();
         } finally {
-          PentahoSessionHolder.removeSession();
+          PlatformAccess.removeSession();
           SecurityContextHolder.clearContext();
         }
       } );

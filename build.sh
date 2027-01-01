@@ -37,6 +37,14 @@ cp "$ROOT/backend/target/studio-dashboards-backend.jar" "$COMMON_JAR" "$OUT/lib/
 # the widget assistant's Anthropic SDK and what it needs (CWBA-151)
 cp "$ROOT/backend/target/lib/"*.jar "$OUT/lib/"
 cp -R "$ROOT/frontend/dist/." "$OUT/resources/web/"
+# CWBA-1287: platform-access ships once, in the server's WEB-INF/lib; a copy in the plugin's lib would load a second
+# PlatformBridge class. Fail when lib/ holds the jar, or any jar with its classes.
+for j in "$OUT"/lib/*.jar; do
+  case "$(basename "$j")" in platform-access*.jar) echo "ERROR: $j must not be bundled (platform-access is the server's)" >&2; exit 1;; esac
+  if unzip -Z1 "$j" | grep '^com/crosswalkdata/platform/access/' >/dev/null; then
+    echo "ERROR: $j holds com/crosswalkdata/platform/access (platform-access is the server's)" >&2; exit 1
+  fi
+done
 # version.xml (the Pentaho plugin convention) says which build is installed: VERSION, branch and commit.
 VERSION="$(tr -d ' \t\r\n' < "$ROOT/VERSION")"
 BUILD_BRANCH="${BUILD_BRANCH:-$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo local)}"
