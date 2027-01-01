@@ -89,7 +89,7 @@ export const dashboard: Shape<typeof en> = {
     addPeriod: 'Zeitraumsteuerung hinzufügen (gilt für alle zeitbezogenen Widgets)',
     importXdash: 'Dashboard-Designer-Datei importieren',
     theme: 'Design',
-    themes: { light: 'Hell', dark: 'Dunkel', slate: 'Schiefer', ocean: 'Ozean' },
+    themes: { light: 'Hell', dark: 'Dunkel', slate: 'Schiefer', ocean: 'Ozean', company: 'Firmenmarke' },
   },
   device: { lg: 'Desktop', md: 'Tablet', sm: 'Smartphone' },
   layoutNote: {

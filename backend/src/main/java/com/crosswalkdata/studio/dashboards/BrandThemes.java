@@ -39,6 +39,11 @@ final class BrandThemes {
   static final List<String> FONTS = List.of( "Plus Jakarta Sans", "system-ui", "Arial", "Helvetica", "Verdana", "Georgia", "Times New Roman", "Courier New" );
   /** The built-in themes' accents, for the PDF; their ids can't be taken by a brand theme. */
   static final Map<String, String> BUILT_IN = Map.of( "light", "#3451d1", "dark", "#3451d1", "slate", "#475569", "ocean", "#0e7490" );
+  /**
+   * CWBA-1492: the theme made from the server's published brand (the page reads GET /api/helix/brand, the PDF platform
+   * core's PublishedBrand). Its id can't be taken by a brand theme.
+   */
+  static final String COMPANY = "company";
 
   private static final Pattern ID = Pattern.compile( "[a-z0-9][a-z0-9-]{0,39}" );
   private static final Pattern HEX = Pattern.compile( "#[0-9a-fA-F]{6}" );
@@ -75,7 +80,7 @@ final class BrandThemes {
     Set<String> ids = new HashSet<>();
     for ( JsonNode t : in ) {
       String id = Json.text( t, "id", "" );
-      if ( !ID.matcher( id ).matches() || BUILT_IN.containsKey( id ) || !ids.add( id ) ) {
+      if ( !ID.matcher( id ).matches() || BUILT_IN.containsKey( id ) || COMPANY.equals( id ) || !ids.add( id ) ) {
         throw new Json.BadRequest( "Theme id “" + id + "” must be new, lower case letters, digits and dashes" );
       }
       String name = Json.text( t, "name", "" ).strip();
@@ -164,6 +169,9 @@ final class BrandThemes {
     if ( BUILT_IN.containsKey( id ) ) {
       return new Pdf( color( BUILT_IN.get( id ) ), false, null, id, List.of() );
     }
+    if ( COMPANY.equals( id ) ) {
+      return companyPdf();
+    }
     for ( JsonNode t : themes ) {
       if ( id.equals( t.path( "id" ).asText() ) ) {
         String font = Json.text( t, "font", "" );
@@ -187,6 +195,31 @@ final class BrandThemes {
       }
     }
     return Pdf.DEFAULT; // a theme that was taken away: as the page shows it
+  }
+
+  /**
+   * CWBA-1492: the Company theme for the PDF, from the server's published brand: its accent, chart colours, whether its
+   * font is a serif, and its word mark (else its mark). The light theme, as the page shows it, when the server has no
+   * brand, can't read it, or is older than PublishedBrand (platform core, CWBA-1509).
+   */
+  static Pdf companyPdf() {
+    try {
+      var brand = com.crosswalkdata.platform.brand.PublishedBrand.current();
+      if ( brand.isDefault() ) {
+        return Pdf.DEFAULT;
+      }
+      String font = brand.font();
+      var logo = brand.wordmark() != null ? brand.wordmark() : brand.mark();
+      List<Color> chart = new ArrayList<>();
+      for ( String c : brand.chart() ) {
+        chart.add( color( c ) );
+      }
+      return new Pdf( color( brand.color( "accent" ) ), "Georgia".equals( font ) || "Times New Roman".equals( font ),
+        logo == null ? null : logo.bytes(), COMPANY, List.copyOf( chart ) );
+    } catch ( RuntimeException | LinkageError e ) { // LinkageError: a server without PublishedBrand
+      LOG.warn( "The Company theme's brand can't be read, so the PDF uses the light theme: " + e );
+      return Pdf.DEFAULT;
+    }
   }
 
   static Color color( String hex ) {

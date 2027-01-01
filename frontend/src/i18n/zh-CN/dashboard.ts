@@ -89,7 +89,7 @@ export const dashboard: Shape<typeof en> = {
     addPeriod: '添加期间控件（适用于所有时间相关组件）',
     importXdash: '导入 Dashboard Designer 文件',
     theme: '主题',
-    themes: { light: '浅色', dark: '深色', slate: '石板', ocean: '海洋' },
+    themes: { light: '浅色', dark: '深色', slate: '石板', ocean: '海洋', company: '公司品牌' },
   },
   device: { lg: '桌面', md: '平板', sm: '手机' },
   layoutNote: {

@@ -63,6 +63,73 @@ class BrandThemesTest {
     assertEquals( 0, clean( "null" ).size() );
   }
 
+  /** CWBA-1492: "company" is the theme made from the server's brand; an administrator's theme can't take its id. */
+  @Test
+  void theCompanyIdIsReserved() {
+    Json.BadRequest e = assertThrows( Json.BadRequest.class, () -> clean( "[" + theme( "" ).replace( "acme", "company" ) + "]" ) );
+    assertTrue( e.getMessage().contains( "must be new" ), e.getMessage() );
+  }
+
+  /** CWBA-1492: a Company dashboard's PDF takes the server's published brand (platform core's PublishedBrand). */
+  @Test
+  void theCompanyPdfIsTheServersBrand() throws Exception {
+    byte[] png = pngBytes();
+    try {
+      com.crosswalkdata.platform.brand.PublishedBrand.setProvider( () -> com.crosswalkdata.platform.brand.PublishedBrand.of(
+        "Acme Analytics", "Acme", Map.of( "accent", "#0b6e4f" ), List.of( "#0b6e4f", "#e07a5f" ), "Georgia",
+        com.crosswalkdata.platform.brand.PublishedBrand.Logo.of( png ), null ) );
+      BrandThemes.Pdf pdf = BrandThemes.forPdf( "company", Json.MAPPER.createArrayNode() );
+      assertEquals( new Color( 0x0b, 0x6e, 0x4f ), pdf.accent() );
+      assertTrue( pdf.serif() );
+      assertEquals( "company", pdf.name() );
+      assertEquals( List.of( new Color( 0x0b, 0x6e, 0x4f ), new Color( 0xe0, 0x7a, 0x5f ) ), pdf.chart() );
+      org.junit.jupiter.api.Assertions.assertArrayEquals( png, pdf.logo() );
+
+      // the mark when there is no word mark; no logo, a sans font
+      com.crosswalkdata.platform.brand.PublishedBrand.setProvider( () -> com.crosswalkdata.platform.brand.PublishedBrand.of(
+        "Acme Analytics", "Acme", Map.of( "accent", "#0b6e4f" ), List.of(), null, null, com.crosswalkdata.platform.brand.PublishedBrand.Logo.of( png ) ) );
+      org.junit.jupiter.api.Assertions.assertArrayEquals( png, BrandThemes.forPdf( "company", Json.MAPPER.createArrayNode() ).logo() );
+      com.crosswalkdata.platform.brand.PublishedBrand.setProvider( () -> com.crosswalkdata.platform.brand.PublishedBrand.of(
+        "Acme Analytics", "Acme", Map.of( "accent", "#0b6e4f" ), List.of(), "Arial", null, null ) );
+      BrandThemes.Pdf plain = BrandThemes.forPdf( "company", Json.MAPPER.createArrayNode() );
+      assertNull( plain.logo() );
+      assertFalse( plain.serif() );
+
+      // the PDF of a Company dashboard carries the brand's logo; without a brand it has none
+      com.crosswalkdata.platform.brand.PublishedBrand.setProvider( () -> com.crosswalkdata.platform.brand.PublishedBrand.of(
+        "Acme Analytics", "Acme", Map.of( "accent", "#0b6e4f" ), List.of(), null, com.crosswalkdata.platform.brand.PublishedBrand.Logo.of( png ), null ) );
+      JsonNode dash = Json.parse( "{\"kind\":\"dashboard\",\"version\":2,\"title\":\"Company\",\"theme\":\"company\",\"rowHeight\":40,\"parameters\":[],"
+        + "\"pages\":[{\"id\":\"p1\",\"title\":\"Page 1\",\"layouts\":{\"lg\":[{\"i\":\"t\",\"x\":0,\"y\":0,\"w\":12,\"h\":2}]}}],"
+        + "\"widgets\":[{\"id\":\"t\",\"type\":\"text\",\"title\":\"Intro\",\"showTitle\":false,\"text\":\"Hello\"}]}" );
+      DashboardRenderer r = new DashboardRenderer( ( file, params ) -> null, path -> null );
+      r.brandThemes = () -> Json.MAPPER.createArrayNode();
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      r.pdf( dash, StudioParams.none(), out );
+      PdfDictionary branded = new PdfReader( out.toByteArray() ).getPageN( 1 ).getAsDict( PdfName.RESOURCES );
+      assertTrue( branded.getAsDict( PdfName.XOBJECT ) != null && branded.getAsDict( PdfName.XOBJECT ).size() == 1, "the brand's logo" );
+
+      // the Helix default, or a provider that fails: the light theme, as the page shows it without a brand
+      com.crosswalkdata.platform.brand.PublishedBrand.setProvider( com.crosswalkdata.platform.brand.PublishedBrand::helix );
+      assertEquals( BrandThemes.Pdf.DEFAULT, BrandThemes.forPdf( "company", Json.MAPPER.createArrayNode() ) );
+      out.reset();
+      r.pdf( dash, StudioParams.none(), out );
+      assertNull( new PdfReader( out.toByteArray() ).getPageN( 1 ).getAsDict( PdfName.RESOURCES ).getAsDict( PdfName.XOBJECT ) );
+      com.crosswalkdata.platform.brand.PublishedBrand.setProvider( () -> {
+        throw new IllegalStateException( "unreadable" );
+      } );
+      assertEquals( BrandThemes.Pdf.DEFAULT, BrandThemes.forPdf( "company", Json.MAPPER.createArrayNode() ) );
+    } finally {
+      com.crosswalkdata.platform.brand.PublishedBrand.setProvider( null );
+    }
+  }
+
+  private static byte[] pngBytes() throws Exception {
+    BufferedImage img = new BufferedImage( 4, 2, BufferedImage.TYPE_INT_RGB );
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    ImageIO.write( img, "png", out );
+    return out.toByteArray();
+  }
+
   @Test
   void anythingElseIsRefusedWithTheReason() {
     Map<String, String> bad = Map.of(
