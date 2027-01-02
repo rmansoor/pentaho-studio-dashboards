@@ -53,6 +53,7 @@ public class DashboardsLifecycleListener implements IPluginLifecycleListener {
     // CWBA-836: person grants follow changes to the person's account; first catch up on what was missed
     try {
       EmbedAccountChanges accounts = EmbedAccountChanges.server();
+      // TODO CWBA-1290: publishing a service still goes to core; PlatformAccess has no register method yet.
       accountListener = org.pentaho.platform.engine.core.system.PentahoSystem.registerObject( accounts,
         org.pentaho.platform.api.engine.security.userroledao.IUserAccountListener.class );
       accounts.checkOnStart();
