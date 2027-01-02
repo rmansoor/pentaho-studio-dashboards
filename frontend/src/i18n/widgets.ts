@@ -8,6 +8,10 @@ import { widgets as fr } from './fr/widgets';
 import { widgets as zhCN } from './zh-CN/widgets';
 import { widgets as ja } from './ja/widgets';
 import { widgets as zhTW } from './zh-TW/widgets';
+import { widgets as itIT } from './it/widgets';
+import { widgets as ko } from './ko/widgets';
+import { widgets as nl } from './nl/widgets';
+import { widgets as ptBR } from './pt-BR/widgets';
 
 /** The texts of the dashboard widgets and their settings (CWBA-54). */
 export const en = {
@@ -547,4 +551,4 @@ export const en = {
   },
 } as const;
 
-export const widgetsTexts = texts(en, { de, es, fr, 'zh-CN': zhCN, ja, 'zh-TW': zhTW });
+export const widgetsTexts = texts(en, { de, es, fr, 'zh-CN': zhCN, ja, 'zh-TW': zhTW, it: itIT, ko, nl, 'pt-BR': ptBR });

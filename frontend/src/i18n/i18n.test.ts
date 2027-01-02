@@ -22,7 +22,7 @@ import * as zhWidgets from './zh-CN/widgets';
 /* CWBA-54: every Studio Dashboards text in every language, with the English one's placeholders. */
 
 const AREAS = { dashboard: dashboardTexts, widgets: widgetsTexts, builders: buildersTexts };
-const LANGUAGES = ['de', 'es', 'fr', 'zh-CN', 'ja', 'zh-TW'];
+const LANGUAGES = ['de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pt-BR', 'zh-CN', 'zh-TW'];
 
 afterEach(() => resetLanguage('en'));
 
