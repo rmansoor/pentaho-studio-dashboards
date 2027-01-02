@@ -6,6 +6,8 @@ import { dashboard as de } from './de/dashboard';
 import { dashboard as es } from './es/dashboard';
 import { dashboard as fr } from './fr/dashboard';
 import { dashboard as zhCN } from './zh-CN/dashboard';
+import { dashboard as ja } from './ja/dashboard';
+import { dashboard as zhTW } from './zh-TW/dashboard';
 import { dashboard as itIT } from './it/dashboard';
 import { dashboard as ko } from './ko/dashboard';
 import { dashboard as nl } from './nl/dashboard';
@@ -765,4 +767,4 @@ export const en = {
   links: { open: 'Open {file} for {value}' },
 } as const;
 
-export const dashboardTexts = texts(en, { de, es, fr, 'zh-CN': zhCN, it: itIT, ko, nl, 'pt-BR': ptBR });
+export const dashboardTexts = texts(en, { de, es, fr, 'zh-CN': zhCN, ja, 'zh-TW': zhTW, it: itIT, ko, nl, 'pt-BR': ptBR });

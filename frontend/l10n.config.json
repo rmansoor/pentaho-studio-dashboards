@@ -2,5 +2,5 @@
   "english": "src/i18n/*.ts",
   "translations": "src/i18n/{lang}/{file}",
   "exclude": ["*.test.ts", "*.test.tsx", "index.ts"],
-  "languages": { "de": "complete", "es": "complete", "fr": "complete", "zh-CN": "complete", "it": "preview", "ko": "preview", "nl": "preview", "pt-BR": "preview" }
+  "languages": { "de": "complete", "es": "complete", "fr": "complete", "zh-CN": "complete", "ja": "preview", "zh-TW": "preview", "it": "preview", "ko": "preview", "nl": "preview", "pt-BR": "preview" }
 }
