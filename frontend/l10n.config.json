@@ -1,6 +1,9 @@
 {
   "english": "src/i18n/*.ts",
   "translations": "src/i18n/{lang}/{file}",
-  "exclude": ["*.test.ts", "*.test.tsx", "index.ts"],
-  "languages": { "de": "complete", "es": "complete", "fr": "complete", "zh-CN": "complete" }
+  "exclude": ["*.test.ts",  "*.test.tsx",  "index.ts"],
+  "languages": { "de": "complete",  "es": "complete",  "fr": "complete",  "zh-CN": "complete" },
+  "properties": [
+    { "english": "../plugin/resources/messages.properties", "translations": "../plugin/resources/messages_{locale}.properties" }
+  ]
 }
