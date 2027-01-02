@@ -1,4 +1,7 @@
 {
+ "../plugin/resources/messages.properties": {
+  "newDashboard": "7880def9"
+ },
  "builders.ts": {
   "ask.addAsWidget": "61ca8aa2*",
   "ask.ask": "84a82c64*",
