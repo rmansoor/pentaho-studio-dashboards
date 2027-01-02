@@ -3,12 +3,11 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.engine.IUserRoleListService;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.engine.core.system.StandaloneSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
@@ -95,17 +94,17 @@ final class Preview {
 
     /** Runs {@code task} as the stand-in user, restoring the caller's context after. */
     <T> T run( Supplier<T> task ) {
-      IPentahoSession before = PentahoSessionHolder.getSession();
+      IPentahoSession before = PlatformAccess.session();
       SecurityContext beforeSecurity = SecurityContextHolder.getContext();
-      PentahoSessionHolder.setSession( session );
+      PlatformAccess.setSession( session );
       SecurityContextHolder.setContext( security );
       try {
         return task.get();
       } finally {
         if ( before == null ) {
-          PentahoSessionHolder.removeSession();
+          PlatformAccess.removeSession();
         } else {
-          PentahoSessionHolder.setSession( before );
+          PlatformAccess.setSession( before );
         }
         SecurityContextHolder.setContext( beforeSecurity );
       }
@@ -139,7 +138,7 @@ final class Preview {
     }
     List<GrantedAuthority> authorities = authorities( role, server.authenticatedRole() );
     String name = USER_PREFIX + role;
-    IPentahoSession caller = PentahoSessionHolder.getSession();
+    IPentahoSession caller = PlatformAccess.session();
     Object tenant = caller == null ? null : caller.getAttribute( IPentahoSession.TENANT_ID_KEY );
     // one stand-in session per role (and tenant), so caches keyed by session id don't grow with each request
     IPentahoSession session = SESSIONS.computeIfAbsent( role + "\n" + tenant, k -> {
@@ -202,14 +201,14 @@ final class Preview {
 
     @Override
     public boolean roleExists( String role ) {
-      IUserRoleListService roles = PentahoSystem.get( IUserRoleListService.class );
+      IUserRoleListService roles = PlatformAccess.get( IUserRoleListService.class );
       Collection<String> all = roles == null ? null : roles.getAllRoles();
       return all != null && all.contains( role );
     }
 
     @Override
     public String caller() {
-      IPentahoSession s = PentahoSessionHolder.getSession();
+      IPentahoSession s = PlatformAccess.session();
       return s == null ? "?" : s.getName();
     }
 
@@ -228,7 +227,7 @@ final class Preview {
     @Override
     public String authenticatedRole() {
       try {
-        String r = PentahoSystem.get( String.class, "singleTenantAuthenticatedAuthorityName", null );
+        String r = PlatformAccess.get( String.class, "singleTenantAuthenticatedAuthorityName", null );
         return r == null || r.isEmpty() ? "Authenticated" : r;
       } catch ( RuntimeException e ) {
         return "Authenticated";

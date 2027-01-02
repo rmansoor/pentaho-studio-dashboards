@@ -3,12 +3,12 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IParameterProvider;
 import org.pentaho.platform.api.engine.IPluginManager;
 import org.pentaho.platform.api.engine.IPluginResourceLoader;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.engine.services.solution.SimpleContentGenerator;
 
 import java.io.InputStream;
@@ -45,7 +45,7 @@ public class DashboardViewGenerator extends SimpleContentGenerator {
       return List.of();
     }
     try {
-      List<String> server = EmbedHosts.origins( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, EmbedHosts.SETTING, "" ) );
+      List<String> server = EmbedHosts.origins( PlatformAccess.systemSetting( SystemResource.SETTINGS, EmbedHosts.SETTING, "" ) );
       return EmbedDashboards.shared().read().allowed( fileId, server );
     } catch ( RuntimeException e ) {
       LOG.warn( "Studio Dashboards: the sites allowed to frame a dashboard couldn't be worked out, so only this server may: "
@@ -57,8 +57,8 @@ public class DashboardViewGenerator extends SimpleContentGenerator {
   @Override
   public void createContent( OutputStream out ) throws Exception {
     sendFrameAncestors();
-    IPluginManager pm = PentahoSystem.get( IPluginManager.class );
-    IPluginResourceLoader loader = PentahoSystem.get( IPluginResourceLoader.class );
+    IPluginManager pm = PlatformAccess.get( IPluginManager.class );
+    IPluginResourceLoader loader = PlatformAccess.get( IPluginResourceLoader.class );
     String file = relativeFilePath.startsWith( "/" ) ? relativeFilePath : "/" + relativeFilePath;
     try ( InputStream in = loader.getResourceAsStream( pm.getClassLoader( pluginId ), file ) ) {
       in.transferTo( out );

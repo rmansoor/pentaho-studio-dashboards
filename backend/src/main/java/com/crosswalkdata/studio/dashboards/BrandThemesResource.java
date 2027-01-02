@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import jakarta.ws.rs.Consumes;
@@ -15,7 +16,6 @@ import jakarta.ws.rs.core.Response;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.studio.util.Json;
 
 import java.util.LinkedHashMap;
@@ -51,7 +51,7 @@ public class BrandThemesResource {
   }
 
   private static String sessionUser() {
-    IPentahoSession s = PentahoSessionHolder.getSession();
+    IPentahoSession s = PlatformAccess.session();
     return s == null ? "?" : s.getName();
   }
 

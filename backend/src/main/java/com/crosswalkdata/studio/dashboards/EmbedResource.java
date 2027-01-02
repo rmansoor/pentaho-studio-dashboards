@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,9 +24,6 @@ import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
-import org.pentaho.platform.engine.security.SecurityHelper;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.util.Json;
 
@@ -293,7 +291,7 @@ public class EmbedResource {
       synchronized ( EmbedResource.class ) {
         if ( sharedState == null ) {
           sharedState = new EmbedState( System::currentTimeMillis, EmbedState.Limits.DEFAULTS,
-            () -> Paths.get( PentahoSystem.getApplicationContext().getSolutionPath( SettingsFile.DIR + "/" + EmbedState.REVOCATIONS ) ) );
+            () -> Paths.get( PlatformAccess.applicationContext().getSolutionPath( SettingsFile.DIR + "/" + EmbedState.REVOCATIONS ) ) );
         }
       }
     }
@@ -1212,7 +1210,7 @@ public class EmbedResource {
   static final class ServerPlatform implements Platform {
     @Override
     public String user() {
-      IPentahoSession s = PentahoSessionHolder.getSession();
+      IPentahoSession s = PlatformAccess.session();
       return s == null || !s.isAuthenticated() ? null : s.getName();
     }
 
@@ -1235,13 +1233,13 @@ public class EmbedResource {
 
     @Override
     public List<String> origins() {
-      return EmbedHosts.origins( PentahoSystem.getSystemSetting( SystemResource.SETTINGS, EmbedHosts.SETTING, "" ) );
+      return EmbedHosts.origins( PlatformAccess.systemSetting( SystemResource.SETTINGS, EmbedHosts.SETTING, "" ) );
     }
 
     @Override
     public String serverOrigin() {
       try {
-        URI u = URI.create( PentahoSystem.getApplicationContext().getFullyQualifiedServerURL() );
+        URI u = URI.create( PlatformAccess.applicationContext().getFullyQualifiedServerURL() );
         if ( u.getScheme() == null || u.getHost() == null ) {
           return null;
         }
@@ -1256,7 +1254,7 @@ public class EmbedResource {
     @Override
     public String[] file( String path ) {
       try {
-        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+        IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class, PlatformAccess.session() );
         RepositoryFile f = repo.getFile( path );
         return f == null || f.isFolder() ? null : new String[] { String.valueOf( f.getId() ), title( f.getName() ) };
       } catch ( RuntimeException e ) {
@@ -1267,7 +1265,7 @@ public class EmbedResource {
     @Override
     public boolean canRead( String user, String path, String fileId ) {
       try {
-        return SecurityHelper.getInstance().runAsUser( user, () -> {
+        return PlatformAccess.security().runAsUser( user, () -> {
           String[] f = file( path );
           return f != null && f[ 0 ].equals( fileId );
         } );
@@ -1287,9 +1285,9 @@ public class EmbedResource {
         return Reauth.NO_PASSWORD;
       }
       try {
-        org.springframework.security.authentication.AuthenticationManager manager = PentahoSystem.get(
+        org.springframework.security.authentication.AuthenticationManager manager = PlatformAccess.get(
           org.springframework.security.authentication.AuthenticationManager.class, "authenticationManager",
-          PentahoSessionHolder.getSession() );
+          PlatformAccess.session() );
         if ( manager == null ) {
           return Reauth.WRONG;
         }
@@ -1331,8 +1329,8 @@ public class EmbedResource {
     @Override
     public long lastModified( String user, String fileId ) {
       try {
-        return SecurityHelper.getInstance().runAsUser( user, () -> {
-          IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+        return PlatformAccess.security().runAsUser( user, () -> {
+          IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class, PlatformAccess.session() );
           RepositoryFile f = repo.getFileById( fileId );
           return f == null || f.getLastModifiedDate() == null ? 0L : f.getLastModifiedDate().getTime();
         } );
@@ -1379,7 +1377,7 @@ public class EmbedResource {
       }
       String context = "";
       try {
-        String base = PentahoSystem.getApplicationContext().getFullyQualifiedServerURL();
+        String base = PlatformAccess.applicationContext().getFullyQualifiedServerURL();
         context = base == null ? "" : URI.create( base ).getPath();
       } catch ( RuntimeException e ) {
         // the context path stays empty
@@ -1403,7 +1401,7 @@ public class EmbedResource {
     @Override
     public EmbedMail.Mailer mailer() {
       org.pentaho.platform.api.email.IEmailService service =
-        PentahoSystem.get( org.pentaho.platform.api.email.IEmailService.class, "IEmailService", PentahoSessionHolder.getSession() );
+        PlatformAccess.get( org.pentaho.platform.api.email.IEmailService.class, "IEmailService", PlatformAccess.session() );
       if ( service == null || !service.isValid() ) {
         return null;
       }
@@ -1429,9 +1427,9 @@ public class EmbedResource {
     @Override
     public boolean enabled( String user ) {
       try {
-        return SecurityHelper.getInstance().runAsSystem( () -> {
+        return PlatformAccess.security().runAsSystem( () -> {
           org.springframework.security.core.userdetails.UserDetailsService users =
-            PentahoSystem.get( org.springframework.security.core.userdetails.UserDetailsService.class );
+            PlatformAccess.get( org.springframework.security.core.userdetails.UserDetailsService.class );
           if ( users == null ) {
             return false;
           }
@@ -1445,8 +1443,8 @@ public class EmbedResource {
 
     @Override
     public <T> T live( String user, String path, String fileId, Live<T> work ) throws Exception {
-      return SecurityHelper.getInstance().runAsUser( user, () -> {
-        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+      return PlatformAccess.security().runAsUser( user, () -> {
+        IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class, PlatformAccess.session() );
         RepositoryFile f = repo.getFile( path );
         if ( f == null || f.isFolder() || !String.valueOf( f.getId() ).equals( fileId ) ) {
           throw new SecurityException( "not readable" );
@@ -1467,7 +1465,7 @@ public class EmbedResource {
 
     @Override
     public byte[] render( String user, String path, String fileId ) throws Exception {
-      return SecurityHelper.getInstance().runAsUser( user, () -> {
+      return PlatformAccess.security().runAsUser( user, () -> {
         String[] f = file( path );
         if ( f == null || !f[ 0 ].equals( fileId ) ) {
           throw new SecurityException( "not readable" );
@@ -1482,7 +1480,7 @@ public class EmbedResource {
     @Override
     public String pathOf( String fileId ) {
       try {
-        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+        IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class, PlatformAccess.session() );
         RepositoryFile f = repo.getFileById( fileId );
         return f == null || f.isFolder() ? null : f.getPath();
       } catch ( RuntimeException e ) {
@@ -1493,7 +1491,7 @@ public class EmbedResource {
     @Override
     public String pathAs( String user, String fileId ) {
       try {
-        return SecurityHelper.getInstance().runAsUser( user, () -> pathOf( fileId ) );
+        return PlatformAccess.security().runAsUser( user, () -> pathOf( fileId ) );
       } catch ( Exception e ) {
         return null;
       }
@@ -1511,13 +1509,13 @@ public class EmbedResource {
       if ( roles == null ) {
         return true;
       }
-      String adminRole = PentahoSystem.get( String.class, "singleTenantAdminAuthorityName", null );
+      String adminRole = PlatformAccess.get( String.class, "singleTenantAdminAuthorityName", null );
       if ( roles.contains( adminRole == null ? "Administrator" : adminRole ) ) {
         return true;
       }
       try {
-        return SecurityHelper.getInstance().runAsUser( user, () -> {
-          org.pentaho.platform.api.engine.IAuthorizationPolicy policy = PentahoSystem.get( org.pentaho.platform.api.engine.IAuthorizationPolicy.class );
+        return PlatformAccess.security().runAsUser( user, () -> {
+          org.pentaho.platform.api.engine.IAuthorizationPolicy policy = PlatformAccess.get( org.pentaho.platform.api.engine.IAuthorizationPolicy.class );
           return policy == null || policy.isAllowed( "org.pentaho.security.administerSecurity" )
             || policy.isAllowed( "org.pentaho.security.publish" );
         } );
@@ -1528,16 +1526,16 @@ public class EmbedResource {
 
     /** The role that marks a service identity: the platform's {@code service-identity-role} (pentaho.xml), or "Service Identity". */
     static String serviceRole() {
-      String r = PentahoSystem.getSystemSetting( "service-identity-role", "Service Identity" );
+      String r = PlatformAccess.systemSetting( "service-identity-role", "Service Identity" );
       return r == null || r.isBlank() ? "Service Identity" : r.trim();
     }
 
     /** The user's roles, or null when they can't be read. */
     private static java.util.Collection<String> roles( String user ) {
       try {
-        return SecurityHelper.getInstance().runAsSystem( () -> {
+        return PlatformAccess.security().runAsSystem( () -> {
           org.springframework.security.core.userdetails.UserDetailsService users =
-            PentahoSystem.get( org.springframework.security.core.userdetails.UserDetailsService.class );
+            PlatformAccess.get( org.springframework.security.core.userdetails.UserDetailsService.class );
           if ( users == null ) {
             return null;
           }

@@ -3,9 +3,9 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -37,7 +37,7 @@ final class SettingsFile implements LoadTimeQueries.Store {
   private final Predicate<String> administrator;
 
   SettingsFile( String name, Supplier<String[]> legacy, Predicate<String> administrator ) {
-    this( name, () -> Paths.get( PentahoSystem.getApplicationContext().getSolutionPath( DIR + "/" + name ) ), legacy, administrator );
+    this( name, () -> Paths.get( PlatformAccess.applicationContext().getSolutionPath( DIR + "/" + name ) ), legacy, administrator );
   }
 
   SettingsFile( String name, Supplier<Path> file, Supplier<String[]> legacy, Predicate<String> administrator ) {

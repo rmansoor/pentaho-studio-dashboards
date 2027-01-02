@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -249,8 +250,7 @@ final class EmbedGrants {
     if ( shared == null ) {
       synchronized ( EmbedGrants.class ) {
         if ( shared == null ) {
-          Supplier<Path> dir = () -> java.nio.file.Paths.get( org.pentaho.platform.engine.core.system.PentahoSystem
-            .getApplicationContext().getSolutionPath( SettingsFile.DIR ) );
+          Supplier<Path> dir = () -> java.nio.file.Paths.get( PlatformAccess.applicationContext().getSolutionPath( SettingsFile.DIR ) );
           shared = new EmbedGrants( () -> dir.get().resolve( FILE ), () -> dir.get().resolve( PEPPER ) );
         }
       }

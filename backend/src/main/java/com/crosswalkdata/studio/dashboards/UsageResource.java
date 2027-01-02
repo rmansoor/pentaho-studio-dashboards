@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.ws.rs.Consumes;
@@ -16,8 +17,6 @@ import jakarta.ws.rs.core.Response;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.engine.IUserRoleListService;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.util.Json;
 
 import java.io.IOException;
@@ -68,10 +67,10 @@ public class UsageResource {
 
   public UsageResource() {
     this( UsageStore.SERVER, LoadTimeQueries::isAdmin, () -> {
-      IPentahoSession s = PentahoSessionHolder.getSession();
+      IPentahoSession s = PlatformAccess.session();
       return s == null ? null : s.getName();
     }, path -> {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class, PlatformAccess.session() );
       return repo != null && repo.getFile( path ) != null;
     }, path -> {
       try {
@@ -211,7 +210,7 @@ public class UsageResource {
   public Response roles() {
     try {
       return Json.ok( Map.of( "roles", Preview.roles( Preview.PLATFORM, () -> {
-        IUserRoleListService r = PentahoSystem.get( IUserRoleListService.class );
+        IUserRoleListService r = PlatformAccess.get( IUserRoleListService.class );
         return r == null ? List.of() : r.getAllRoles();
       } ) ) );
     } catch ( Preview.Refused e ) {

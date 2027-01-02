@@ -3,12 +3,12 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.util.Json;
 
 import java.io.IOException;
@@ -75,7 +75,7 @@ final class AlertState {
       synchronized ( AlertState.class ) {
         s = server;
         if ( s == null ) {
-          s = new AlertState( () -> Paths.get( PentahoSystem.getApplicationContext().getSolutionPath( FILE ) ), Clock.systemUTC() );
+          s = new AlertState( () -> Paths.get( PlatformAccess.applicationContext().getSolutionPath( FILE ) ), Clock.systemUTC() );
           server = s;
         }
       }

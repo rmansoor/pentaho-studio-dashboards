@@ -43,6 +43,10 @@
 
   <dependencies>
     <dependency><groupId>pentaho.sys</groupId><artifactId>pentaho-platform-api</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/pentaho-platform-api-${pentaho.version}.jar</systemPath></dependency>
+    <!-- CWBA-1287: the platform's services, session and run-as, through api interfaces (the server's own jar; never
+         bundled). The bridge is only for the tests: on a server it is in WEB-INF/lib. -->
+    <dependency><groupId>pentaho.sys</groupId><artifactId>platform-access</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/platform-access-${pentaho.version}.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>platform-access-bridge</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/platform-access-bridge-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>pentaho-platform-core</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/pentaho-platform-core-${pentaho.version}.jar</systemPath></dependency>
     <!-- CWBA-819: embed/issue reads the caller's address and whether it came over HTTPS; Tomcat provides it -->
     <dependency><groupId>jakarta.servlet</groupId><artifactId>jakarta.servlet-api</artifactId><version>6.0.0</version><scope>provided</scope></dependency>
@@ -107,7 +111,8 @@
             <goals><goal>copy-dependencies</goal></goals>
             <configuration>
               <includeScope>runtime</includeScope>
-              <excludeArtifactIds>studio-common</excludeArtifactIds>
+              <!-- platform-access is the server's (CWBA-1287): never in the plugin's lib -->
+              <excludeArtifactIds>studio-common,platform-access,platform-access-bridge</excludeArtifactIds>
               <outputDirectory>${project.build.directory}/lib</outputDirectory>
             </configuration>
           </execution>

@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPluginLifecycleListener;
@@ -29,7 +30,7 @@ public class DashboardsLifecycleListener implements IPluginLifecycleListener {
     Thread sweep = new Thread( () -> {
       try {
         Thread.sleep( 120_000 );
-        org.pentaho.platform.engine.security.SecurityHelper.getInstance().runAsSystem( () -> {
+        PlatformAccess.security().runAsSystem( () -> {
           AlertRunner.sweepAll( AlertState.server() );
           return null;
         } );

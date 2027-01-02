@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import org.pentaho.platform.api.engine.IUserRoleListService;
 import java.util.function.Predicate;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -15,8 +16,6 @@ import org.pentaho.platform.api.repository2.unified.RepositoryFileAcl;
 import org.pentaho.platform.api.repository2.unified.RepositoryFilePermission;
 import org.pentaho.platform.api.repository2.unified.RepositoryFileSid;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
-import org.pentaho.platform.engine.security.SecurityHelper;
 import org.pentaho.studio.util.Json;
 
 import javax.sql.DataSource;
@@ -240,7 +239,7 @@ final class LoadTimeQueries {
   static String adminRole() {
     String r = null;
     try {
-      r = PentahoSystem.get( String.class, "singleTenantAdminRoleName", null );
+      r = PlatformAccess.get( String.class, "singleTenantAdminRoleName", null );
     } catch ( RuntimeException e ) {
       // no such bean: the default
     }
@@ -288,8 +287,8 @@ final class LoadTimeQueries {
   /** A copy kept in the repository before, as {json, who changed it last (its newest version's author, else its creator)}. */
   static String[] legacyCopy( String path ) {
     try {
-      return SecurityHelper.getInstance().runAsSystem( () -> {
-        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      return PlatformAccess.security().runAsSystem( () -> {
+        IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class );
         RepositoryFile f = repo == null ? null : repo.getFile( path );
         if ( f == null ) {
           return null;
@@ -332,7 +331,7 @@ final class LoadTimeQueries {
       return true;
     }
     try {
-      IUserRoleListService roles = PentahoSystem.get( IUserRoleListService.class );
+      IUserRoleListService roles = PlatformAccess.get( IUserRoleListService.class );
       List<String> of = roles == null ? null : roles.getRolesForUser( tenant(), name );
       return of != null && of.contains( role );
     } catch ( RuntimeException e ) {
@@ -351,7 +350,7 @@ final class LoadTimeQueries {
 
   private static String bean( String name ) {
     try {
-      return PentahoSystem.get( String.class, name, null );
+      return PlatformAccess.get( String.class, name, null );
     } catch ( RuntimeException e ) {
       return null;
     }
@@ -381,14 +380,14 @@ final class LoadTimeQueries {
 
   /** Pentaho's named database connections (Data Sources), through the platform's datasource service. */
   static final Connections PENTAHO_CONNECTIONS = name -> {
-    IDBDatasourceService svc = PentahoSystem.getObjectFactory().get( IDBDatasourceService.class, null );
+    IDBDatasourceService svc = PlatformAccess.objectFactory().get( IDBDatasourceService.class, null );
     DataSource ds = svc.getDataSource( name );
     return ds == null ? null : ds.getConnection();
   };
 
   /** Whether the current user administers the server (Administer Security). */
   static boolean isAdmin() {
-    IAuthorizationPolicy policy = PentahoSystem.get( IAuthorizationPolicy.class );
+    IAuthorizationPolicy policy = PlatformAccess.get( IAuthorizationPolicy.class );
     return policy != null && policy.isAllowed( "org.pentaho.security.administerSecurity" );
   }
 }

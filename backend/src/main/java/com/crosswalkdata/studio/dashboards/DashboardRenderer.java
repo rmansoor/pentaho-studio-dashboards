@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -26,8 +27,6 @@ import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.common.PluginQueries;
 import org.pentaho.studio.common.PluginTables;
 import org.pentaho.studio.mdx.CubeModel;
@@ -1052,7 +1051,7 @@ public class DashboardRenderer {
     if ( path.toLowerCase( java.util.Locale.ROOT ).endsWith( ".prpt" ) ) {
       return readPrpt( path, req -> PluginQueries.run( "prpt", req ) );
     }
-    IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+    IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class, PlatformAccess.session() );
     RepositoryFile f = repo.getFile( path );
     if ( f == null ) {
       throw new Json.BadRequest( path + " was not found (moved, deleted, or not shared with the schedule's owner)" );

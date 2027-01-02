@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -10,7 +11,6 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.pentaho.platform.api.engine.IPluginManager;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.common.PluginTables;
 import org.pentaho.studio.util.Json;
 
@@ -38,15 +38,15 @@ public class SystemResource {
     m.put( "version", "0.1.0" );
     m.put( "extensions", ext );
     m.put( "extensionsReady", DashboardsLifecycleListener.EXTENSIONS.isReady( ext ) );
-    IPluginManager pm = PentahoSystem.get( IPluginManager.class );
+    IPluginManager pm = PlatformAccess.get( IPluginManager.class );
     Map<String, Boolean> widgets = new LinkedHashMap<>();
     for ( String e : DashboardRenderer.EXTENSION.values() ) {
       widgets.put( e, pm != null && pm.isBeanRegistered( e + PluginTables.BEAN_SUFFIX ) );
     }
     m.put( "widgetSources", widgets );
-    m.put( "embedAllowedHosts", embedAllowedHosts( PentahoSystem.getSystemSetting( SETTINGS, "embed-allowed-hosts", "" ) ) );
+    m.put( "embedAllowedHosts", embedAllowedHosts( PlatformAccess.systemSetting( SETTINGS, "embed-allowed-hosts", "" ) ) );
     // CWBA-156: the web sites that may embed this server's dashboards; the view talks only to these
-    m.put( "embedHostOrigins", EmbedHosts.origins( PentahoSystem.getSystemSetting( SETTINGS, EmbedHosts.SETTING, "" ) ) );
+    m.put( "embedHostOrigins", EmbedHosts.origins( PlatformAccess.systemSetting( SETTINGS, EmbedHosts.SETTING, "" ) ) );
     return Json.ok( m );
   }
 

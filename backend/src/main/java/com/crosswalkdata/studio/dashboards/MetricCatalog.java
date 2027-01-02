@@ -3,10 +3,10 @@
 
 package com.crosswalkdata.studio.dashboards;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.mdx.InvalidSpec;
 import org.pentaho.studio.mdx.MdxFormula;
 import org.pentaho.studio.util.Json;
@@ -103,7 +103,7 @@ final class MetricCatalog {
       synchronized ( MetricCatalog.class ) {
         c = server;
         if ( c == null ) {
-          c = new MetricCatalog( () -> Paths.get( PentahoSystem.getApplicationContext().getSolutionPath( FILE ) ), Clock.systemUTC() );
+          c = new MetricCatalog( () -> Paths.get( PlatformAccess.applicationContext().getSolutionPath( FILE ) ), Clock.systemUTC() );
           server = c;
         }
       }
