@@ -22,7 +22,7 @@ import * as zhWidgets from './zh-CN/widgets';
 /* CWBA-54: every Studio Dashboards text in every language, with the English one's placeholders. */
 
 const AREAS = { dashboard: dashboardTexts, widgets: widgetsTexts, builders: buildersTexts };
-const LANGUAGES = ['de', 'es', 'fr', 'it', 'ko', 'nl', 'pt-BR', 'zh-CN'];
+const LANGUAGES = ['de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pt-BR', 'zh-CN', 'zh-TW'];
 
 afterEach(() => resetLanguage('en'));
 
@@ -61,7 +61,7 @@ describe('Studio Dashboards texts (CWBA-54)', () => {
     resetLanguage('fr-FR');
     expect(dashboardTexts('pages.add')).toBe('Ajouter une page');
     expect(dashboardTexts('sheet.apply', { count: 1 })).toBe('Appliquer 1 modification');
-    resetLanguage('ja');
+    resetLanguage('sv');
     expect(dashboardTexts('pages.add')).toBe('Add page');
   });
 
