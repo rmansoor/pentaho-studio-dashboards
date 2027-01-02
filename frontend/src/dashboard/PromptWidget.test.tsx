@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardWidget, ParamValue } from '@studio/common/lib/types';
+import { formatDay } from '@studio/common/components/DateInput';
 
 type PromptConfig = NonNullable<DashboardWidget['prompt']>;
 
@@ -114,12 +115,11 @@ describe('PromptWidget controls', () => {
 
   it('a date range control sets typed date values', async () => {
     const spy = setup({ control: 'dateRange', source: undefined });
-    const inputs = await waitFor(() => {
-      const els = document.querySelectorAll('input[type="date"]');
-      expect(els.length).toBeGreaterThanOrEqual(2);
-      return els;
-    });
-    fireEvent.change(inputs[0], { target: { value: '2004-01-01' } });
+    // CWBA-1463: the locale calendar
+    fireEvent.click(await screen.findByRole('button', { name: /^Territory from:/ }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Year' }), { target: { value: '2004' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Month' }), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: formatDay('2004-01-01') }));
     expect(last(spy)?.[0]?.u).toBe('d:2004-01-01');
     expect(io.fetch).not.toHaveBeenCalled();
   });

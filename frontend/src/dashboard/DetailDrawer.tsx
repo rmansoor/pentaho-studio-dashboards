@@ -16,6 +16,7 @@ import type { CubeMeta, ReportSpec } from '@studio/common/lib/types';
 import { useReportResult } from '@studio/common/report/ReportView';
 import { detailFields } from './drill';
 import { currentLocale } from '@studio/common/lib/i18n';
+import { csvStyle, PLAIN_CSV, type CsvStyle } from '@studio/common/lib/localeFormats';
 import { widgetsTexts as t } from '../i18n/widgets';
 
 /** What the drawer lists: a cube cell's fact rows (drill-through), or the rows behind a report line. */
@@ -35,11 +36,11 @@ interface Table {
  * carriage return) gets a leading apostrophe, so Excel and Sheets show it instead of running it as a formula; numbers
  * are written as they are.
  */
-export function csvCell(v: unknown): string {
+export function csvCell(v: unknown, style: CsvStyle = PLAIN_CSV): string {
   if (v === null || v === undefined) return '';
-  let t = String(v);
+  let t = typeof v === 'number' && style.decimal !== '.' ? String(v).replace('.', style.decimal) : String(v);
   if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
-  return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  return /["\r\n]/.test(t) || t.includes(style.delimiter) ? `"${t.replace(/"/g, '""')}"` : t;
 }
 
 /** A file name for the rows behind a value: "details-sales-emea-2004.csv". */
@@ -47,7 +48,9 @@ export function csvName(title: string): string {
   const stem = title.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
   return `details${stem ? `-${stem}` : ''}.csv`;
 }
-export const toCsv = (columns: string[], rows: unknown[][]) => [columns, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+/** CWBA-1463: in the viewer's CSV style (de: ";" between values, "1234,5"), so it opens right in their spreadsheet. */
+export const toCsv = (columns: string[], rows: unknown[][], style: CsvStyle = csvStyle()) =>
+  [columns, ...rows].map((r) => r.map((v) => csvCell(v, style)).join(style.delimiter)).join('\r\n');
 
 /**
  * The detail drawer (CWBA-146): a side panel with the rows behind a clicked number, the first 500, with CSV export.
