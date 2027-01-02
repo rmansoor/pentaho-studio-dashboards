@@ -6,6 +6,8 @@ import { dashboard as de } from './de/dashboard';
 import { dashboard as es } from './es/dashboard';
 import { dashboard as fr } from './fr/dashboard';
 import { dashboard as zhCN } from './zh-CN/dashboard';
+import { dashboard as ja } from './ja/dashboard';
+import { dashboard as zhTW } from './zh-TW/dashboard';
 
 /**
  * The texts of the dashboard page itself (CWBA-54): header tools, pages, filter and period bars, saved views, freshness,
@@ -761,4 +763,4 @@ export const en = {
   links: { open: 'Open {file} for {value}' },
 } as const;
 
-export const dashboardTexts = texts(en, { de, es, fr, 'zh-CN': zhCN });
+export const dashboardTexts = texts(en, { de, es, fr, 'zh-CN': zhCN, ja, 'zh-TW': zhTW });

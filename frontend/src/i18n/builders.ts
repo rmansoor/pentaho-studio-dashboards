@@ -6,6 +6,8 @@ import { builders as de } from './de/builders';
 import { builders as es } from './es/builders';
 import { builders as fr } from './fr/builders';
 import { builders as zhCN } from './zh-CN/builders';
+import { builders as ja } from './ja/builders';
+import { builders as zhTW } from './zh-TW/builders';
 
 /**
  * The texts of the dashboard builders (CWBA-54): the data picker, Fields panel, table and chart builders, the widget
@@ -364,7 +366,7 @@ export const en = {
   },
 } as const;
 
-export const buildersTexts = texts(en, { de, es, fr, 'zh-CN': zhCN });
+export const buildersTexts = texts(en, { de, es, fr, 'zh-CN': zhCN, ja, 'zh-TW': zhTW });
 
 /** The text at a key made at run time ("common.agg.SUM"), or `fallback` when the English texts have no such key. */
 export function textOr(key: string, fallback: string): string {
