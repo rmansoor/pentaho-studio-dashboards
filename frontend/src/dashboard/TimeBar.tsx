@@ -3,6 +3,7 @@
 
 import { CalendarRange, X } from 'lucide-react';
 import type { ParamValue } from '@studio/common/lib/types';
+import { DateInput } from '@studio/common/components/DateInput';
 import { dateValue } from './dates';
 import { DEFAULT_PERIOD, PRESETS, compareLabel, presetOf, timeWindows, windowText, type Compare, type DashboardTime } from './time';
 import { dashboardTexts as t } from '../i18n/dashboard';
@@ -45,9 +46,9 @@ export function TimeBar({ time, value, onValue, onCompare, edit, onAsOf, onRemov
       </select>
       {preset === 'custom' && (
         <>
-          <input type="date" aria-label={t('period.from')} className={sel} value={from} onChange={(e) => e.target.value && onValue([dateValue(e.target.value), dateValue(to || e.target.value)])} />
+          <DateInput label={t('period.from')} className="h-7 w-auto" value={from} onChange={(d) => d && onValue([dateValue(d), dateValue(to || d)])} />
           <span className="text-ink-soft">–</span>
-          <input type="date" aria-label={t('period.to')} className={sel} value={to} min={from || undefined} onChange={(e) => e.target.value && onValue([dateValue(from || e.target.value), dateValue(e.target.value)])} />
+          <DateInput label={t('period.to')} className="h-7 w-auto" value={to} min={from || undefined} onChange={(d) => d && onValue([dateValue(from || d), dateValue(d)])} />
         </>
       )}
       <select aria-label={t('period.compareWith')} className={sel} value={time.compare ?? 'none'} onChange={(e) => onCompare(e.target.value === 'none' ? undefined : (e.target.value as Compare))}>
@@ -66,7 +67,7 @@ export function TimeBar({ time, value, onValue, onCompare, edit, onAsOf, onRemov
           <>
             <label className="flex items-center gap-1">
               {t('period.asOf')}
-              <input type="date" aria-label={t('period.asOfLabel')} className={sel} value={time.asOf ?? ''} onChange={(e) => onAsOf?.(e.target.value || undefined)} />
+              <DateInput label={t('period.asOfLabel')} className="h-7 w-auto" value={time.asOf ?? ''} onChange={(d) => onAsOf?.(d || undefined)} />
             </label>
             {!time.asOf && <span>{t('period.today')}</span>}
             <button className="inline-flex items-center gap-0.5 hover:text-danger" onClick={onRemove}><X size={12} /> {t('period.remove')}</button>

@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { cx, inputCls } from '@studio/common/components/ui';
+import { DateInput } from '@studio/common/components/DateInput';
 import type { DashboardWidget, ParamValue } from '@studio/common/lib/types';
 import { OPEN_DATE, PERIOD_UNITS, dateValue, normalizeRange, numberValue, parseRelative, relativeRange, relativeValue, resolveValues, type PeriodUnit } from './dates';
 import { clampScenario, scenarioNumber, scenarioText } from './scenario';
@@ -46,11 +47,11 @@ function DateInputs({ value, onChange, label, range }: { value: ParamValue[]; on
   const set = (f: string, t: string) => onChange(range ? (f || t ? [f ? dateValue(f) : OPEN_DATE, t ? dateValue(t) : OPEN_DATE] : []) : f ? [dateValue(f)] : []);
   return (
     <div className="flex h-full flex-wrap content-start items-center gap-2 p-2">
-      <input type="date" className={cx(inputCls, 'w-auto')} value={from} aria-label={range ? t('value.from', { label }) : label} onChange={(e) => set(e.target.value, to)} />
+      <DateInput className="w-auto" value={from} label={range ? t('value.from', { label }) : label} onChange={(d) => set(d, to)} />
       {range && (
         <>
           <span className="text-sm text-ink-soft">{t('value.to')}</span>
-          <input type="date" className={cx(inputCls, 'w-auto')} value={to} min={from || undefined} aria-label={t('value.toAria', { label })} onChange={(e) => set(from, e.target.value)} />
+          <DateInput className="w-auto" value={to} min={from || undefined} label={t('value.toAria', { label })} onChange={(d) => set(from, d)} />
         </>
       )}
       {(from || to) && <button className="text-xs text-ink-soft hover:text-accent" onClick={() => onChange([])}>{t('clear')}</button>}

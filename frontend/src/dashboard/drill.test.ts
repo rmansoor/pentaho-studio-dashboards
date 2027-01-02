@@ -151,6 +151,8 @@ describe('CSV', () => {
     expect(csvCell('say "hi"')).toBe('"say ""hi"""');
     expect(csvCell(null)).toBe('');
     expect(toCsv(['A', 'B'], [[1, 'x\ny']])).toBe('A,B\r\n1,"x\ny"');
+    // CWBA-1463: a German viewer's spreadsheet style
+    expect(toCsv(['A', 'B'], [[1234.5, 'x;y']], { delimiter: ';', decimal: ',' })).toBe('A;B\r\n1234,5;"x;y"');
   });
 
   it('keeps text from running as a formula in Excel or Sheets, but writes numbers as they are', () => {
