@@ -115,7 +115,7 @@ import type { ParamSource, ScheduleParamDef } from '@studio/common/lib/schedule'
 import { dashboardExec, withInsightUnits } from './exec';
 import { dashboardTexts as t } from '../i18n/dashboard';
 import { withNode } from './withNode';
-import { BUILT_IN_THEMES, resolveTheme, themesApi } from './themes';
+import { BUILT_IN_THEMES, COMPANY_THEME, brandApi, companyTheme, resolveTheme, themesApi } from './themes';
 import { BrandThemesDialog } from './BrandThemesDialog';
 import { MetricsDialog } from './MetricsDialog';
 import { AlertDialog, GroupStopBanner, alertStopJob } from './AlertDialog';
@@ -263,7 +263,10 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
   const [scheduleOpen, setScheduleOpen] = useState(false);
   // brand themes (CWBA-166): the administrator's list, and the theme this dashboard shows
   const brand = useQuery({ queryKey: ['brand-themes'], queryFn: themesApi.list, staleTime: 300_000, retry: false });
-  const look = resolveTheme(String(spec.theme), brand.data?.themes);
+  // CWBA-1492: the Company theme, from the server's published brand
+  const serverBrand = useQuery({ queryKey: ['helix-brand'], queryFn: brandApi.get, staleTime: 300_000, retry: false });
+  const company = companyTheme(serverBrand.data);
+  const look = resolveTheme(String(spec.theme), brand.data?.themes, company);
   // charts take the brand theme's colours (CWBA-796); the dashboard's palette, when picked, wins in the widget
   const brandColors = look.theme?.chart;
   const widgetSpec = useMemo(() => (brandColors?.length ? { ...spec, chartColors: brandColors } : spec), [spec, brandColors]);
@@ -820,6 +823,7 @@ function Board({ file, spec, initialMode, previewOf, kiosk = null }: { file: Fil
             <Menu
               items={[
                 ...BUILT_IN_THEMES.map((th) => ({ label: t(`header.themes.${th}`), checked: spec.theme === th, onSelect: () => set((s) => ({ ...s, theme: th })) })),
+                ...(company ? [{ label: company.name, hint: t('header.themes.company'), checked: spec.theme === COMPANY_THEME, onSelect: () => set((s) => ({ ...s, theme: COMPANY_THEME })) }] : []),
                 ...(brand.data?.themes.length ? [{ separator: true }, { label: t('brand.heading'), disabled: true }] : []),
                 ...(brand.data?.themes ?? []).map((th) => ({ label: th.name, checked: spec.theme === th.id, onSelect: () => set((s) => ({ ...s, theme: th.id })) })),
                 ...(brand.data?.admin ? [{ separator: true }, { label: t('brand.manage'), onSelect: () => setBrandOpen(true) }] : []),

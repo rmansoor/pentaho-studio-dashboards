@@ -453,13 +453,13 @@ Choose **+ Add widget**:
 | **KPI tiles** | One measure with a comparison, a sparkline and status colours. |
 | **Filter control** | A filter of any kind (see [Filter controls](#filter-controls)). |
 | **Text** | Formatted text. `{parameter}` shows a filter's current value. |
-| **Helix file or web page** | Another Helix file (such as a Report Designer report), or an allowed web page. |
+| **File or web page** | Another file on this server (such as a Report Designer report), or an allowed web page. |
 | **Section heading (folds the widgets below it)** | A heading that folds the widgets below it. It can start folded. |
 | **Container (card or tabs holding widgets)** | A card, or a set of tabs, holding its own grid of widgets. |
 
 A `.prpt` shows as a table when it was made in Quick and its data wasn't changed in Designer. Its filters, links and
 details then work as for an `.xtable`, and viewers need only read access to the file. Any other `.prpt` shows with a
-**Helix file** widget instead. When Quick reports are `.prpt` files on the server, **Save as file…** on a table and the
+**File or web page** widget instead. When Quick reports are `.prpt` files on the server, **Save as file…** on a table and the
 Dashboard Designer import make `.prpt` files, not `.xtable` files.
 
 ### The widget menu in Edit mode
@@ -651,7 +651,7 @@ dialog warns when a parameter gets values from both kinds of source.
 
 ### Filters in embedded Helix content
 
-A **Helix file** widget can pass the dashboard's filters to the report or file it shows. In its settings,
+A **File or web page** widget can pass the dashboard's filters to the report or file it shows. In its settings,
 **Pass filters to this content** maps each dashboard parameter to one of the content's own parameters. For a
 Report Designer report (`.prpt`), the list offers the report's parameters by name.
 
@@ -719,9 +719,9 @@ pages. **Download these rows as Excel, with their number formats** saves the row
 Text supports `# headings`, `**bold**`, `*italic*`, `- lists`, and `{parameter}` values, which show the filter's current
 value (or "All").
 
-### Helix file or web page
+### File or web page
 
-- **Repository content (any Helix file)**: a report or other file on this server, shown inside the dashboard.
+- **Repository content (any file)**: a report or other file on this server, shown inside the dashboard.
 - **…or web address**: a web page. External pages are shown in a sandbox. They can run scripts but can't reach the
   dashboard or your session. The site must allow being shown in a frame.
 - Only `http` and `https` addresses work. Addresses with a user name or password are refused. Plain `http` sites, and
@@ -953,6 +953,14 @@ can't see one of the input columns gets an error instead of a value. Charts can'
 A brand theme sets the colours, the font and a logo. The logo shows above the pages, and in the PDF. The PDF uses the
 theme's accent, heading font and logo, and charts use the theme's chart colours.
 
+### The Company theme
+
+When an administrator has published the server's brand (Administration → Branding), **Theme** also lists it by its
+name, for example **Acme Analytics** with "Company brand" under it. It takes the brand's colours, chart colours, font
+(when it is one of the dashboard fonts) and logo. The dashboard stores only the choice: when the brand changes, every
+dashboard on the Company theme changes with it. Without a published brand, a dashboard on the Company theme shows as
+**Light**. The PDF uses the brand's accent, heading font, logo and chart colours too.
+
 ### Brand themes (administrators)
 
 **Theme → Brand themes…** opens the brand theme editor:
@@ -1016,7 +1024,7 @@ A dashboard with unsaved changes shows a dot beside its title. Alerts and some m
 
 ### Sharing
 
-Share a dashboard like any Helix file, in **Files → Share**. People who can read the dashboard still need read access
+Share a dashboard like any other file, in **Files → Share**. People who can read the dashboard still need read access
 to each widget's file and data. A widget they can't open says what can't be opened and who can help, instead of
 showing data.
 
@@ -1344,7 +1352,7 @@ keeps your approval.
 | Stale · … | The data is older than the dashboard's limit. | Refresh the widget, or wait for the next data load. |
 | … isn't on this server's list of sites that dashboards may embed. | A web page widget points to a site that isn't allowed. | Ask an administrator to list it. |
 | Plain http sites can't be embedded unless an administrator lists them. | The web page is `http`. | Use an `https` address. |
-| This report was made or changed in Designer, so it can't show as a table here. | A `.prpt` that isn't a Quick report. | Show it with a **Helix file** widget. |
+| This report was made or changed in Designer, so it can't show as a table here. | A `.prpt` that isn't a Quick report. | Show it with a **File or web page** widget. |
 | This report runs its own SQL or OLAP query, so it can't be copied into the dashboard. | **Make a copy here** can't copy it. | Keep the widget on the file. |
 | The password isn't right. | Approving an embed grant checks your password again. | Type it again. After five wrong tries, wait 15 minutes. |
 | This request changed after you opened it. Look at it again before you approve it. | An administrator changed the grant while you had it open. | Close and open **Sites that show your dashboards** again, and read it before you approve. |
@@ -1374,7 +1382,7 @@ Administrators are users with **Administer Security**. Some settings are in the 
 
 | Where | What |
 | --- | --- |
-| Header → **Preview as role** | See this dashboard's data as a member of one role sees it. Nothing is saved; each preview is logged. A banner shows while it is on, with **Stop preview**. Helix file and web page widgets are hidden in a preview. Filter value lists may still offer values the role can't see, but picking one returns only the role's rows. |
+| Header → **Preview as role** | See this dashboard's data as a member of one role sees it. Nothing is saved; each preview is logged. A banner shows while it is on, with **Stop preview**. File or web page widgets are hidden in a preview. Filter value lists may still offer values the role can't see, but picking one returns only the role's rows. |
 | Header → **Usage report** | Views, viewers, median and 95th-percentile load times, widgets never used, and filters used (names only, never the values), for the last 1, 7, 30 or 90 days, slowest dashboard first. Previews as role are listed too. |
 | **Theme → Brand themes…** | Brand themes for every dashboard (see [Brand themes](#brand-themes-administrators)). |
 | Data picker → **Only certified datasets (for everyone)** | When on, the dashboard builder offers only certified datasets. |
@@ -1455,7 +1463,7 @@ Publish, or can't read every dashboard. A person may have 20 requests waiting; a
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `embed-allowed-hosts` | empty | Web sites that **Helix file or web page** widgets may show, comma-separated (`example.com`, `*.example.com`). Empty: any `https` site. Plain `http` sites only when listed. |
+| `embed-allowed-hosts` | empty | Web sites that **File or web page** widgets may show, comma-separated (`example.com`, `*.example.com`). Empty: any `https` site. Plain `http` sites only when listed. |
 | `embed-host-origins` | empty | Exact origins (`https://portal.example.com`) of sites that may show dashboards in their pages. No wildcards or paths. Empty: only pages on this server. |
 | `embed-token-minutes` | 0 (off) | How long a cross-domain token lasts before the page renews it; at most 60. 10 is a good start. |
 | `embed-token-max-hours` | 8 | How long a page can keep showing a dashboard after the viewer allowed it; at most 24. |

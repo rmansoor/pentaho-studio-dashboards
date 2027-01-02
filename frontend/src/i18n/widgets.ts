@@ -149,7 +149,7 @@ export const en = {
     showTitle: 'Show title',
     data: 'Data',
     dataHint: 'Built in this dashboard. Use Edit data… on the widget’s menu to change it.',
-    repoContent: 'Repository content (any Helix file)',
+    repoContent: 'Repository content (any file)',
     sourceFile: 'Source file',
     notChosen: 'Not chosen',
     showAs: 'Show as',

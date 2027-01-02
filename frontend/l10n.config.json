@@ -1,0 +1,6 @@
+{
+  "english": "src/i18n/*.ts",
+  "translations": "src/i18n/{lang}/{file}",
+  "exclude": ["*.test.ts", "*.test.tsx", "index.ts"],
+  "languages": { "de": "complete", "es": "complete", "fr": "complete", "zh-CN": "complete" }
+}

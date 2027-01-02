@@ -149,7 +149,7 @@ export const widgets: Shape<typeof en> = {
     showTitle: 'Mostrar título',
     data: 'Datos',
     dataHint: 'Creado en este panel. Use «Editar datos…» en el menú del widget para cambiarlo.',
-    repoContent: 'Contenido del repositorio (cualquier archivo de Helix)',
+    repoContent: 'Contenido del repositorio (cualquier archivo)',
     sourceFile: 'Archivo de origen',
     notChosen: 'Sin elegir',
     showAs: 'Mostrar como',

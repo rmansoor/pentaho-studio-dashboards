@@ -106,7 +106,8 @@ function paramChange(a: DashboardParameter, b: DashboardParameter): string[] {
 }
 
 const BUILT_IN_THEMES = ['light', 'dark', 'slate', 'ocean'] as const;
-const themeName = (id: string) => ((BUILT_IN_THEMES as readonly string[]).includes(id) ? t(`header.themes.${id as (typeof BUILT_IN_THEMES)[number]}`) : id);
+const themeName = (id: string) =>
+  (BUILT_IN_THEMES as readonly string[]).includes(id) ? t(`header.themes.${id as (typeof BUILT_IN_THEMES)[number]}`) : id === 'company' ? t('header.themes.company') : id;
 
 /** Dashboard-wide settings, besides title, theme, pages, widgets and parameters. */
 const DASHBOARD_SETTINGS = ['description', 'rowHeight', 'applyFilters', 'time', 'refresh', 'freshness', 'palette', 'events'] as const;
